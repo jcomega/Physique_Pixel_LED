@@ -1,4 +1,10 @@
 # Projet Pixel LED
+## Règles de travail (à suivre en priorité)
+- Travailler en français, étape par étape.
+- Avant tout code ou toute modification : poser des questions, proposer un plan court, puis attendre l'accord explicite de l'utilisateur.
+- Une seule étape à la fois.
+- Réutiliser le code existant et ne rien ajouter de non demandé.
+
 Jeu de société de table, écran 128x128 = 2 panneaux HUB75 128x64 (1/32 scan) chaînés.
 Animations pilotées par accéléromètre, boutons, micros.
 

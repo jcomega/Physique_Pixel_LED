@@ -1,0 +1,31 @@
+# Projet Pixel LED
+Jeu de société de table, écran 128x128 = 2 panneaux HUB75 128x64 (1/32 scan) chaînés.
+Animations pilotées par accéléromètre, boutons, micros.
+
+## Matériel
+- Waveshare ESP32-S3-RGB-Matrix (ESP32-S3-N32R16 : flash octale 32 Mo, PSRAM octale 16 Mo)
+- I2C partagé SDA 47 / SCL 48 : QMI8658 (0x6B), SHTC3 (0x70), RTC PCF85063 (0x51),
+  codec HP ES8311 (0x18), ADC micros ES7210 (0x40)
+- Audio I2S : MCLK 12, BCLK 43, WS 38, DIN 39 (micros), DOUT 21 (HP), ampli PA = GPIO 11
+- Bouton BOOT = GPIO 0. Broches libres sur le connecteur d'extension : IO45, IO46 (strapping, prudence)
+- Toutes les broches sont dans include/board_pins.h : toujours utiliser ces #define
+- Écran : panneau 1 (relié à la carte) en bas, panneau 2 au-dessus retourné à 180°
+  → VirtualMatrixPanel_T<CHAIN_BOTTOM_RIGHT_UP>, 2 rangées x 1 colonne, driver FM6126A
+- Alim Mean Well LRS-100-5 (5V 20A) : panneaux alimentés en direct, luminosité limitée en logiciel
+- GPIO 33-37 réservés (mémoire octale) : ne jamais les utiliser
+- La carte TF ne fonctionne pas pendant l'affichage DMA : ressources en LittleFS (dossier data/)
+
+## Build (PlatformIO + pioarduino 55.03.37 = Arduino core 3.3.7)
+- Environnements : diag_capteurs, diag_ecran, diag_ecran_128, diag_audio, pixel (projet principal), native (tests unitaires sur le Mac)
+- Compiler : `pio run -e <env>`
+- Téléverser : `pio run -e <env> -t upload` (toujours demander avant)
+- Fichiers LittleFS : `pio run -e pixel -t uploadfs`
+- Diagnostics matériel dans src/diagnostics/ (sélectionnés via build_src_filter) ; tests unitaires Unity dans test/ (`pio test -e native`), logique testable dans lib/
+- Ne pas modifier platformio.ini ni partitions_32MB.csv sans me demander
+
+## Code
+- C++17, 2 espaces, commentaires en français
+- Pas d'allocation dynamique dans la boucle de rendu
+- Gros buffers en PSRAM (ps_malloc / heap_caps_malloc MALLOC_CAP_SPIRAM)
+- Rendu sur le cœur 1, capteurs/audio sur le cœur 0 (FreeRTOS)
+- Lib HUB75 : mrcodetastic/ESP32 HUB75 LED MATRIX PANEL DMA Display, clkphase = false

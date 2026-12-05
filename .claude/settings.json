@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(pio run:*)",
+      "Bash(pio pkg:*)",
+      "Bash(pio check:*)",
+      "Bash(pio device list)",
+      "Bash(git status)",
+      "Bash(git diff:*)"
+    ],
+    "ask": [
+      "Bash(pio run -e * -t upload*)"
+    ]
+  }
+}

@@ -1,0 +1,216 @@
+# Pixel LED
+
+Jeu de société de table sur un écran LED de **128 × 128 pixels**, fait de deux panneaux
+HUB75 128 × 64 (1/32 scan) chaînés. Les animations réagissent à l'accéléromètre, aux
+boutons et aux micros de la carte.
+
+> **État actuel :** phase de mise en route du matériel. Les environnements de test
+> (capteurs, écran) fonctionnent ; l'environnement `pixel` n'affiche pour l'instant que
+> les infos flash / PSRAM sur le port série.
+
+---
+
+## Matériel
+
+| Élément | Référence |
+|---|---|
+| Carte | Waveshare **ESP32-S3-RGB-Matrix** (ESP32-S3-N32R16 : flash octale 32 Mo, PSRAM octale 16 Mo) |
+| Écran | 2 × panneau HUB75 128 × 64, 1/32 scan, chaînés → 128 × 128 |
+| Alimentation | Mean Well **LRS-100-5** (5 V / 20 A) |
+| Capteurs embarqués | IMU QMI8658, temp./humidité SHTC3, RTC PCF85063 |
+| Audio embarqué | Codec HP ES8311 + ampli, ADC micros ES7210 (2 micros) |
+
+### Câblage de l'alimentation
+
+- Les panneaux sont alimentés **directement** par la LRS-100-5, pas par la carte.
+- **Masse commune** obligatoire entre l'alim, les panneaux et la carte.
+- La luminosité est limitée dans le logiciel (`setBrightness8`) pour ne pas dépasser
+  ce que l'alim peut fournir : à pleine puissance en blanc, deux panneaux peuvent
+  tirer plus de 20 A.
+
+### Brochage
+
+Toutes les broches sont définies dans [include/board_pins.h](include/board_pins.h).
+**Toujours utiliser ces `#define`**, jamais de numéros de broche en dur.
+
+| Fonction | Broches |
+|---|---|
+| HUB75 | R1 4, G1 5, B1 6, R2 7, G2 15, B2 16, A 18, B 8, C 3, D 42, E 9, LAT 40, OE 2, CLK 41 |
+| I2C partagé | SDA 47, SCL 48 |
+| I2S audio | MCLK 12, BCLK 43, WS 38, DIN 39 (micros), DOUT 21 (HP) |
+| Ampli HP (PA) | GPIO 11 (LOW = coupé) |
+| Bouton BOOT | GPIO 0 (appuyé = LOW) |
+| Carte TF (SD_MMC 1 bit) | CLK 1, CMD 44, D0 17 |
+| Libres (extension) | IO45, IO46 (broches de *strapping* : prudence) |
+
+Adresses I2C : ES8311 `0x18`, ES7210 `0x40`, PCF85063 `0x51`, QMI8658 `0x6B`, SHTC3 `0x70`.
+
+### Pièges connus
+
+- **GPIO 33 à 37 sont réservés** à la flash/PSRAM octale : ne jamais les utiliser.
+- **Carte muette après un téléversement ?** Elle est sans doute restée en mode
+  téléchargement. `platformio.ini` utilise un redémarrage par watchdog
+  (`board_upload.after_reset = watchdog_reset`) pour l'éviter ; sinon, appuyer sur RESET.
+- **« Could not exclusively lock port »** : un autre moniteur série a déjà le port.
+  Fermer les autres moniteurs, et n'avoir qu'**une** extension PlatformIO active
+  dans VS Code (pioarduino IDE).
+- **La carte TF (microSD) ne fonctionne pas pendant l'affichage DMA.** Les ressources
+  (images, sons…) vont donc dans **LittleFS**, depuis le dossier [data/](data/).
+- Le panneau doit être configuré avec `clkphase = false` et
+  `driver = HUB75_I2S_CFG::FM6126A`, comme dans les exemples Waveshare.
+- Image noire ou parasites ? Essayer `SHIFTREG`, `ICN2038S`, `FM6124` ou `MBI5124`
+  (voir [src/diagnostics/diag_ecran.cpp](src/diagnostics/diag_ecran.cpp)).
+
+### Exemples officiels Waveshare (référence)
+
+Le dépôt [waveshareteam/ESP32-S3-RGB-Matrix](https://github.com/waveshareteam/ESP32-S3-RGB-Matrix)
+contient des exemples testés sur cette carte. Ils servent de **référence** : en cas de
+doute sur une broche, un réglage ou un pilote, on fait comme eux.
+
+| Exemple (`example/arduino_v3.3.7/`) | Utile pour |
+|---|---|
+| `01_SimpleTestShapes`, `03_DoubleBuffer` | Config HUB75 de base, double tampon |
+| `04_OtherShiftDriverPanel` | Choix du pilote de panneau (FM6126A, ICN2038S…) |
+| `05_AnimatedGIFPanel_SD`, `06_BitmapIcons` | GIF animés depuis la carte TF, icônes bitmap |
+| `07_Pixel_Mapping_Test` | Panneaux à câblage de pixels non standard |
+| `08_Sensor_Test` | QMI8658 + SHTC3 affichés sur le panneau |
+| `09_Music_Player` | Codec ES8311, ampli, lecture audio depuis la carte TF, gestion du bouton |
+| `10_Chinese_Font` | Polices bitmap |
+
+La version ESP-IDF (`example/idf_v5.5.2/`) contient en plus un BSP complet, notamment
+les micros ES7210, la RTC et le Wi-Fi.
+
+Points à retenir :
+- Les exemples sont écrits pour des panneaux de 64 × 32 ou 64 × 64 et un seul panneau :
+  il faut adapter les tailles (`128, 64, 2` ici).
+- Ils embarquent une **copie plus ancienne** de la bibliothèque HUB75. Ce projet utilise
+  la version 3.1.3 du registre PlatformIO : ne pas recopier leurs fichiers
+  `ESP32-HUB75-*.cpp/.h`.
+- La QMI8658 peut répondre en `0x6B` ou en `0x6A` : l'exemple 08 teste les deux
+  adresses (registre WHO_AM_I = `0x05`).
+
+---
+
+## Installation
+
+1. Installer [VS Code](https://code.visualstudio.com/) et l'extension **PlatformIO IDE**
+   (ou la CLI `pio`).
+2. Ouvrir ce dossier. Au premier build, PlatformIO télécharge automatiquement la
+   plateforme **pioarduino 55.03.37** (Arduino core 3.3.7) et les bibliothèques :
+   - `lewisxhe/SensorLib` (QMI8658)
+   - `adafruit/Adafruit SHTC3 Library`
+   - `adafruit/Adafruit GFX Library`
+   - `mrfaptastic/ESP32 HUB75 LED MATRIX PANEL DMA Display` (le dépôt GitHub s'appelle
+     maintenant `mrcodetastic`, mais le registre PlatformIO garde l'ancien nom)
+3. Brancher la carte en USB-C.
+
+## Compiler et téléverser
+
+Le projet a trois environnements pour la carte, plus `native` pour les
+[tests unitaires](#tests-unitaires) sur le Mac :
+
+| Environnement | Fichier compilé | Rôle |
+|---|---|---|
+| `diag_capteurs` *(par défaut)* | [src/diagnostics/diag_capteurs.cpp](src/diagnostics/diag_capteurs.cpp) | Scan I2C, IMU, SHTC3, RTC, bouton BOOT — sans panneau |
+| `diag_ecran` | [src/diagnostics/diag_ecran.cpp](src/diagnostics/diag_ecran.cpp) | Mire sur **un seul** panneau 128 × 64 |
+| `diag_ecran_128` | [src/diagnostics/diag_ecran_128.cpp](src/diagnostics/diag_ecran_128.cpp) | Mire sur l'écran complet 128 × 128 (2 panneaux chaînés) |
+| `diag_audio` | [src/diagnostics/diag_audio.cpp](src/diagnostics/diag_audio.cpp) | Haut-parleur (ES8311) et 2 micros (ES7210) |
+| `pixel` | [src/main.cpp](src/main.cpp) + tout `src/` sauf `diagnostics/` | Projet principal |
+
+```sh
+pio run -e <env>                  # compiler
+pio run -e <env> -t upload        # téléverser
+pio device monitor                # moniteur série (115200 bauds)
+pio run -e pixel -t uploadfs      # envoyer le dossier data/ dans LittleFS
+```
+
+Le moniteur série décode automatiquement les plantages (`esp32_exception_decoder`) et
+horodate chaque ligne.
+
+### Ce que les diagnostics doivent afficher
+
+**`diag_capteurs`** : le scan I2C doit trouver `0x18 0x40 0x51 0x6B 0x70`, puis
+`QMI8658 : OK` et `SHTC3 : OK`. Ensuite : accélération, gyroscope et inclinaison
+5 fois par seconde, température / humidité et date / heure RTC toutes les 2 s, et un
+message quand on appuie sur BOOT.
+Pour **régler l'horloge**, taper dans le moniteur série `T AAAA-MM-JJ HH:MM:SS` (heure
+locale, par exemple `T 2026-11-28 20:45:00`) puis Entrée. Si la RTC affiche
+`HEURE PERDUE`, c'est que l'horloge s'est arrêtée depuis le dernier réglage.
+
+**`diag_audio`** : `ES8311 : OK` et `ES7210 : OK`, puis trois bips dans le haut-parleur.
+Chaque micro doit afficher `OK` (son du haut-parleur au moins 10 dB au-dessus du bruit
+de la pièce). Ensuite, vu-mètre des deux micros ; BOOT rejoue les bips.
+
+**`diag_ecran`** : un cadre blanc sur les bords, trois carrés rouge / vert / bleu (dans
+cet ordre), le texte « Pixel LED » en jaune dans la moitié basse et un point cyan qui
+défile au milieu. Si une moitié reste noire, vérifier la ligne E (GPIO 9) ; si les
+couleurs sont inversées, vérifier R/G/B.
+
+**`diag_ecran_128`** : une seule image sur les deux panneaux. Cadre blanc continu, coins
+rouge (haut gauche), vert (haut droit), bleu (bas gauche), jaune (bas droit), gros « 2 »
+en haut et « 1 » en bas avec des flèches vers le haut, ligne grise fine à la jonction, et
+un point magenta qui descend sans sauter sur toute la hauteur. BOOT essaie un autre type
+de chaînage (nom affiché en vert).
+
+**Montage de l'écran :** le panneau 1 (relié à la carte) est **en bas**, le panneau 2 est
+**au-dessus, retourné à 180°** (nappe OUT du 1 vers IN du 2). Dans le code :
+`VirtualMatrixPanel_T<CHAIN_BOTTOM_RIGHT_UP>` avec 2 rangées × 1 colonne de 128 × 64,
+pilote `FM6126A`, `clkphase = false`.
+
+### Tests unitaires
+
+Les tests unitaires (framework Unity) vérifient la **logique** sans regarder l'écran.
+Ils testent le code de [lib/calculs/](lib/calculs/), qui ne dépend pas d'Arduino.
+
+```sh
+pio test -e native          # sur le Mac, sans carte (quelques secondes)
+pio test -e diag_capteurs   # les mêmes tests, exécutés sur la carte
+```
+
+Pour ajouter un test : écrire une fonction `void test_xxx()` dans
+[test/test_calculs/test_main.cpp](test/test_calculs/test_main.cpp) et l'ajouter à
+`lancerTests()` avec `RUN_TEST(test_xxx)`. Pour une nouvelle série de tests, créer un
+dossier `test/test_yyy/`.
+
+---
+
+## Organisation du projet
+
+```
+PixelLED/
+├── platformio.ini        Environnements de build (ne pas modifier sans concertation)
+├── partitions_32MB.csv   Table de partitions de la flash 32 Mo
+├── include/
+│   └── board_pins.h      Brochage complet de la carte
+├── src/
+│   ├── main.cpp          Programme principal (environnement pixel)
+│   └── diagnostics/      Programmes de diagnostic du matériel, un par environnement
+├── data/                 Ressources copiées dans LittleFS (uploadfs)
+├── lib/
+│   └── calculs/          Calculs purs (BCD, inclinaison…), sans Arduino
+└── test/
+    └── test_calculs/     Tests unitaires de lib/calculs
+```
+
+### Partitions (flash 32 Mo)
+
+| Partition | Taille | Usage |
+|---|---|---|
+| `nvs` | 20 Ko | Réglages persistants |
+| `otadata` | 8 Ko | Sélection de l'application OTA |
+| `app0` / `app1` | 6,25 Mo chacune | Deux emplacements d'application (mise à jour OTA) |
+| `spiffs` | ≈ 19,4 Mo | Système de fichiers **LittleFS** (ressources du jeu) |
+| `coredump` | 64 Ko | Sauvegarde des plantages |
+
+---
+
+## Règles de code
+
+- C++17, indentation de 2 espaces, **commentaires en français**.
+- **Pas d'allocation dynamique dans la boucle de rendu** : tout allouer au démarrage.
+- Gros buffers en **PSRAM** : `ps_malloc()` ou `heap_caps_malloc(…, MALLOC_CAP_SPIRAM)`.
+- Répartition FreeRTOS : **rendu sur le cœur 1**, **capteurs et audio sur le cœur 0**.
+- Bibliothèque d'affichage : *ESP32 HUB75 LED MATRIX PANEL DMA Display*, avec
+  `clkphase = false`.
+- Pour ajouter un diagnostic : créer `src/diagnostics/diag_xxx.cpp` et un environnement
+  `[env:diag_xxx]` avec `extends = esp32` et `build_src_filter = -<*> +<diagnostics/diag_xxx.cpp>`.

@@ -1,38 +1,31 @@
-# Projet Pixel LED — jeu de société numérique + physique
-
-Projet amateur personnel de **jeu de table** : une matrice LED 128×128 posée à plat sert de plateau.
-Le joueur pose des **pièces imprimées en 3D transparentes** sur la matrice (la lumière passe à travers).
-L'utilisateur (Jean-Christophe) parle **français** : réponses, commentaires de code utiles, docs et commits en français.
+# Projet Pixel LED
+Jeu de société de table, écran 128x128 = 2 panneaux HUB75 128x64 (1/32 scan) chaînés.
+Animations pilotées par accéléromètre, boutons, micros.
 
 ## Matériel
-- 2 panneaux LED HUB75 **128×64** (scan 1/32) chaînés → écran logique **128×128** (un au-dessus de l'autre).
-- Carte **Waveshare ESP32-S3-RGB-Matrix** : IMU QMI8658, SHTC3 (temp./humidité), double micro via ES7210, codec ES8311, RTC PCF85063, boutons RST/BOOT, I2C sur GPIO 47/48.
-- Alimentation Mean Well LRS-100-5 (5 V). Boîtier conçu sous Fusion 360.
-- Détails et points à vérifier : `docs/hardware.md`.
+- Waveshare ESP32-S3-RGB-Matrix (ESP32-S3-N32R16 : flash octale 32 Mo, PSRAM octale 16 Mo)
+- I2C partagé SDA 47 / SCL 48 : QMI8658 (0x6B), SHTC3 (0x70), RTC PCF85063 (0x51),
+  codec HP ES8311 (0x18), ADC micros ES7210 (0x40)
+- Audio I2S : MCLK 12, BCLK 43, WS 38, DIN 39 (micros), DOUT 21 (HP), ampli PA = GPIO 11
+- Bouton BOOT = GPIO 0. Broches libres sur le connecteur d'extension : IO45, IO46 (strapping, prudence)
+- Toutes les broches sont dans include/board_pins.h : toujours utiliser ces #define
+- Écran : panneau 1 (relié à la carte) en bas, panneau 2 au-dessus retourné à 180°
+  → VirtualMatrixPanel_T<CHAIN_BOTTOM_RIGHT_UP>, 2 rangées x 1 colonne, driver FM6126A
+- Alim Mean Well LRS-100-5 (5V 20A) : panneaux alimentés en direct, luminosité limitée en logiciel
+- GPIO 33-37 réservés (mémoire octale) : ne jamais les utiliser
+- La carte TF ne fonctionne pas pendant l'affichage DMA : ressources en LittleFS (dossier data/)
 
-## Environnement de dev
-macOS, VS Code + PlatformIO + Claude Code. Pas d'Arduino IDE.
-- Firmware : `pio run` (compiler), `pio run -t upload`, `pio device monitor`.
-- Simulateur PC : `cd sim && cmake -S . -B build && cmake --build build && ./build/pixel_sim` (SDL2 : `brew install sdl2`) ; sans fenêtre : `./build/pixel_sim --headless 200`.
+## Build (PlatformIO + pioarduino 55.03.37 = Arduino core 3.3.7)
+- Environnements : diag_capteurs, diag_ecran, diag_ecran_128, diag_audio, pixel (projet principal), native (tests unitaires sur le Mac)
+- Compiler : `pio run -e <env>`
+- Téléverser : `pio run -e <env> -t upload` (toujours demander avant)
+- Fichiers LittleFS : `pio run -e pixel -t uploadfs`
+- Diagnostics matériel dans src/diagnostics/ (sélectionnés via build_src_filter) ; tests unitaires Unity dans test/ (`pio test -e native`), logique testable dans lib/
+- Ne pas modifier platformio.ini ni partitions_32MB.csv sans me demander
 
-## Architecture (voir `docs/architecture.md`)
-- `lib/PixelCore/` : interfaces **indépendantes du matériel** (`IDisplay`, `InputState`/`IInputs`, `IGame`, `Gfx`). C++17, aucun `#include <Arduino.h>`.
-- `lib/Games/` : les mini-jeux, uniquement dépendants de PixelCore. **Tout jeu doit compiler et tourner dans le simulateur.**
-- `lib/HalEsp32/` : implémentations matérielles (HUB75, IMU, boutons, micro). Seul endroit où l'on touche aux broches/registres.
-- `src/main.cpp` : boucle principale ESP32. `sim/` : simulateur PC (même code de jeu).
-
-## Conventions
-- Un jeu = une classe `IGame` dans `lib/Games/` + une fiche de règles `docs/games/<nom>.md` (modèle : `docs/games/_MODELE.md`). Écrire/mettre à jour la fiche **avant** le code.
-- `update()` ne dessine pas, `draw()` ne modifie pas l'état. Le temps passe par `dtMs`, jamais `delay()`.
-- Pas d'allocation dynamique dans la boucle de jeu (RAM limitée, DMA HUB75 gourmand).
-- Coordonnées : origine en haut à gauche, 128×128. Inclinaison : `ax` (droite +), `ay` (bas +).
-- Luminosité : garder `setBrightness` modérée (≈90/255) : consommation et chaleur. L'alim 100 W suffit, mais ne pas tout mettre en blanc plein.
-- Tout code matériel non vérifié sur la carte est marqué ⚠ dans le commentaire ; l'enlever une fois testé.
-
-## Pièges connus
-- Panneaux HUB75 : pilote parfois FM6126A (`cfg.driver`), ordre de chaînage à valider ; écran noir = commencer par là.
-- Broches I2S du micro/codec non relevées (TODO dans `Pins.h`).
-- Les pièces transparentes diffusent la lumière : éviter les détails de 1 px, privilégier des formes ≥ 3 px et des couleurs saturées.
-
-## Travailler avec Claude (Code ou claude.ai)
-Les docs sont du Markdown simple, pensé pour être collé tel quel dans une conversation Claude normale : voir `docs/utiliser-avec-claude.md`.
+## Code
+- C++17, 2 espaces, commentaires en français
+- Pas d'allocation dynamique dans la boucle de rendu
+- Gros buffers en PSRAM (ps_malloc / heap_caps_malloc MALLOC_CAP_SPIRAM)
+- Rendu sur le cœur 1, capteurs/audio sur le cœur 0 (FreeRTOS)
+- Lib HUB75 : mrcodetastic/ESP32 HUB75 LED MATRIX PANEL DMA Display, clkphase = false

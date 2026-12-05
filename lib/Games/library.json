@@ -1,0 +1,1 @@
+{ "name": "Games", "version": "0.1.0", "dependencies": { "PixelCore": "*" }, "build": { "libLDFMode": "chain+" } }

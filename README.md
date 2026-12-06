@@ -54,8 +54,10 @@ Adresses I2C : ES8311 `0x18`, ES7210 `0x40`, PCF85063 `0x51`, QMI8658 `0x6B`, SH
 - **« Could not exclusively lock port »** : un autre moniteur série a déjà le port.
   Fermer les autres moniteurs, et n'avoir qu'**une** extension PlatformIO active
   dans VS Code (pioarduino IDE).
-- **La carte TF (microSD) ne fonctionne pas pendant l'affichage DMA.** Les ressources
-  (images, sons…) vont donc dans **LittleFS**, depuis le dossier [data/](data/).
+- **La carte TF (microSD) fonctionne pendant l'affichage DMA**, à condition de la monter
+  (`SD_MMC`, mode 1 bit) **avant** `dma->begin()` : testé avec 40 balles à ~67 images/s,
+  un accès (écriture + relecture) prend environ 20 ms. L'ordre inverse n'a pas été testé.
+  Les ressources fixes peuvent aussi aller dans **LittleFS**, dossier [data/](data/).
 - Le panneau doit être configuré avec `clkphase = false` et
   `driver = HUB75_I2S_CFG::FM6126A`, comme dans les exemples Waveshare.
 - Image noire ou parasites ? Essayer `SHIFTREG`, `ICN2038S`, `FM6124` ou `MBI5124`
@@ -115,6 +117,7 @@ Le projet a trois environnements pour la carte, plus `native` pour les
 | `diag_ecran` | [src/diagnostics/diag_ecran.cpp](src/diagnostics/diag_ecran.cpp) | Mire sur **un seul** panneau 128 × 64 |
 | `diag_ecran_128` | [src/diagnostics/diag_ecran_128.cpp](src/diagnostics/diag_ecran_128.cpp) | Mire sur l'écran complet 128 × 128 (2 panneaux chaînés) |
 | `diag_audio` | [src/diagnostics/diag_audio.cpp](src/diagnostics/diag_audio.cpp) | Haut-parleur (ES8311) et 2 micros (ES7210) |
+| `diag_sd` | [src/diagnostics/diag_sd.cpp](src/diagnostics/diag_sd.cpp) | Carte microSD : montage, liste des fichiers, écriture / relecture |
 | `pixel` | [src/main.cpp](src/main.cpp) + tout `src/` sauf `diagnostics/` | Projet principal |
 
 ```sh
@@ -146,7 +149,12 @@ cet ordre), le texte « Pixel LED » en jaune dans la moitié basse et un point 
 défile au milieu. Si une moitié reste noire, vérifier la ligne E (GPIO 9) ; si les
 couleurs sont inversées, vérifier R/G/B.
 
-**`diag_ecran_128`** : une seule image sur les deux panneaux. Cadre blanc continu, coins
+**`diag_sd`** (carte microSD FAT32 insérée) : type et taille de la carte, liste de la
+racine, puis écriture et relecture de `/test.txt`. BOOT recommence le test.
+
+**`diag_ecran_128`** (une carte microSD insérée teste aussi la carte pendant l'affichage :
+texte vert « SD OK n » à l'écran, `SD : … OK en 20 ms` sur le port série) : une seule
+image sur les deux panneaux. Cadre blanc continu, coins
 rouge (haut gauche), vert (haut droit), bleu (bas gauche), jaune (bas droit), gros « 2 »
 en haut et « 1 » en bas avec des flèches vers le haut, ligne grise fine à la jonction, et
 un point magenta qui descend sans sauter sur toute la hauteur. BOOT essaie un autre type

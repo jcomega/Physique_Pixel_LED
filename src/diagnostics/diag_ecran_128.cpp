@@ -3,10 +3,15 @@
 // retourné à 180° (serpentin) -> CHAIN_BOTTOM_RIGHT_UP (validé).
 // Mire fixe + plein de balles qui rebondissent sur les bords (double tampon,
 // images par seconde affichées sur le port série).
+// Test de la carte microSD PENDANT l'affichage : montée avant l'écran (méthode des
+// exemples Waveshare), puis un fichier est écrit et relu toutes les 2 s ; le résultat
+// est affiché à l'écran (« SD OK n ») et sur le port série.
 // Bouton BOOT : essaie le type de chaînage suivant (nom affiché à l'écran et en série).
 // Alimenter les panneaux par la LRS-100-5, masse commune avec la carte.
 #include <Arduino.h>
 #include <ESP32-HUB75-MatrixPanel-I2S-DMA.h>
+#include <FS.h>
+#include <SD_MMC.h>
 
 #include <ESP32-HUB75-VirtualMatrixPanel_T.hpp>
 
@@ -17,8 +22,13 @@ constexpr uint16_t PANNEAU_L = 128;  // largeur d'un panneau
 constexpr uint16_t PANNEAU_H = 64;   // hauteur d'un panneau
 constexpr uint16_t RANGEES = 2;      // panneaux empilés verticalement
 constexpr uint16_t COLONNES = 1;
-constexpr uint8_t LUMINOSITE = 128;  // ~15 % : prudent pour l'alim
+constexpr uint8_t LUMINOSITE = 128;  // 128/255 = ~50 % : surveiller l'alim si l'image devient très blanche
 constexpr int NB_BALLES = 40;
+
+// Carte microSD
+constexpr bool SD_APRES_ECRAN = false;  // false : montée avant l'écran (comme Waveshare) ; true : après
+constexpr uint32_t PERIODE_SD_MS = 2000;
+const char* const FICHIER_SD = "/ecran.txt";
 
 using Ecran = VirtualMatrixPanel_T<CHAIN_RUNTIME>;  // chaînage modifiable à l'exécution
 
@@ -43,6 +53,42 @@ uint16_t BLANC, ROUGE, VERT, BLEU, JAUNE, CYAN, GRIS;
 // Balles : tableaux statiques, aucune allocation pendant le rendu
 calculs::Balle balles[NB_BALLES];
 uint16_t couleurBalle[NB_BALLES];
+
+// État de la carte microSD
+bool sdMontee = false;
+uint32_t sdReussis = 0, sdEchecs = 0, sdDureeMaxMs = 0;
+
+bool monterSD() {
+  if (!SD_MMC.setPins(PIN_SD_CLK, PIN_SD_CMD, PIN_SD_D0)) {
+    Serial.println("SD : ECHEC setPins");
+    return false;
+  }
+  // Mode 1 bit (second argument = true), sans formatage automatique
+  if (!SD_MMC.begin("/sdcard", true, false)) {
+    Serial.println("SD : ECHEC du montage (carte absente ou mal enfoncee ?)");
+    return false;
+  }
+  Serial.printf("SD : montee (%llu Mo)\n", SD_MMC.cardSize() / (1024ULL * 1024ULL));
+  return true;
+}
+
+// Écrit un compteur dans un fichier puis le relit : vrai si la relecture est identique
+bool testerSD(uint32_t compteur) {
+  char attendu[24], lu[24];
+  snprintf(attendu, sizeof(attendu), "compteur=%lu\n", (unsigned long)compteur);
+
+  File f = SD_MMC.open(FICHIER_SD, FILE_WRITE);
+  if (!f) return false;
+  f.print(attendu);
+  f.close();
+
+  f = SD_MMC.open(FICHIER_SD, FILE_READ);
+  if (!f) return false;
+  const size_t n = f.readBytes(lu, sizeof(lu) - 1);
+  f.close();
+  lu[n] = '\0';
+  return strcmp(lu, attendu) == 0;
+}
 
 // Grosse flèche vers le haut, pointe en (cx, y)
 void fleche(int16_t cx, int16_t y, uint16_t c) {
@@ -85,6 +131,19 @@ void dessinerFond() {
   ecran->setTextColor(VERT);
   ecran->setCursor(4, H - 18);
   ecran->print(CHAINAGES[chainage].nom);
+
+  // État de la carte microSD, testée en continu pendant l'animation
+  static char texteSD[24];
+  if (!sdMontee) {
+    snprintf(texteSD, sizeof(texteSD), "SD ABSENTE");
+  } else if (sdEchecs > 0) {
+    snprintf(texteSD, sizeof(texteSD), "SD ECHEC %lu", (unsigned long)sdEchecs);
+  } else {
+    snprintf(texteSD, sizeof(texteSD), "SD OK %lu", (unsigned long)sdReussis);
+  }
+  ecran->setTextColor(sdMontee && sdEchecs == 0 ? VERT : ROUGE);
+  ecran->setCursor(4, 54);
+  ecran->print(texteSD);
 }
 
 // Position, vitesse, taille et couleur au hasard pour chaque balle
@@ -114,6 +173,8 @@ void setup() {
   pinMode(PIN_BTN_BOOT, INPUT_PULLUP);
   randomSeed(esp_random());
 
+  if (!SD_APRES_ECRAN) sdMontee = monterSD();  // avant l'écran : méthode des exemples Waveshare
+
   HUB75_I2S_CFG::i2s_pins pins = {HUB75_R1, HUB75_G1,  HUB75_B1, HUB75_R2, HUB75_G2,
                                   HUB75_B2, HUB75_A,   HUB75_B,  HUB75_C,  HUB75_D,
                                   HUB75_E,  HUB75_LAT, HUB75_OE, HUB75_CLK};  // ordre imposé, ne pas changer
@@ -131,6 +192,8 @@ void setup() {
     while (true) delay(1000);
   }
   dma->setBrightness8(LUMINOSITE);
+
+  if (SD_APRES_ECRAN) sdMontee = monterSD();  // après l'écran : pour comparer
 
   ecran = new Ecran(*dma, cfg);
   ecran->setChainType(CHAINAGES[chainage].type);
@@ -163,11 +226,28 @@ void loop() {
   dureeDessin += micros() - t0;
   dma->flipDMABuffer();  // affiche l'image d'un coup : pas de scintillement
 
+  // Test de la carte microSD, pendant que l'écran tourne
+  static uint32_t prochainSD = 0;
+  if (sdMontee && (int32_t)(maintenant - prochainSD) >= 0) {
+    prochainSD = maintenant + PERIODE_SD_MS;
+    const uint32_t debutSD = millis();
+    const bool ok = testerSD(sdReussis + sdEchecs);
+    const uint32_t dureeSD = millis() - debutSD;
+    if (dureeSD > sdDureeMaxMs) sdDureeMaxMs = dureeSD;
+    if (ok) {
+      sdReussis++;
+    } else {
+      sdEchecs++;
+    }
+    Serial.printf("SD : %s en %lu ms\n", ok ? "ecriture + relecture OK" : "ECHEC", (unsigned long)dureeSD);
+  }
+
   // Images par seconde et temps de dessin, toutes les 2 s
   nbImages++;
   if (maintenant - debutMesure >= 2000) {
-    Serial.printf("%.1f images/s, dessin %.1f ms par image\n",
-                  nbImages * 1000.0f / (maintenant - debutMesure), dureeDessin / 1000.0f / nbImages);
+    Serial.printf("%.1f images/s, dessin %.1f ms par image | SD : %lu OK, %lu echec(s), max %lu ms\n",
+                  nbImages * 1000.0f / (maintenant - debutMesure), dureeDessin / 1000.0f / nbImages,
+                  (unsigned long)sdReussis, (unsigned long)sdEchecs, (unsigned long)sdDureeMaxMs);
     debutMesure = maintenant;
     nbImages = 0;
     dureeDessin = 0;

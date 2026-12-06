@@ -227,7 +227,10 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
    Le rendu ne redessine que ce qui change (voir ci-dessous).
    - ✅ `Ecran` (`lib/noyau/ecran.h`), 2026-12-06 : validé sur la carte par la démo de
      `src/main.cpp` (PSRAM 8 bits, luminosité 200, ~51 images/s, 335 Ko de mémoire interne libre).
-   - À faire : montage SD / `Stockage`, `Arene`, `Entrees`.
+   - ✅ `Stockage` (`lib/noyau/stockage.h`), 2026-12-06 : montage avant l'écran, chemins
+     relatifs au dossier du jeu, lire / écrire / lister sans allocation. Validé avec la
+     carte (écriture + relecture, liste de la racine) et sans carte (le programme continue).
+   - À faire : `Arene`, `Entrees`.
 3. **Formats** (`lib/formats`) : analyseurs `.ini`, niveaux texte, en-tête WAV, `.raw` ;
    tests Unity en `native`.
 4. **Audio** : lecture WAV depuis la PSRAM ou en flux depuis la SD via l'ES8311, et mode

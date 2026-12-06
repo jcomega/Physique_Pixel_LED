@@ -232,7 +232,8 @@ PixelLED/
 ├── lib/
 │   ├── calculs/          Calculs purs (BCD, inclinaison…), sans Arduino
 │   ├── arene/            Arène mémoire des jeux (noyau, C++ pur, testée sur le Mac)
-│   ├── formats/          Fichiers WAV : en-tête, conversion en 48 kHz (C++ pur, testé sur le Mac)
+│   ├── formats/          Formats des fichiers : WAV, réglages .ini, niveaux texte, images .raw
+│                         (C++ pur, testé sur le Mac)
 │   └── noyau/            Noyau du jeu : Ecran (écran 128 × 128), Stockage (carte SD),
 │                         Entrees (accéléromètre, bouton, commandes des joueurs),
 │                         Audio (haut-parleur, micros)

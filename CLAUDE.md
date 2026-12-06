@@ -72,3 +72,6 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   arreter(), volume(), ecouter() (niveaux des 2 micros, reprend seule après un son). Un seul son à la fois ;
   HP et micros jamais en même temps. WAV PCM 16 bits, mono/stéréo, 8 à 48 kHz (lib/formats, testée en native),
   convertis en 48 kHz stéréo. Pas de MP3. Les WAV exportés sur Mac ont un bloc de remplissage (FLLR) de ~4 Ko : géré
+- Formats (lib/formats, namespace formats, C++ pur sans allocation, testé en native) : wav.h, ini.h (LecteurIni,
+  clé=valeur), niveau.h (Niveau : commentaires, en-tête largeur=… hauteur=…, puis grille texte), raw.h (images RGB565
+  avec en-tête de 4 octets largeur/hauteur). Les textes sont découpés sur place : les lire avec un '\0' final

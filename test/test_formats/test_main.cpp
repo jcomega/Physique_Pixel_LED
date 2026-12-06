@@ -1,8 +1,12 @@
-// Tests unitaires de lib/formats (WAV : en-tête et conversion de fréquence).
+// Tests unitaires de lib/formats (WAV, réglages .ini, niveaux texte, images .raw).
 // Sur le Mac : pio test -e native   |   Sur la carte : pio test -e diag_capteurs
 #include <unity.h>
+#include <cstdio>
 #include <cstring>
 #include <vector>
+#include "ini.h"
+#include "niveau.h"
+#include "raw.h"
 #include "wav.h"
 
 using namespace formats;
@@ -226,6 +230,149 @@ void test_sortie_jamais_debordee() {
   TEST_ASSERT_EQUAL_INT16(77, sortie[21]);
 }
 
+// ---------- Réglages .ini ----------
+void test_ini_lecture() {
+  char texte[] =
+      "\xEF\xBB\xBF# Réglages de la table\r\n"
+      "nom = Labyrinthe  \r\n"
+      "\r\n"
+      "  volume=70\r\n"
+      "; autre commentaire\r\n"
+      "luminosite=200\r\n"
+      "sons = oui\r\n"
+      "ligne sans egal\r\n"
+      "titre=Le jeu = super";  // dernière ligne sans retour à la ligne, « = » dans la valeur
+  LecteurIni ini;
+  TEST_ASSERT_TRUE(ini.analyser(texte));
+  TEST_ASSERT_EQUAL(5, ini.nombre());
+  TEST_ASSERT_EQUAL_STRING("Labyrinthe", ini.texte("nom"));
+  TEST_ASSERT_EQUAL_STRING("Labyrinthe", ini.texte("NOM"));  // sans tenir compte des majuscules
+  TEST_ASSERT_EQUAL(70, ini.entier("volume", 0));
+  TEST_ASSERT_EQUAL(200, ini.entier("luminosite", 0));
+  TEST_ASSERT_TRUE(ini.booleen("sons", false));
+  TEST_ASSERT_EQUAL_STRING("Le jeu = super", ini.texte("titre"));
+}
+
+void test_ini_valeurs_par_defaut() {
+  char texte[] = "volume=fort\nactif=peut-etre\nvide=\n";
+  LecteurIni ini;
+  TEST_ASSERT_TRUE(ini.analyser(texte));
+  TEST_ASSERT_EQUAL_STRING("?", ini.texte("absente", "?"));
+  TEST_ASSERT_EQUAL(70, ini.entier("volume", 70));     // pas un nombre
+  TEST_ASSERT_EQUAL(-5, ini.entier("absente", -5));
+  TEST_ASSERT_TRUE(ini.booleen("actif", true));        // ni oui ni non
+  TEST_ASSERT_FALSE(ini.booleen("absente", false));
+  TEST_ASSERT_EQUAL_STRING("", ini.texte("vide", "?"));  // présente mais vide
+  TEST_ASSERT_EQUAL(3, ini.entier("vide", 3));
+}
+
+void test_ini_derniere_valeur_et_limite() {
+  char texte[] = "volume=10\nvolume=-20\n";
+  LecteurIni ini;
+  TEST_ASSERT_TRUE(ini.analyser(texte));
+  TEST_ASSERT_EQUAL(-20, ini.entier("volume", 0));  // la dernière l'emporte
+
+  char gros[40 * 8 + 1] = {};
+  for (int i = 0; i < 40; i++) {
+    char ligne[9];
+    snprintf(ligne, sizeof(ligne), "c%02d=%02d\n", i, i);
+    strcat(gros, ligne);
+  }
+  TEST_ASSERT_FALSE(ini.analyser(gros));  // 40 clés > 32
+  TEST_ASSERT_EQUAL(LecteurIni::MAX_CLES, ini.nombre());
+  TEST_ASSERT_EQUAL(31, ini.entier("c31", -1));
+  TEST_ASSERT_EQUAL(-1, ini.entier("c32", -1));
+}
+
+// ---------- Niveaux texte ----------
+void test_niveau_lecture() {
+  char texte[] =
+      "# légende: # mur, . vide, S départ, E arrivée (a=b dans un commentaire)\r\n"
+      "\r\n"
+      "largeur=5 hauteur=3 case=8\r\n"
+      "#####\r\n"
+      "#S.E#\r\n"
+      "#####\r\n"
+      "suite ignoree\n";
+  Niveau n;
+  TEST_ASSERT_TRUE(n.analyser(texte));
+  TEST_ASSERT_EQUAL(5, n.largeur());
+  TEST_ASSERT_EQUAL(3, n.hauteur());
+  TEST_ASSERT_EQUAL(8, n.entier("case", 0));
+  TEST_ASSERT_EQUAL(-1, n.entier("absente", -1));
+  TEST_ASSERT_EQUAL_CHAR('#', n.cellule(0, 0));
+  TEST_ASSERT_EQUAL_CHAR('S', n.cellule(1, 1));
+  TEST_ASSERT_EQUAL_CHAR('E', n.cellule(3, 1));
+  TEST_ASSERT_EQUAL_CHAR('#', n.cellule(4, 2));
+  TEST_ASSERT_EQUAL_CHAR('\0', n.cellule(5, 0));  // hors grille
+  TEST_ASSERT_EQUAL_CHAR('\0', n.cellule(0, -1));
+}
+
+void test_niveau_en_tete_sur_plusieurs_lignes() {
+  char texte[] = "largeur=2\nhauteur=2\nab\ncd";  // dernière ligne sans retour à la ligne
+  Niveau n;
+  TEST_ASSERT_TRUE(n.analyser(texte));
+  TEST_ASSERT_EQUAL_CHAR('d', n.cellule(1, 1));
+}
+
+void test_niveau_refuses() {
+  Niveau n;
+  {
+    char t[] = "largeur=3 hauteur=2\n###\n##\n";  // ligne trop courte
+    TEST_ASSERT_FALSE(n.analyser(t));
+  }
+  {
+    char t[] = "largeur=3 hauteur=3\n###\n###\n";  // grille trop courte
+    TEST_ASSERT_FALSE(n.analyser(t));
+  }
+  {
+    char t[] = "hauteur=1\n###\n";  // largeur manquante
+    TEST_ASSERT_FALSE(n.analyser(t));
+  }
+  {
+    char t[] = "largeur=200 hauteur=1\nx\n";  // trop grand
+    TEST_ASSERT_FALSE(n.analyser(t));
+  }
+  {
+    char t[] = "bonjour\nlargeur=1 hauteur=1\nx\n";  // texte avant l'en-tête
+    TEST_ASSERT_FALSE(n.analyser(t));
+  }
+  {
+    char t[] = "largeur=1 hauteur=1 mot\nx\n";  // mot sans « = » dans l'en-tête
+    TEST_ASSERT_FALSE(n.analyser(t));
+  }
+  TEST_ASSERT_EQUAL(0, n.largeur());  // niveau vide après un refus
+}
+
+// ---------- Images .raw ----------
+void test_raw_lecture() {
+  alignas(2) uint8_t f[4 + 2 * 3 * 2] = {2, 0, 3, 0};  // 2 x 3 pixels
+  f[4] = 0x00;
+  f[5] = 0xF8;  // premier pixel rouge pur (0xF800)
+  f[14] = 0x1F;
+  f[15] = 0x00;  // dernier pixel bleu pur (0x001F)
+  ImageRaw img;
+  TEST_ASSERT_TRUE(analyserRaw(f, sizeof(f), img));
+  TEST_ASSERT_EQUAL(2, img.largeur);
+  TEST_ASSERT_EQUAL(3, img.hauteur);
+  TEST_ASSERT_EQUAL_HEX16(0xF800, img.pixels[0]);
+  TEST_ASSERT_EQUAL_HEX16(0x001F, img.pixels[5]);
+}
+
+void test_raw_refuses() {
+  alignas(2) uint8_t f[4 + 32 * 32 * 2 + 2] = {32, 0, 32, 0};
+  ImageRaw img;
+  TEST_ASSERT_TRUE(analyserRaw(f, 2052, img));        // icône 32 x 32
+  TEST_ASSERT_FALSE(analyserRaw(f, 2048, img));       // sans en-tête (taille fausse)
+  TEST_ASSERT_FALSE(analyserRaw(f, 2054, img));       // octets en trop
+  TEST_ASSERT_FALSE(analyserRaw(f, 3, img));          // trop court
+  f[0] = 0;
+  f[1] = 0;
+  TEST_ASSERT_FALSE(analyserRaw(f, 4, img));          // largeur nulle
+  TEST_ASSERT_FALSE(analyserRaw(f + 1, 4, img));      // tampon mal aligné
+  TEST_ASSERT_NULL(img.pixels);
+}
+
 // ---------- Lancement ----------
 int lancerTests() {
   UNITY_BEGIN();
@@ -240,6 +387,14 @@ int lancerTests() {
   RUN_TEST(test_mono_copie_sur_les_deux_voies);
   RUN_TEST(test_decoupage_en_blocs_sans_effet);
   RUN_TEST(test_sortie_jamais_debordee);
+  RUN_TEST(test_ini_lecture);
+  RUN_TEST(test_ini_valeurs_par_defaut);
+  RUN_TEST(test_ini_derniere_valeur_et_limite);
+  RUN_TEST(test_niveau_lecture);
+  RUN_TEST(test_niveau_en_tete_sur_plusieurs_lignes);
+  RUN_TEST(test_niveau_refuses);
+  RUN_TEST(test_raw_lecture);
+  RUN_TEST(test_raw_refuses);
   return UNITY_END();
 }
 

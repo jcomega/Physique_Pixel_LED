@@ -79,6 +79,37 @@ inline float tangage(float ax, float ay, float az) {
   return atan2f(-ax, sqrtf(ay * ay + az * az)) * RAD_VERS_DEG;
 }
 
+// Inclinaison par rapport à une position de référence (« à plat » = position au démarrage).
+// Si le capteur est monté à l'envers (pesanteur vers -Z au repos), les mesures sont
+// retournées (rotation de 180° autour de X) : sinon le roulis tournerait autour de ±180°.
+struct ReferenceInclinaison {
+  float roulis0 = 0;
+  float tangage0 = 0;
+  bool retourne = false;  // capteur monté à l'envers
+};
+
+inline ReferenceInclinaison referenceInclinaison(float ax, float ay, float az) {
+  ReferenceInclinaison r;
+  r.retourne = az < 0;
+  if (r.retourne) {
+    ay = -ay;
+    az = -az;
+  }
+  r.roulis0 = roulis(ax, ay, az);
+  r.tangage0 = tangage(ax, ay, az);
+  return r;
+}
+
+inline void inclinaisonRelative(const ReferenceInclinaison &r, float ax, float ay, float az, float &roulisRel,
+                                float &tangageRel) {
+  if (r.retourne) {
+    ay = -ay;
+    az = -az;
+  }
+  roulisRel = roulis(ax, ay, az) - r.roulis0;
+  tangageRel = tangage(ax, ay, az) - r.tangage0;
+}
+
 // ---------- Balles qui rebondissent ----------
 
 struct Balle {
@@ -117,6 +148,26 @@ inline float enDbfs(float rms) {
   if (rms < 1.0f) return DBFS_MIN;
   const float db = 20.0f * log10f(rms / 32768.0f);
   return db < DBFS_MIN ? DBFS_MIN : db;
+}
+
+// ---------- Secousse (accéléromètre) ----------
+// Détecte un choc ou une secousse : l'accélération totale (en g) s'écarte de 1 g (pesanteur
+// au repos) de plus de `seuil`. Après une détection, plus rien pendant `pauseMs` (un seul
+// événement par secousse). Mesures fournies à intervalle régulier (ex. 50 par seconde).
+struct DetecteurSecousse {
+  float seuil = 0.6f;       // écart à 1 g, en g
+  uint32_t pauseMs = 500;   // délai minimal entre deux secousses
+  uint32_t derniere = 0;    // instant de la dernière secousse (ms)
+  bool dejaVue = false;
+};
+
+inline bool detecterSecousse(DetecteurSecousse &d, float ax, float ay, float az, uint32_t maintenantMs) {
+  const float total = std::sqrt(ax * ax + ay * ay + az * az);
+  if (std::fabs(total - 1.0f) <= d.seuil) return false;
+  if (d.dejaVue && maintenantMs - d.derniere < d.pauseMs) return false;
+  d.derniere = maintenantMs;
+  d.dejaVue = true;
+  return true;
 }
 
 }  // namespace calculs

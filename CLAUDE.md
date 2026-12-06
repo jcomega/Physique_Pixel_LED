@@ -62,3 +62,8 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   (les lignes « E (…) sdmmc … 0x107 » au démarrage sont alors normales)
 - Mémoire des jeux : noyau::Arene (lib/arene, C++ pur testé en native). 8 Mo réservés une fois en PSRAM au démarrage ;
   allouer seulement au chargement d'un jeu, depuis un seul cœur ; vider() à la sortie du jeu ; pas remise à zéro
+- Entrées : noyau::Entrees (lib/noyau/entrees.h), tâche sur le cœur 0 à 50 Hz (accéléromètre + BOOT) ; le jeu lit
+  prochain(evenement) et inclinaison(), ne touche jamais à l'I2C ni au réseau ; la webapp ajoutera ses commandes avec
+  envoyer(). Inclinaison dans le repère de l'écran, zéro = position au démarrage (capteur monté à l'envers géré) :
+  roulis > 0 = bord droit plus bas, tangage > 0 = bord bas plus bas (une bille fait x += roulis, y += tangage).
+  Secousse : écart > 0,3 g, une par 500 ms. Logique pure (secousse, référence) dans lib/calculs, testée en native

@@ -41,6 +41,43 @@ void test_inclinaison_45() {
   TEST_ASSERT_FLOAT_WITHIN(0.5f, 45.0f, roulis(0, c, c));
 }
 
+void test_reference_capteur_a_l_endroit() {
+  const ReferenceInclinaison r = referenceInclinaison(0, 0, 1);
+  TEST_ASSERT_FALSE(r.retourne);
+  float ro, ta;
+  inclinaisonRelative(r, 0, 0, 1, ro, ta);
+  TEST_ASSERT_FLOAT_WITHIN(0.5f, 0.0f, ro);
+  TEST_ASSERT_FLOAT_WITHIN(0.5f, 0.0f, ta);
+}
+
+void test_reference_capteur_retourne() {
+  // Cas mesuré sur la carte : au repos la pesanteur est vers -Z (roulis brut ≈ ±180°)
+  const ReferenceInclinaison r = referenceInclinaison(0, 0, -1);
+  TEST_ASSERT_TRUE(r.retourne);
+  float ro, ta;
+  inclinaisonRelative(r, 0, 0, -1, ro, ta);  // toujours au repos : 0°, pas ±180°
+  TEST_ASSERT_FLOAT_WITHIN(0.5f, 0.0f, ro);
+  TEST_ASSERT_FLOAT_WITHIN(0.5f, 0.0f, ta);
+  // Petites oscillations autour du repos : de petits angles, jamais de saut vers ±180°
+  inclinaisonRelative(r, 0, 0.1f, -0.995f, ro, ta);
+  TEST_ASSERT_FLOAT_WITHIN(1.0f, 5.7f, fabsf(ro));
+  inclinaisonRelative(r, 0, -0.1f, -0.995f, ro, ta);
+  TEST_ASSERT_FLOAT_WITHIN(1.0f, 5.7f, fabsf(ro));
+}
+
+void test_reference_corrige_le_decalage() {
+  // Carte posée un peu penchée (6° de roulis) : cette position devient le zéro
+  const float s = 0.1045f, c = 0.9945f;  // sin / cos 6°
+  const ReferenceInclinaison r = referenceInclinaison(0, -s, -c);
+  float ro, ta;
+  inclinaisonRelative(r, 0, -s, -c, ro, ta);
+  TEST_ASSERT_FLOAT_WITHIN(0.5f, 0.0f, ro);
+  TEST_ASSERT_FLOAT_WITHIN(0.5f, 0.0f, ta);
+  // Inclinée de 45° de plus en tangage : ~45° (au signe près, fixé par le montage)
+  inclinaisonRelative(r, 0.7071f, -s * 0.7071f, -c * 0.7071f, ro, ta);
+  TEST_ASSERT_FLOAT_WITHIN(1.0f, 45.0f, fabsf(ta));
+}
+
 // ---------- Audio ----------
 void test_rms_silence() {
   const int16_t ech[8] = {0};
@@ -113,6 +150,35 @@ void test_balle_ne_sort_jamais() {
   }
 }
 
+// ---------- Secousse ----------
+void test_secousse_repos_ignore() {
+  DetecteurSecousse d;
+  // Carte à plat ou inclinée, immobile : 1 g au total, jamais de secousse
+  TEST_ASSERT_FALSE(detecterSecousse(d, 0, 0, 1.0f, 100));
+  TEST_ASSERT_FALSE(detecterSecousse(d, 0.707f, 0, 0.707f, 120));
+  TEST_ASSERT_FALSE(detecterSecousse(d, 0, 0, 1.5f, 140));  // écart 0,5 g < seuil 0,6
+}
+
+void test_secousse_detectee() {
+  DetecteurSecousse d;
+  TEST_ASSERT_TRUE(detecterSecousse(d, 0, 0, 1.8f, 1000));   // choc vers le bas
+  DetecteurSecousse d2;
+  TEST_ASSERT_TRUE(detecterSecousse(d2, 0, 0, 0.2f, 1000));  // chute libre partielle
+}
+
+void test_secousse_une_seule_par_pause() {
+  DetecteurSecousse d;  // pause de 500 ms
+  TEST_ASSERT_TRUE(detecterSecousse(d, 1.5f, 0, 1.0f, 1000));
+  TEST_ASSERT_FALSE(detecterSecousse(d, 1.5f, 0, 1.0f, 1020));  // même secousse
+  TEST_ASSERT_FALSE(detecterSecousse(d, 1.5f, 0, 1.0f, 1499));
+  TEST_ASSERT_TRUE(detecterSecousse(d, 1.5f, 0, 1.0f, 1500));   // pause écoulée
+}
+
+void test_secousse_des_le_demarrage() {
+  DetecteurSecousse d;  // aucune secousse avant : pas de pause à respecter, même à t = 0
+  TEST_ASSERT_TRUE(detecterSecousse(d, 0, 0, 2.0f, 0));
+}
+
 // ---------- Lancement ----------
 int lancerTests() {
   UNITY_BEGIN();
@@ -121,6 +187,9 @@ int lancerTests() {
   RUN_TEST(test_carte_a_plat);
   RUN_TEST(test_carte_sur_le_cote);
   RUN_TEST(test_inclinaison_45);
+  RUN_TEST(test_reference_capteur_a_l_endroit);
+  RUN_TEST(test_reference_capteur_retourne);
+  RUN_TEST(test_reference_corrige_le_decalage);
   RUN_TEST(test_rms_silence);
   RUN_TEST(test_rms_separe_les_canaux);
   RUN_TEST(test_dbfs);
@@ -130,6 +199,10 @@ int lancerTests() {
   RUN_TEST(test_balle_rebondit_a_gauche);
   RUN_TEST(test_balle_rebondit_dans_un_coin);
   RUN_TEST(test_balle_ne_sort_jamais);
+  RUN_TEST(test_secousse_repos_ignore);
+  RUN_TEST(test_secousse_detectee);
+  RUN_TEST(test_secousse_une_seule_par_pause);
+  RUN_TEST(test_secousse_des_le_demarrage);
   return UNITY_END();
 }
 

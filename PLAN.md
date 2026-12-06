@@ -233,12 +233,18 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
    - ✅ `Arene` (`lib/arene/arene.h`, à part pour être testée en `native`), 2026-12-06 :
      8 Mo réservés en PSRAM au démarrage, 9 tests unitaires ; validée sur la carte
      (4 Mo chargés depuis la SD en 1,3 s, `vider()`, demande trop grande refusée).
-   - À faire : `Entrees`.
+   - ✅ `Entrees` (`lib/noyau/entrees.h`), 2026-12-06 : tâche sur le cœur 0 à 50 Hz,
+     file d'événements (bouton BOOT, secousse ; types des téléphones déjà prévus),
+     inclinaison relative à la position au démarrage, dans le repère de l'écran (réglée
+     à l'essai : la bille roule vers le côté le plus bas), secousse à 0,3 g. Validé sur
+     la carte. **Étape 2 terminée.**
 3. **Formats** (`lib/formats`) : analyseurs `.ini`, niveaux texte, en-tête WAV, `.raw` ;
    tests Unity en `native`.
 4. **Audio** : lecture WAV depuis la PSRAM ou en flux depuis la SD via l'ES8311, et mode
    micros, exclusifs (à partir de `diag_audio`).
-5. **Commandes du joueur** : webapp Wi-Fi (§ 3).
+5. **Commandes du joueur** : webapp Wi-Fi (§ 3), branchée sur `Entrees::envoyer()`.
+   Prévoir une commande « recalibrer » pour reprendre la position « à plat » de
+   l'inclinaison sans redémarrer (aujourd'hui elle est prise au démarrage seulement).
 6. **Interface `Jeu` + registre + menu** dans `pixel`, avec un jeu d'essai (balles
    rebondissantes tiré de `diag_ecran_128`) pour valider le cycle menu → jeu → menu.
 7. **Plateau et pions** : affichage d'un plateau, indication des cases où poser un pion,

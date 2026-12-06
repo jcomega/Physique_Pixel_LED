@@ -37,3 +37,6 @@ Animations pilotées par accéléromètre, boutons, micros.
 - Gros buffers en PSRAM (ps_malloc / heap_caps_malloc MALLOC_CAP_SPIRAM)
 - Rendu sur le cœur 1, capteurs/audio sur le cœur 0 (FreeRTOS)
 - Lib HUB75 : mrcodetastic/ESP32 HUB75 LED MATRIX PANEL DMA Display, clkphase = false
+
+## Multi-jeux
+Architecture, organisation de la microSD et étapes : voir PLAN.md

@@ -60,3 +60,5 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   les broches de board_pins.h
 - Carte SD : noyau::Stockage (lib/noyau/stockage.h), monter() avant Ecran::demarrer(). Carte absente = pas fatal
   (les lignes « E (…) sdmmc … 0x107 » au démarrage sont alors normales)
+- Mémoire des jeux : noyau::Arene (lib/arene, C++ pur testé en native). 8 Mo réservés une fois en PSRAM au démarrage ;
+  allouer seulement au chargement d'un jeu, depuis un seul cœur ; vider() à la sortie du jeu ; pas remise à zéro

@@ -230,7 +230,10 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
    - ✅ `Stockage` (`lib/noyau/stockage.h`), 2026-12-06 : montage avant l'écran, chemins
      relatifs au dossier du jeu, lire / écrire / lister sans allocation. Validé avec la
      carte (écriture + relecture, liste de la racine) et sans carte (le programme continue).
-   - À faire : `Arene`, `Entrees`.
+   - ✅ `Arene` (`lib/arene/arene.h`, à part pour être testée en `native`), 2026-12-06 :
+     8 Mo réservés en PSRAM au démarrage, 9 tests unitaires ; validée sur la carte
+     (4 Mo chargés depuis la SD en 1,3 s, `vider()`, demande trop grande refusée).
+   - À faire : `Entrees`.
 3. **Formats** (`lib/formats`) : analyseurs `.ini`, niveaux texte, en-tête WAV, `.raw` ;
    tests Unity en `native`.
 4. **Audio** : lecture WAV depuis la PSRAM ou en flux depuis la SD via l'ES8311, et mode

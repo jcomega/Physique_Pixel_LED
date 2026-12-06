@@ -1,11 +1,13 @@
 // Programme principal (environnement "pixel").
-// Pour l'instant : démonstration des modules Stockage et Ecran du noyau (lib/noyau).
+// Pour l'instant : démonstration des modules Stockage, Ecran (lib/noyau) et Arene (lib/arene).
 // Au démarrage : SD montée AVANT l'écran, petit fichier écrit puis relu, racine de la carte
-// listée sur le port série. À l'écran : cadre, texte, état de la SD et balles.
+// listée sur le port série ; arène de 8 Mo réservée en PSRAM, /debit.bin (4 Mo) chargé dedans
+// puis arène vidée. À l'écran : cadre, texte, état de la SD et balles.
 // Port série toutes les 2 s : images/s, temps de dessin, mémoire.
 // Le menu et les jeux remplaceront progressivement cette démonstration.
 #include <Arduino.h>
 
+#include "arene.h"
 #include "board_pins.h"
 #include "calculs.h"
 #include "ecran.h"
@@ -15,8 +17,13 @@ constexpr uint8_t LUMINOSITE = 200;
 constexpr int NB_BALLES = 20;
 const char* const FICHIER_TEST = "pixel_test.txt";  // relatif : à la racine (dossier de jeu vide)
 
+constexpr size_t TAILLE_ARENE = 8 * 1024 * 1024;   // 8 Mo de PSRAM pour les jeux
+const char* const FICHIER_GROS = "/debit.bin";     // 4 Mo, créé par diag_sd_debit
+constexpr size_t TAILLE_DEMO = 4 * 1024 * 1024;
+
 noyau::Stockage stockage;
 noyau::Ecran ecran;
+noyau::Arene arene;
 char etatSD[24] = "SD ABSENTE";
 
 calculs::Balle balles[NB_BALLES];
@@ -61,6 +68,41 @@ void testerStockage() {
   Serial.printf("SD : %d entree(s)\n", nb);
 }
 
+void afficherArene(const char* etape) {
+  Serial.printf("Arene [%s] : utilise %u o, libre %u o, pic %u o\n", etape, (unsigned)arene.utilise(),
+                (unsigned)arene.libre(), (unsigned)arene.pic());
+}
+
+// Réserve l'arène en PSRAM, y charge un gros fichier comme le ferait un jeu, puis la vide
+void testerArene() {
+  void* bloc = heap_caps_malloc(TAILLE_ARENE, MALLOC_CAP_SPIRAM);  // une seule fois
+  arene.initialiser(bloc, TAILLE_ARENE);
+  if (!arene.estPrete()) {
+    Serial.println("Arene : ECHEC de la reservation en PSRAM");
+    return;
+  }
+  Serial.printf("Arene : %u Mo reserves en PSRAM\n", (unsigned)(TAILLE_ARENE / (1024 * 1024)));
+
+  // Comme un jeu au chargement : un gros tampon pris dans l'arène
+  uint8_t* tampon = arene.allouer<uint8_t>(TAILLE_DEMO);
+  const uint32_t t0 = millis();
+  size_t lus = 0;
+  if (tampon && stockage.estMontee() && stockage.taille(FICHIER_GROS) > 0) {
+    lus = stockage.lire(FICHIER_GROS, tampon, TAILLE_DEMO);
+    Serial.printf("Arene : %s charge (%u o) en %lu ms\n", FICHIER_GROS, (unsigned)lus,
+                  (unsigned long)(millis() - t0));
+  } else if (tampon) {
+    memset(tampon, 0x5A, TAILLE_DEMO);  // pas de fichier : on remplit simplement la mémoire
+    Serial.printf("Arene : %s absent, 4 Mo remplis en %lu ms\n", FICHIER_GROS, (unsigned long)(millis() - t0));
+  }
+  arene.allouer<uint32_t>(1000);  // une deuxième petite allocation, à la suite
+  afficherArene("jeu charge");
+  arene.vider();                  // comme à la sortie du jeu
+  afficherArene("apres vider");
+  Serial.printf("Arene : refus attendu d'une demande trop grande : %s\n",
+                arene.allouer(TAILLE_ARENE + 1) == nullptr ? "OK" : "ECHEC");
+}
+
 void setup() {
   Serial.begin(115200);
   delay(1000);
@@ -76,6 +118,7 @@ void setup() {
     Serial.println("ECHEC du demarrage de l'ecran");
     while (true) delay(1000);
   }
+  testerArene();
   afficherMemoire();
 
   auto& g = ecran.gfx();

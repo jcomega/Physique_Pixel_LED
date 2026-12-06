@@ -284,6 +284,16 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
      Test ~38, arène vidée à chaque changement. **Étape 6 terminée.**
 7. **Plateau et pions** : affichage d'un plateau, indication des cases où poser un pion,
    confirmation par le joueur.
+   - Décidé le 2026-12-06 : taille des cases réglable, 8, 9 ou 10 px (16, 14 ou 12 cases,
+     même géométrie que le labyrinthe) ; la case où poser le pion clignote à la couleur du
+     joueur ; confirmation par Valider sur le téléphone du joueur ; module réutilisable +
+     jeu de démonstration avec sa propre icône.
+   - ✅ 2026-12-06 : `lib/plateau` (parcours en serpentin, avance bornée à la dernière case,
+     case sous un pixel ; 4 tests native), `lib/noyau/dessin_plateau.h` (grille, case
+     remplie, clignotement 2 fois par seconde) et jeu **Plateau** (course de pions : dé du
+     joueur du tour, case d'arrivée qui clignote, Valider ; dépasser la dernière case
+     suffit pour gagner). Validé sur la carte : ~51 images/s, arène 68 Ko (son compris),
+     ~190 Ko de mémoire interne libre. **Étape 7 terminée.**
 8. **Premier vrai jeu : labyrinthe aléatoire** (décidé le 2026-12-06), après le noyau.
    Le pion part du centre ; le but est de trouver la sortie. **Taille des cases choisie
    avant chaque génération** pour régler la difficulté : 8 px (16 cases de large),
@@ -322,8 +332,8 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
 ## 5. Questions ouvertes
 
 1. **Jeux envisagés** : le premier, le labyrinthe (étape 8), est fait ; quels sont les suivants ?
-2. **Pions** : quelle taille font-ils (pour choisir la taille des cases) ? Combien de
-   joueurs au maximum ?
+2. ~~**Pions**~~ : réglé le 2026-12-06 (étape 7) : taille des cases réglable (8, 9 ou
+   10 px) ; 4 joueurs au plus (étape 5).
 3. ~~**Formats**~~ : décidé le 2026-12-06 : niveaux en grille texte, images `.raw` seules,
    WAV PCM 16 bits de 8 à 48 kHz.
 4. ~~**Reconnaître un joueur**~~ : réglé le 2026-12-06 (étape 5) : identifiant gardé dans

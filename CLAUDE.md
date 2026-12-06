@@ -84,8 +84,12 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   et après ; destructeur appelé à la main). Registre src/jeux/registre.cpp, un dossier par jeu src/jeux/<id>/. Le
   programme principal lit les événements et les passe au jeu (Menu = retour au menu, intercepté). Menu (lib/noyau/menu.h) :
   un jeu à la fois, nom/icône lus dans /jeux/<id>/jeu.ini et icone.raw, dernier jeu en NVS ; tous les joueurs commandent.
-  Jeux actuels : Balles, Test (ancienne démo). Modèle de la SD dans sdcard/, icônes PNG -> .raw avec tools/png2raw.py
+  Jeux actuels : Labyrinthe, Balles, Test (ancienne démo). Modèle de la SD dans sdcard/, icônes PNG -> .raw avec tools/png2raw.py
 - BOOT est difficile d'accès : toute commande utile doit passer par les téléphones (BOOT seulement en secours)
+- Labyrinthe : logique pure dans lib/labyrinthe (namespace labyrinthe, testée en native) : génération (parcours en
+  profondeur, graine), géométrie (cases de 8/9/10 px -> 16/14/12 cases, murs fins de 1 px aux positions bord(k)), bille
+  (petits pas de 0,5 px, ne traverse jamais un mur ni un poteau, coup de pouce de 1,5 px dans les virages, rebond 0,5).
+  Jeu dans src/jeux/labyrinthe/ : course chacun son tour (joueurs connectés au début de la manche), chrono, classement
 - Formats (lib/formats, namespace formats, C++ pur sans allocation, testé en native) : wav.h, ini.h (LecteurIni,
   clé=valeur), niveau.h (Niveau : commentaires, en-tête largeur=… hauteur=…, puis grille texte), raw.h (images RGB565
   avec en-tête de 4 octets largeur/hauteur). Les textes sont découpés sur place : les lire avec un '\0' final

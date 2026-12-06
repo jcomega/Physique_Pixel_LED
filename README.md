@@ -124,7 +124,7 @@ Le projet a trois environnements pour la carte, plus `native` pour les
 | `diag_wifi_psram` | même fichier | Idem, tampons de l'écran en PSRAM, couleur 8 bits (configuration retenue) |
 | `diag_couleurs` | [src/diagnostics/diag_couleurs.cpp](src/diagnostics/diag_couleurs.cpp) | Dégradés pour comparer 6 et 8 bits + mesure du temps de dessin, tampons en PSRAM |
 | `diag_couleurs_interne` | même fichier | Idem, tampons de l'écran en mémoire interne |
-| `pixel` | [src/main.cpp](src/main.cpp) + tout `src/` sauf `diagnostics/` | Projet principal ; pour l'instant, démonstration des modules `Stockage` et `Ecran` du noyau : écriture + relecture de `pixel_test.txt` et liste de la racine de la SD sur le port série ; à l'écran, cadre, texte, `SD OK 16 Go` en vert (ou `SD ABSENTE` en rouge, le programme continue) et 20 balles (~51 images/s) |
+| `pixel` | [src/main.cpp](src/main.cpp) + tout `src/` sauf `diagnostics/` | Projet principal ; pour l'instant, démonstration des modules `Stockage`, `Ecran` et `Arene` du noyau : écriture + relecture de `pixel_test.txt` et liste de la racine de la SD sur le port série, arène de 8 Mo réservée en PSRAM avec `/debit.bin` chargé dedans (~1,3 s) puis vidée ; à l'écran, cadre, texte, `SD OK 16 Go` en vert (ou `SD ABSENTE` en rouge, le programme continue) et 20 balles (~51 images/s) |
 
 ```sh
 pio run -e <env>                  # compiler
@@ -202,7 +202,8 @@ pilote `FM6126A`, `clkphase = false`.
 ### Tests unitaires
 
 Les tests unitaires (framework Unity) vérifient la **logique** sans regarder l'écran.
-Ils testent le code de [lib/calculs/](lib/calculs/), qui ne dépend pas d'Arduino.
+Ils testent le code de [lib/calculs/](lib/calculs/) et [lib/arene/](lib/arene/), qui ne
+dépend pas d'Arduino.
 
 ```sh
 pio test -e native          # sur le Mac, sans carte (quelques secondes)
@@ -230,9 +231,11 @@ PixelLED/
 ├── data/                 Ressources copiées dans LittleFS (uploadfs)
 ├── lib/
 │   ├── calculs/          Calculs purs (BCD, inclinaison…), sans Arduino
+│   ├── arene/            Arène mémoire des jeux (noyau, C++ pur, testée sur le Mac)
 │   └── noyau/            Noyau du jeu : Ecran (écran 128 × 128), Stockage (carte SD)
 └── test/
-    └── test_calculs/     Tests unitaires de lib/calculs
+    ├── test_calculs/     Tests unitaires de lib/calculs
+    └── test_arene/       Tests unitaires de lib/arene
 ```
 
 ### Partitions (flash 32 Mo)

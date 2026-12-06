@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<!-- Manette PixelLED (servie par la carte depuis LittleFS : pio run -e pixel -t uploadfs).
+     Protocole WebSocket (/ws) : voir lib/noyau/reseau.h. -->
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>PixelLED</title>
+<style>
+body{margin:0;font-family:sans-serif;background:#111;color:#eee;text-align:center;
+ user-select:none;-webkit-user-select:none}
+h1{font-size:1.3em;margin:.5em}
+#moi{padding:.1em .5em;border-radius:6px;color:#111}
+#etat{color:#f66}#etat.ok{color:#6f6}
+.pad{display:grid;grid-template-columns:repeat(3,84px);grid-template-rows:repeat(3,84px);
+ gap:8px;justify-content:center;margin:1em auto}
+button{font-size:2em;border:0;border-radius:12px;background:#335;color:#fff;touch-action:manipulation}
+button:active{background:#66c}
+.v{background:#383;font-size:1em}
+.large{display:block;width:268px;height:64px;margin:.5em auto;font-size:1.3em}
+.petit{display:block;width:268px;height:40px;margin:1.5em auto .5em;font-size:.9em;background:#333}
+#de{font-size:4em;min-height:1.2em}
+#msg{min-height:2.5em;margin:.5em;padding:.5em;background:#222;border-radius:8px}
+</style></head><body>
+<h1>PixelLED <span id="moi"></span></h1>
+<div id="etat">Déconnecté</div>
+<div class="pad">
+<span></span><button data-c="H">▲</button><span></span>
+<button data-c="G">◀</button><button class="v" data-c="V">Valider</button><button data-c="D">▶</button>
+<span></span><button data-c="B">▼</button><span></span>
+</div>
+<button class="large" data-c="DE">🎲 Lancer le dé</button>
+<div id="de"></div>
+<div id="msg"></div>
+<button class="petit" data-c="CAL">Recalibrer l'inclinaison (carte à plat)</button>
+<script>
+// Couleurs des joueurs 1 à 4 (les mêmes que sur l'écran, voir src/main.cpp)
+const COULEURS=['#ff4040','#40a0ff','#40ff40','#ffd000'];
+const etat=document.getElementById('etat'),moi=document.getElementById('moi'),
+ de=document.getElementById('de'),msg=document.getElementById('msg');
+const faces='⚀⚁⚂⚃⚄⚅';
+// Identifiant gardé par le navigateur : le joueur retrouve son numéro après une reconnexion
+let jeton=localStorage.getItem('pixelled_jeton');
+if(!jeton){
+ jeton=(Math.random().toString(36).slice(2,12)+Date.now().toString(36)).replace(/[^a-z0-9]/g,'').slice(0,24);
+ localStorage.setItem('pixelled_jeton',jeton);
+}
+let ws;
+function connecter(){
+ if(ws&&ws.readyState<2)return;  // déjà connecté ou en cours de connexion
+ ws=new WebSocket('ws://'+location.host+'/ws');
+ ws.onopen=()=>{etat.textContent='Connecté';etat.className='ok';ws.send('ID:'+jeton);};
+ ws.onclose=()=>{etat.textContent='Déconnecté, nouvelle tentative…';etat.className='';
+  setTimeout(connecter,1000);};
+ ws.onmessage=e=>{
+  const i=e.data.indexOf(':'),type=e.data.slice(0,i),val=e.data.slice(i+1);
+  if(type==='id'){moi.textContent='Joueur '+val;moi.style.background=COULEURS[(+val-1)%4];}
+  else if(type==='plein'){moi.textContent='';msg.textContent='Partie complète : 4 joueurs déjà connectés';}
+  else if(type==='de')animerDe(+val);
+  else if(type==='msg')msg.textContent=val;
+ };
+}
+function animerDe(v){
+ let n=0;
+ const t=setInterval(()=>{
+  de.textContent=faces[Math.floor(Math.random()*6)];
+  if(++n>8){clearInterval(t);de.textContent=faces[v-1]+' '+v;}
+ },60);
+}
+document.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{
+ if(ws&&ws.readyState===1)ws.send(b.dataset.c);
+}));
+// Signal de présence : sans lui pendant 6 s (téléphone verrouillé), la carte libère la place
+setInterval(()=>{if(ws&&ws.readyState===1)ws.send('P');},2000);
+// Retour sur la page (déverrouillage) : reconnexion immédiate si la connexion est perdue
+document.addEventListener('visibilitychange',()=>{
+ if(document.visibilityState!=='visible')return;
+ if(ws&&ws.readyState===1)ws.send('ID:'+jeton);else connecter();
+});
+connecter();
+</script></body></html>

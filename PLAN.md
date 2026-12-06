@@ -261,6 +261,17 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
 5. **Commandes du joueur** : webapp Wi-Fi (§ 3), branchée sur `Entrees::envoyer()`.
    Prévoir une commande « recalibrer » pour reprendre la position « à plat » de
    l'inclinaison sans redémarrer (aujourd'hui elle est prise au démarrage seulement).
+   - ✅ `Reseau` (`lib/noyau/reseau.h`), 2026-12-06 : point d'accès `PixelLED`, page
+     `data/index.html` en LittleFS, 4 joueurs avec une couleur chacun, numéro gardé après
+     une reconnexion (jeton dans le navigateur), commandes -> événements de `Entrees`,
+     messages et dé vers les téléphones, signal de présence (téléphone verrouillé vu
+     absent après 6 à 8 s). Validé avec un téléphone : commandes, dé, 5 verrouillages /
+     retours, ~40 images/s, ~190 Ko de mémoire interne libre.
+   - ✅ « Recalibrer » (`Entrees::recalibrer()`, bouton de la page), validé.
+   - ✅ Décalage de ~8° de l'inclinaison au repos corrigé : le capteur oscille ~0,4 s après
+     sa mise en route ; ces mesures sont ignorées et la position à plat exige 0,5 s de
+     mesures stables (`calculs::MoyenneStable`, 3 tests). **Étape 5 terminée.**
+   - `uploadfs` échoue sur cette carte : envoi de `data/` à la main (commandes dans le README).
 6. **Interface `Jeu` + registre + menu** dans `pixel`, avec un jeu d'essai (balles
    rebondissantes tiré de `diag_ecran_128`) pour valider le cycle menu → jeu → menu.
 7. **Plateau et pions** : affichage d'un plateau, indication des cases où poser un pion,
@@ -298,7 +309,5 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
    joueurs au maximum ?
 3. ~~**Formats**~~ : décidé le 2026-12-06 : niveaux en grille texte, images `.raw` seules,
    WAV PCM 16 bits de 8 à 48 kHz.
-4. **Reconnaître un joueur** : dans `diag_wifi`, un téléphone qui se reconnecte (mise en
-   veille, page rechargée) reçoit un nouveau numéro, donc une nouvelle couleur. Pour les
-   jeux, il faudra garder l'identité du joueur (par exemple un identifiant mémorisé dans
-   le navigateur du téléphone, ou le joueur choisit sa couleur à la connexion).
+4. ~~**Reconnaître un joueur**~~ : réglé le 2026-12-06 (étape 5) : identifiant gardé dans
+   le navigateur, le joueur retrouve son numéro et sa couleur ; 4 joueurs au plus.

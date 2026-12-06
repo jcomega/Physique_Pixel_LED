@@ -42,7 +42,8 @@ Animations pilotées par accéléromètre, boutons, micros.
 - Environnements : diag_capteurs, diag_ecran, diag_ecran_128, diag_audio, diag_sd, diag_sd_debit, diag_sd_debit_psram, diag_wifi, diag_wifi_psram, diag_couleurs, diag_couleurs_interne, pixel (projet principal), native (tests unitaires sur le Mac)
 - Compiler : `pio run -e <env>`
 - Téléverser : `pio run -e <env> -t upload` (toujours demander avant)
-- Fichiers LittleFS : `pio run -e pixel -t uploadfs`
+- Fichiers LittleFS (data/) : `uploadfs` ÉCHOUE sur cette carte (image presque vide trop compressée, l'USB décroche).
+  Utiliser buildfs + effacement + écriture sans compression de la partie utile : commandes dans README.md (validé 2026-12-06)
 - Diagnostics matériel dans src/diagnostics/ (sélectionnés via build_src_filter) ; tests unitaires Unity dans test/ (`pio test -e native`), logique testable dans lib/
 - Ne pas modifier platformio.ini ni partitions_32MB.csv sans me demander
 
@@ -67,11 +68,18 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   envoyer(). Inclinaison dans le repère de l'écran, zéro = position au démarrage (capteur monté à l'envers géré) :
   roulis > 0 = bord droit plus bas, tangage > 0 = bord bas plus bas (une bille fait x += roulis, y += tangage).
   Secousse : écart > 0,3 g, une par 500 ms. Logique pure (secousse, référence) dans lib/calculs, testée en native
+  Position à plat : 0,5 s ignorée après la mise en route du capteur (il oscille jusqu'à 2,5 g), puis moyenne de 25 mesures
+  stables à 0,02 g près (calculs::MoyenneStable). recalibrer() la reprend sans redémarrer (bouton de la page web)
 - Audio : noyau::Audio (lib/noyau/audio.h), tâche sur le cœur 0, démarrée après Entrees (Wire). Le jeu envoie des ordres
   sans attente : jouer(chemin) en flux depuis la SD, jouer(son) depuis la mémoire (chargerSon() dans l'arène),
   arreter(), volume(), ecouter() (niveaux des 2 micros, reprend seule après un son). Un seul son à la fois ;
   HP et micros jamais en même temps. WAV PCM 16 bits, mono/stéréo, 8 à 48 kHz (lib/formats, testée en native),
   convertis en 48 kHz stéréo. Pas de MP3. Les WAV exportés sur Mac ont un bloc de remplissage (FLLR) de ~4 Ko : géré
+- Réseau : noyau::Reseau (lib/noyau/reseau.h), démarré après l'écran et Entrees. Point d'accès PixelLED / pixelled123,
+  page data/index.html servie depuis LittleFS, WebSocket /ws. 4 joueurs ; jeton gardé dans le navigateur = même numéro
+  après reconnexion. Commandes -> événements Entrees (joueur 1 à 4), CAL -> recalibrer(). Vers les téléphones : texte(),
+  texteTous(), deTous(). Présence « P » toutes les 2 s ; muet 6 s -> déconnecté (téléphone verrouillé). Couleurs des
+  joueurs identiques dans data/index.html et src/main.cpp. Appeler entretien() environ 1 fois par seconde
 - Formats (lib/formats, namespace formats, C++ pur sans allocation, testé en native) : wav.h, ini.h (LecteurIni,
   clé=valeur), niveau.h (Niveau : commentaires, en-tête largeur=… hauteur=…, puis grille texte), raw.h (images RGB565
   avec en-tête de 4 octets largeur/hauteur). Les textes sont découpés sur place : les lire avec un '\0' final

@@ -12,7 +12,8 @@ constexpr uint8_t ADRESSE_QMI8658 = 0x6B;  // ADDR_QMI8658 de board_pins.h
 constexpr uint32_t PERIODE_MS = 20;        // 50 lectures par seconde
 constexpr int TAILLE_FILE = 32;
 constexpr int APPUIS_STABLES = 2;          // anti-rebond : 2 lectures identiques (40 ms)
-constexpr int MESURES_REFERENCE = 25;      // 0,5 s de mesures pour la position « à plat »
+constexpr int MESURES_REFERENCE = 25;      // 0,5 s de mesures stables pour la position « à plat »
+constexpr uint32_t PRECHAUFFAGE_MS = 500;  // mesures ignorées après la mise en route du capteur
 constexpr float SEUIL_SECOUSSE_G = 0.3f;   // écart à 1 g (0,6 g ne détectait pas assez)
 
 // Orientation du capteur par rapport à l'écran (fixée par le montage, réglée à l'essai le
@@ -85,8 +86,10 @@ void Entrees::boucle() {
   calculs::DetecteurSecousse secousse;
   secousse.seuil = SEUIL_SECOUSSE_G;
   calculs::ReferenceInclinaison reference;
-  float sommeX = 0, sommeY = 0, sommeZ = 0;
-  int nbMesuresReference = 0;  // la référence est prise quand il y en a MESURES_REFERENCE
+  calculs::MoyenneStable moyenne;
+  moyenne.nombre = MESURES_REFERENCE;
+  bool referencePrise = false;
+  const uint32_t debut = millis();
   bool boutonAppuye = false;
   int lecturesStables = 0;
   bool derniereLecture = false;
@@ -101,17 +104,22 @@ void Entrees::boucle() {
     if (accelerometreOk_ && accelerometre.getAccelerometer(ax, ay, az)) {
       const float total = sqrtf(ax * ax + ay * ay + az * az);
 
-      // Démarrage : moyenne de 0,5 s de mesures = position « à plat » (mesures vides ignorées)
-      // (pas d'inclinaison publiée avant la référence ; le bouton reste lu)
-      if (nbMesuresReference < MESURES_REFERENCE) {
-        if (total > 0.1f) {
-          sommeX += ax;
-          sommeY += ay;
-          sommeZ += az;
-          if (++nbMesuresReference == MESURES_REFERENCE) {
-            reference = calculs::referenceInclinaison(sommeX / MESURES_REFERENCE, sommeY / MESURES_REFERENCE,
-                                                      sommeZ / MESURES_REFERENCE);
-          }
+      // Démarrage : l'accéléromètre oscille pendant ~0,4 s après sa mise en route (mesuré le
+      // 2026-12-06 : jusqu'à 2,5 g carte immobile) -> mesures ignorées pendant PRECHAUFFAGE_MS,
+      // puis position « à plat » = moyenne de 0,5 s de mesures stables (recommencée si la carte
+      // bouge). Pas d'inclinaison publiée avant ; le bouton reste lu.
+      if (recalibrage_) {  // demandé par recalibrer() : nouvelle position « à plat »
+        recalibrage_ = false;
+        referencePrise = false;
+        moyenne.recommencer();
+        portENTER_CRITICAL(&verrou_);
+        inclinaison_.valide = false;
+        portEXIT_CRITICAL(&verrou_);
+      }
+      if (!referencePrise) {
+        if (maintenant - debut >= PRECHAUFFAGE_MS && moyenne.ajouter(ax, ay, az)) {
+          reference = calculs::referenceInclinaison(moyenne.x(), moyenne.y(), moyenne.z());
+          referencePrise = true;
         }
       } else {
         Inclinaison mesure;

@@ -110,6 +110,54 @@ inline void inclinaisonRelative(const ReferenceInclinaison &r, float ax, float a
   tangageRel = tangage(ax, ay, az) - r.tangage0;
 }
 
+// Moyenne de mesures prises carte immobile, pour la position de référence. Une mesure dont
+// le total s'écarte trop de 1 g est rejetée et la moyenne recommence ; si un axe varie de
+// plus de 2 x ecartMax (en g) depuis le début, la moyenne recommence à partir de cette mesure.
+// ajouter() renvoie true quand `nombre` mesures stables sont réunies (lire alors x(), y(), z()).
+struct MoyenneStable {
+  int nombre = 25;          // 0,5 s à 50 mesures par seconde
+  float ecartMax = 0.02f;   // g (bruit au repos mesuré : ~0,002 g)
+  float totalMin = 0.9f, totalMax = 1.1f;
+
+  int n = 0;
+  float somme[3] = {0, 0, 0};
+  float mini[3] = {0, 0, 0};
+  float maxi[3] = {0, 0, 0};
+
+  void recommencer() { n = 0; }
+
+  bool ajouter(float ax, float ay, float az) {
+    const float v[3] = {ax, ay, az};
+    const float total = std::sqrt(ax * ax + ay * ay + az * az);
+    if (total < totalMin || total > totalMax) {
+      n = 0;
+      return false;
+    }
+    bool stable = n > 0;
+    for (int i = 0; i < 3 && stable; i++) {
+      const float lo = v[i] < mini[i] ? v[i] : mini[i];
+      const float hi = v[i] > maxi[i] ? v[i] : maxi[i];
+      if (hi - lo > 2 * ecartMax) stable = false;
+    }
+    if (!stable) n = 0;  // première mesure, ou la carte a bougé : on repart d'ici
+    for (int i = 0; i < 3; i++) {
+      if (n == 0) {
+        somme[i] = mini[i] = maxi[i] = v[i];
+      } else {
+        somme[i] += v[i];
+        if (v[i] < mini[i]) mini[i] = v[i];
+        if (v[i] > maxi[i]) maxi[i] = v[i];
+      }
+    }
+    n++;
+    return n >= nombre;
+  }
+
+  float x() const { return n ? somme[0] / n : 0; }
+  float y() const { return n ? somme[1] / n : 0; }
+  float z() const { return n ? somme[2] / n : 0; }
+};
+
 // ---------- Balles qui rebondissent ----------
 
 struct Balle {

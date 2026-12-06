@@ -3,9 +3,9 @@
 // Une tâche FreeRTOS sur le cœur 0 lit, 50 fois par seconde :
 //   - l'accéléromètre QMI8658 (inclinaison + détection de secousse) ;
 //   - le bouton BOOT (avec anti-rebond).
-// Inclinaison : relative à la position de la carte au démarrage (moyenne des 0,5 premières
-// secondes = « à plat ») ; tient compte du capteur monté à l'envers. Ne pas bouger la carte
-// pendant le démarrage.
+// Inclinaison : relative à la position de la carte au démarrage (« à plat » = moyenne de 0,5 s
+// de mesures stables, après 0,5 s de mise en route du capteur ; recommencée si la carte
+// bouge) ; tient compte du capteur monté à l'envers. Ne pas bouger la carte au démarrage.
 // Secousse : écart de plus de 0,3 g à la pesanteur, au plus une toutes les 500 ms.
 // Les téléphones (webapp Wi-Fi, étape 5 du PLAN) ajouteront leurs commandes avec envoyer().
 // Le jeu (cœur 1) lit la file d'événements avec prochain() et l'inclinaison avec
@@ -61,6 +61,11 @@ class Entrees {
   bool envoyer(const Evenement& evenement);
 
   Inclinaison inclinaison() const;  // dernière mesure (copie protégée)
+
+  // Reprend la position « à plat » (carte posée et immobile) sans redémarrer : depuis
+  // n'importe quelle tâche. L'inclinaison est invalide (valide = false) jusqu'à ce que
+  // 0,5 s de mesures stables soient réunies.
+  void recalibrer() { recalibrage_ = true; }
   uint32_t perdus() const { return perdus_; }
 
   static const char* nom(TypeEvenement type);  // pour le port série
@@ -73,6 +78,7 @@ class Entrees {
   bool accelerometreOk_ = false;
   int brocheBouton_ = -1;
   volatile uint32_t perdus_ = 0;
+  volatile bool recalibrage_ = false;
   Inclinaison inclinaison_;
   mutable portMUX_TYPE verrou_ = portMUX_INITIALIZER_UNLOCKED;
 };

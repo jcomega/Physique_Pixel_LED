@@ -124,14 +124,29 @@ Le projet a trois environnements pour la carte, plus `native` pour les
 | `diag_wifi_psram` | même fichier | Idem, tampons de l'écran en PSRAM, couleur 8 bits (configuration retenue) |
 | `diag_couleurs` | [src/diagnostics/diag_couleurs.cpp](src/diagnostics/diag_couleurs.cpp) | Dégradés pour comparer 6 et 8 bits + mesure du temps de dessin, tampons en PSRAM |
 | `diag_couleurs_interne` | même fichier | Idem, tampons de l'écran en mémoire interne |
-| `pixel` | [src/main.cpp](src/main.cpp) + tout `src/` sauf `diagnostics/` | Projet principal ; pour l'instant, démonstration des modules `Stockage`, `Ecran`, `Arene`, `Entrees` et `Audio` du noyau : écriture + relecture de `pixel_test.txt` et liste de la racine de la SD sur le port série, arène de 8 Mo réservée en PSRAM avec `/debit.bin` chargé dedans (~1,3 s) puis vidée ; à l'écran, cadre, texte, `SD OK 16 Go` en vert (ou `SD ABSENTE` en rouge, le programme continue), compteurs `BOOT n  SECOUSSE n`. Audio : **BOOT** joue le WAV suivant du dossier `/sons` de la SD (lu en continu), une **secousse** joue `/sons/secousse.wav` chargé en mémoire (sinon un bip de 880 Hz) ; à l'écran, nom et progression du son, ou deux vu-mètres des micros quand rien ne joue ; inclinaison sur le port série (~41 à 49 images/s). Sons : WAV PCM 16 bits, mono ou stéréo, 8 à 48 kHz, par exemple `afconvert -f WAVE -d LEI16@22050 -c 1 son.mp3 son.wav`. **Poser la carte à plat et ne pas la toucher pendant le démarrage** : sa position devient le zéro de l'inclinaison |
+| `pixel` | [src/main.cpp](src/main.cpp) + tout `src/` sauf `diagnostics/` | Projet principal ; pour l'instant, démonstration des modules `Stockage`, `Ecran`, `Arene`, `Entrees`, `Audio` et `Reseau` du noyau : écriture + relecture de `pixel_test.txt` et liste de la racine de la SD sur le port série, arène de 8 Mo réservée en PSRAM avec `/debit.bin` chargé dedans (~1,3 s) puis vidée ; à l'écran, cadre, texte, `SD OK 16 Go` en vert (ou `SD ABSENTE` en rouge, le programme continue), compteurs `BOOT n  SECOUSSE n`. Audio : **BOOT** joue le WAV suivant du dossier `/sons` de la SD (lu en continu), une **secousse** joue `/sons/secousse.wav` chargé en mémoire (sinon un bip de 880 Hz) ; à l'écran, nom et progression du son, ou deux vu-mètres des micros quand rien ne joue. **Téléphones** (4 joueurs) : se connecter au Wi-Fi `PixelLED` (mot de passe `pixelled123`) puis ouvrir `http://192.168.4.1` (page à envoyer d'abord, voir ci-dessous) ; flèches, Valider, dé (tiré par la carte, animé sur tous les téléphones), « Recalibrer » (la position actuelle devient le zéro de l'inclinaison) ; un téléphone verrouillé est vu absent après 6 à 8 s et retrouve son numéro au retour. À l'écran, les 4 joueurs (pastille pleine = connecté, dernière commande), l'inclinaison (`INCL roulis/tangage`) et le dernier dé (~40 images/s, ~190 Ko de mémoire interne libre avec un téléphone). Sons : WAV PCM 16 bits, mono ou stéréo, 8 à 48 kHz, par exemple `afconvert -f WAVE -d LEI16@22050 -c 1 son.mp3 son.wav`. **Poser la carte à plat et ne pas la toucher pendant le démarrage** : sa position devient le zéro de l'inclinaison |
 
 ```sh
 pio run -e <env>                  # compiler
 pio run -e <env> -t upload        # téléverser
 pio device monitor                # moniteur série (115200 bauds)
-pio run -e pixel -t uploadfs      # envoyer le dossier data/ dans LittleFS
 ```
+
+**Envoyer le dossier [data/](data/) dans LittleFS** (page web des manettes) :
+`pio run -e pixel -t uploadfs` **échoue sur cette carte** (« The chip stopped responding ») :
+l'image de 19,4 Mo, presque vide, se compresse en quelques Ko et la liaison USB de
+l'ESP32-S3 décroche pendant la décompression. À la place (validé le 2026-12-06) : construire
+l'image, effacer la partition, puis écrire seulement la partie utile, sans compression :
+
+```sh
+pio run -e pixel -t buildfs        # construit .pio/build/pixel/littlefs.bin depuis data/
+python3 -c "d=open('.pio/build/pixel/littlefs.bin','rb').read();n=(len(d.rstrip(b'\xff'))+4095)//4096*4096;open('.pio/build/pixel/littlefs_debut.bin','wb').write(d[:n])"
+ESPTOOL="$HOME/.platformio/penv/bin/python $HOME/.platformio/packages/tool-esptoolpy/esptool.py --chip esp32s3"
+$ESPTOOL --after no-reset erase-region 0xC90000 0x1360000           # ~75 s
+$ESPTOOL --after watchdog-reset write-flash --no-compress 0xC90000 .pio/build/pixel/littlefs_debut.bin   # ~60 s
+```
+
+À refaire seulement quand la page change. Recharger ensuite la page sur les téléphones.
 
 Le moniteur série décode automatiquement les plantages (`esp32_exception_decoder`) et
 horodate chaque ligne.
@@ -228,7 +243,7 @@ PixelLED/
 ├── src/
 │   ├── main.cpp          Programme principal (environnement pixel)
 │   └── diagnostics/      Programmes de diagnostic du matériel, un par environnement
-├── data/                 Ressources copiées dans LittleFS (uploadfs)
+├── data/                 Ressources copiées dans LittleFS : index.html = page des manettes
 ├── lib/
 │   ├── calculs/          Calculs purs (BCD, inclinaison…), sans Arduino
 │   ├── arene/            Arène mémoire des jeux (noyau, C++ pur, testée sur le Mac)
@@ -236,7 +251,7 @@ PixelLED/
 │                         (C++ pur, testé sur le Mac)
 │   └── noyau/            Noyau du jeu : Ecran (écran 128 × 128), Stockage (carte SD),
 │                         Entrees (accéléromètre, bouton, commandes des joueurs),
-│                         Audio (haut-parleur, micros)
+│                         Audio (haut-parleur, micros), Reseau (Wi-Fi, manettes web)
 └── test/
     ├── test_calculs/     Tests unitaires de lib/calculs
     ├── test_arene/       Tests unitaires de lib/arene

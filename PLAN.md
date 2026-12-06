@@ -274,6 +274,14 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
    - `uploadfs` échoue sur cette carte : envoi de `data/` à la main (commandes dans le README).
 6. **Interface `Jeu` + registre + menu** dans `pixel`, avec un jeu d'essai (balles
    rebondissantes tiré de `diag_ecran_128`) pour valider le cycle menu → jeu → menu.
+   - ✅ 2026-12-06 : `lib/noyau/jeu.h` (`Contexte`, `Jeu`, fabrique dans l'arène),
+     `src/jeux/registre.cpp`, menu (`lib/noyau/menu.h` : un jeu à la fois en grand, icône
+     et nom lus sur la SD, dernier jeu en NVS, tous les joueurs commandent). Retour au menu
+     par le bouton « ⌂ Retour au menu » des téléphones, avec confirmation (BOOT est
+     difficile d'accès : pas utilisé). Jeux **Balles** (inclinaison) et **Test** (ancienne
+     démonstration). Icônes 32 × 32 de Test, Balles et Labyrinthe dans `sdcard/jeux/`,
+     outil `tools/png2raw.py`. Validé sur la carte : menu ~52 images/s, Balles ~60,
+     Test ~38, arène vidée à chaque changement. **Étape 6 terminée.**
 7. **Plateau et pions** : affichage d'un plateau, indication des cases où poser un pion,
    confirmation par le joueur.
 8. **Premier vrai jeu : labyrinthe aléatoire** (décidé le 2026-12-06), après le noyau.

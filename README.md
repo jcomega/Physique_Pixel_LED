@@ -124,7 +124,7 @@ Le projet a trois environnements pour la carte, plus `native` pour les
 | `diag_wifi_psram` | même fichier | Idem, tampons de l'écran en PSRAM, couleur 8 bits (configuration retenue) |
 | `diag_couleurs` | [src/diagnostics/diag_couleurs.cpp](src/diagnostics/diag_couleurs.cpp) | Dégradés pour comparer 6 et 8 bits + mesure du temps de dessin, tampons en PSRAM |
 | `diag_couleurs_interne` | même fichier | Idem, tampons de l'écran en mémoire interne |
-| `pixel` | [src/main.cpp](src/main.cpp) + tout `src/` sauf `diagnostics/` | Projet principal ; pour l'instant, démonstration des modules `Stockage`, `Ecran`, `Arene`, `Entrees`, `Audio` et `Reseau` du noyau : écriture + relecture de `pixel_test.txt` et liste de la racine de la SD sur le port série, arène de 8 Mo réservée en PSRAM avec `/debit.bin` chargé dedans (~1,3 s) puis vidée ; à l'écran, cadre, texte, `SD OK 16 Go` en vert (ou `SD ABSENTE` en rouge, le programme continue), compteurs `BOOT n  SECOUSSE n`. Audio : **BOOT** joue le WAV suivant du dossier `/sons` de la SD (lu en continu), une **secousse** joue `/sons/secousse.wav` chargé en mémoire (sinon un bip de 880 Hz) ; à l'écran, nom et progression du son, ou deux vu-mètres des micros quand rien ne joue. **Téléphones** (4 joueurs) : se connecter au Wi-Fi `PixelLED` (mot de passe `pixelled123`) puis ouvrir `http://192.168.4.1` (page à envoyer d'abord, voir ci-dessous) ; flèches, Valider, dé (tiré par la carte, animé sur tous les téléphones), « Recalibrer » (la position actuelle devient le zéro de l'inclinaison) ; un téléphone verrouillé est vu absent après 6 à 8 s et retrouve son numéro au retour. À l'écran, les 4 joueurs (pastille pleine = connecté, dernière commande), l'inclinaison (`INCL roulis/tangage`) et le dernier dé (~40 images/s, ~190 Ko de mémoire interne libre avec un téléphone). Sons : WAV PCM 16 bits, mono ou stéréo, 8 à 48 kHz, par exemple `afconvert -f WAVE -d LEI16@22050 -c 1 son.mp3 son.wav`. **Poser la carte à plat et ne pas la toucher pendant le démarrage** : sa position devient le zéro de l'inclinaison |
+| `pixel` | [src/main.cpp](src/main.cpp) + tout `src/` sauf `diagnostics/` | Projet principal : **menu puis jeux**. Démarre SD, écran, arène, entrées, audio et Wi-Fi, puis affiche le menu : un jeu à la fois (icône agrandie, nom), ◀ ▶ et Valider sur les téléphones (Wi-Fi `PixelLED`, mot de passe `pixelled123`, puis `http://192.168.4.1`) ; « ⌂ Retour au menu » sur un téléphone (avec confirmation) quitte le jeu pour tous. Jeux : **Balles** (les balles roulent selon l'inclinaison de la table ; Valider = +1 balle, dé = 5 balles, secousse = coup) et **Test** (vérification du matériel : Valider ou BOOT = son suivant de `/sons`, secousse = bip, dé, vu-mètres des micros, joueurs, inclinaison). Le dernier jeu lancé est présélectionné. ~50 images/s au menu, ~190 Ko de mémoire interne libre avec un téléphone. **Poser la carte à plat au démarrage** (zéro de l'inclinaison ; « Recalibrer » sur la page sinon) |
 
 ```sh
 pio run -e <env>                  # compiler
@@ -141,12 +141,12 @@ l'image, effacer la partition, puis écrire seulement la partie utile, sans comp
 ```sh
 pio run -e pixel -t buildfs        # construit .pio/build/pixel/littlefs.bin depuis data/
 python3 -c "d=open('.pio/build/pixel/littlefs.bin','rb').read();n=(len(d.rstrip(b'\xff'))+4095)//4096*4096;open('.pio/build/pixel/littlefs_debut.bin','wb').write(d[:n])"
-ESPTOOL="$HOME/.platformio/penv/bin/python $HOME/.platformio/packages/tool-esptoolpy/esptool.py --chip esp32s3"
-$ESPTOOL --after no-reset erase-region 0xC90000 0x1360000           # ~75 s
-$ESPTOOL --after watchdog-reset write-flash --no-compress 0xC90000 .pio/build/pixel/littlefs_debut.bin   # ~60 s
+~/.platformio/penv/bin/python ~/.platformio/packages/tool-esptoolpy/esptool.py --chip esp32s3 --after no-reset erase-region 0xC90000 0x1360000   # ~75 s
+~/.platformio/penv/bin/python ~/.platformio/packages/tool-esptoolpy/esptool.py --chip esp32s3 --after watchdog-reset write-flash --no-compress 0xC90000 .pio/build/pixel/littlefs_debut.bin   # ~60 s
 ```
 
-À refaire seulement quand la page change. Recharger ensuite la page sur les téléphones.
+À refaire seulement quand la page change. Recharger ensuite la page sur les téléphones. Juste après
+un téléversement, attendre quelques secondes avant ces commandes (le port USB revient).
 
 Le moniteur série décode automatiquement les plantages (`esp32_exception_decoder`) et
 horodate chaque ligne.
@@ -232,6 +232,18 @@ dossier `test/test_yyy/`.
 
 ---
 
+## Ajouter un jeu
+
+1. Créer `src/jeux/<id>/` avec une classe dérivée de `noyau::Jeu`
+   ([lib/noyau/jeu.h](lib/noyau/jeu.h)) : `init()`, `evenement()`, `actualiser()`,
+   `dessiner()`, `fin()`. Tout ce qu'elle charge va dans l'arène (`contexte.arene`).
+2. Ajouter une ligne dans [src/jeux/registre.cpp](src/jeux/registre.cpp) :
+   `{"<id>", "Nom", noyau::fabriquer<MaClasse>}`.
+3. Sur la carte SD, dossier `/jeux/<id>/` (modèle dans [sdcard/](sdcard/)) : `jeu.ini`
+   (`nom=…`, `icone=icone.raw`) et l'icône 32 × 32, convertie depuis un PNG avec
+   `python3 tools/png2raw.py icone.png` (copier la carte avec le Finder, puis
+   `dot_clean -m /Volumes/<carte>` retire les fichiers « ._… » de macOS).
+
 ## Organisation du projet
 
 ```
@@ -241,8 +253,12 @@ PixelLED/
 ├── include/
 │   └── board_pins.h      Brochage complet de la carte
 ├── src/
-│   ├── main.cpp          Programme principal (environnement pixel)
+│   ├── main.cpp          Programme principal (environnement pixel) : menu -> jeu -> menu
+│   ├── jeux/             Les jeux : registre.cpp (liste du menu), un dossier par jeu
 │   └── diagnostics/      Programmes de diagnostic du matériel, un par environnement
+├── sdcard/               Modèle du contenu de la carte microSD (à copier à la main)
+│   └── jeux/<id>/        jeu.ini (nom, icône), icone.png (source) et icone.raw
+├── tools/png2raw.py      Conversion d'une image PNG en .raw (icônes, images)
 ├── data/                 Ressources copiées dans LittleFS : index.html = page des manettes
 ├── lib/
 │   ├── calculs/          Calculs purs (BCD, inclinaison…), sans Arduino

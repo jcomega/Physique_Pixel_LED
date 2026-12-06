@@ -78,6 +78,7 @@ void Reseau::surMessage(uint32_t client, const char* message) {
   static const Correspondance commandes[] = {
       {"H", TypeEvenement::Haut},       {"B", TypeEvenement::Bas},         {"G", TypeEvenement::Gauche},
       {"D", TypeEvenement::Droite},     {"V", TypeEvenement::Valider},     {"DE", TypeEvenement::De},
+      {"MENU", TypeEvenement::Menu},
   };
   for (const auto& c : commandes) {
     if (strcmp(message, c.commande) == 0) {
@@ -167,7 +168,7 @@ uint8_t Reseau::nombreConnectes() const {
 }
 
 void Reseau::envoyer(uint32_t client, const char* type, const char* valeur) {
-  char texte[96];
+  char texte[128];
   snprintf(texte, sizeof(texte), "%s:%s", type, valeur);
   if (client) {
     ws.text(client, texte);

@@ -27,7 +27,8 @@ enum class TypeEvenement : uint8_t {
   Connexion,    // un téléphone se connecte
   Deconnexion,  // un téléphone se déconnecte
   Bouton,       // bouton BOOT de la carte
-  Secousse      // choc ou secousse détecté par l'accéléromètre
+  Secousse,     // choc ou secousse détecté par l'accéléromètre
+  Menu          // retour au menu demandé (bouton « Menu » d'un téléphone, confirmé)
 };
 
 struct Evenement {

@@ -75,6 +75,7 @@ const char* Entrees::nom(TypeEvenement type) {
     case TypeEvenement::Deconnexion: return "Deconnexion";
     case TypeEvenement::Bouton: return "Bouton";
     case TypeEvenement::Secousse: return "Secousse";
+    case TypeEvenement::Menu: return "Menu";
   }
   return "?";
 }

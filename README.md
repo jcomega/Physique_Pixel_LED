@@ -118,6 +118,7 @@ Le projet a trois environnements pour la carte, plus `native` pour les
 | `diag_ecran_128` | [src/diagnostics/diag_ecran_128.cpp](src/diagnostics/diag_ecran_128.cpp) | Mire sur l'écran complet 128 × 128 (2 panneaux chaînés) |
 | `diag_audio` | [src/diagnostics/diag_audio.cpp](src/diagnostics/diag_audio.cpp) | Haut-parleur (ES8311) et 2 micros (ES7210) |
 | `diag_sd` | [src/diagnostics/diag_sd.cpp](src/diagnostics/diag_sd.cpp) | Carte microSD : montage, liste des fichiers, écriture / relecture |
+| `diag_sd_debit` | [src/diagnostics/diag_sd_debit.cpp](src/diagnostics/diag_sd_debit.cpp) | Débit de la carte microSD (écriture, copie en PSRAM, lecture au rythme d'un WAV) avec écran et Wi-Fi allumés |
 | `diag_wifi` | [src/diagnostics/diag_wifi.cpp](src/diagnostics/diag_wifi.cpp) | Manette web sur téléphone (Wi-Fi) + écran 128 × 128 + carte microSD en même temps |
 | `pixel` | [src/main.cpp](src/main.cpp) + tout `src/` sauf `diagnostics/` | Projet principal |
 
@@ -152,6 +153,13 @@ couleurs sont inversées, vérifier R/G/B.
 
 **`diag_sd`** (carte microSD FAT32 insérée) : type et taille de la carte, liste de la
 racine, puis écriture et relecture de `/test.txt`. BOOT recommence le test.
+
+**`diag_sd_debit`** (carte microSD avec 4 Mo libres) : la première fois, crée `/debit.bin`
+(4 Mo, ~20 s), gardé ensuite sur la carte. Puis lecture du fichier en PSRAM avec plusieurs
+tailles de blocs (≈ 3,1 Mo/s attendus, contenu `OK`) et lecture au rythme d'un WAV à
+32 Ko/s puis 192 Ko/s (`rythme tenu`, 0 bloc en retard), 10 s chacun. L'écran montre des
+balles, l'étape en cours puis les résultats (vert = OK) ; le port série affiche un bilan
+avec les images/s pendant chaque test (~61 attendues). Durée ~35 s ; BOOT relance.
 
 **`diag_ecran_128`** (une carte microSD insérée teste aussi la carte pendant l'affichage :
 texte vert « SD OK n » à l'écran, `SD : … OK en 20 ms` sur le port série) : une seule

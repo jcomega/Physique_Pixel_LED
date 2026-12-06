@@ -124,7 +124,7 @@ Le projet a trois environnements pour la carte, plus `native` pour les
 | `diag_wifi_psram` | même fichier | Idem, tampons de l'écran en PSRAM, couleur 8 bits (configuration retenue) |
 | `diag_couleurs` | [src/diagnostics/diag_couleurs.cpp](src/diagnostics/diag_couleurs.cpp) | Dégradés pour comparer 6 et 8 bits + mesure du temps de dessin, tampons en PSRAM |
 | `diag_couleurs_interne` | même fichier | Idem, tampons de l'écran en mémoire interne |
-| `pixel` | [src/main.cpp](src/main.cpp) + tout `src/` sauf `diagnostics/` | Projet principal |
+| `pixel` | [src/main.cpp](src/main.cpp) + tout `src/` sauf `diagnostics/` | Projet principal ; pour l'instant, démonstration du module `Ecran` du noyau (cadre, texte, 20 balles, ~51 images/s) |
 
 ```sh
 pio run -e <env>                  # compiler
@@ -229,7 +229,8 @@ PixelLED/
 │   └── diagnostics/      Programmes de diagnostic du matériel, un par environnement
 ├── data/                 Ressources copiées dans LittleFS (uploadfs)
 ├── lib/
-│   └── calculs/          Calculs purs (BCD, inclinaison…), sans Arduino
+│   ├── calculs/          Calculs purs (BCD, inclinaison…), sans Arduino
+│   └── noyau/            Noyau du jeu ; pour l'instant le module Ecran (écran 128 × 128)
 └── test/
     └── test_calculs/     Tests unitaires de lib/calculs
 ```

@@ -19,6 +19,8 @@ la config HUB75 validée dans `diag_ecran_128`, le montage SD validé dans `diag
 | 2026-12-06 | SD et affichage | La SD fonctionne pendant l'affichage DMA si elle est montée **avant** `dma->begin()` (validé, voir § 2) |
 | 2026-12-06 | Commandes du joueur | **Webapp en Wi-Fi** sur téléphone ou PC (option B du § 3), validée par `diag_wifi` et `diag_wifi_psram` |
 | 2026-12-06 | Écran | Tampons DMA en **PSRAM** et couleur **8 bits** ; replis 6 bits documentés (§ 4) |
+| 2026-12-06 | Premier jeu | **Labyrinthe aléatoire**, cases de 8, 9 ou 10 px au choix, départ au centre ; fait après le noyau (§ 4, étape 8) |
+| 2026-12-06 | Luminosité | **200** par défaut dans le programme principal |
 
 ## 1. Architecture
 
@@ -223,6 +225,9 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
    avec **un seul réglage** pour passer de la configuration retenue aux replis 6 bits),
    montage SD avant l'écran, `Arene` PSRAM, `Entrees` (tâche cœur 0), `Stockage`.
    Le rendu ne redessine que ce qui change (voir ci-dessous).
+   - ✅ `Ecran` (`lib/noyau/ecran.h`), 2026-12-06 : validé sur la carte par la démo de
+     `src/main.cpp` (PSRAM 8 bits, luminosité 200, ~51 images/s, 335 Ko de mémoire interne libre).
+   - À faire : montage SD / `Stockage`, `Arene`, `Entrees`.
 3. **Formats** (`lib/formats`) : analyseurs `.ini`, niveaux texte, en-tête WAV, `.raw` ;
    tests Unity en `native`.
 4. **Audio** : lecture WAV depuis la PSRAM ou en flux depuis la SD via l'ES8311, et mode
@@ -232,8 +237,13 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
    rebondissantes tiré de `diag_ecran_128`) pour valider le cycle menu → jeu → menu.
 7. **Plateau et pions** : affichage d'un plateau, indication des cases où poser un pion,
    confirmation par le joueur.
-8. **Premier vrai jeu** : le plus simple possible, qui exerce tout (plateau lu sur la SD,
-   sons, indication de placement, commandes).
+8. **Premier vrai jeu : labyrinthe aléatoire** (décidé le 2026-12-06), après le noyau.
+   Le pion part du centre ; le but est de trouver la sortie. **Taille des cases choisie
+   avant chaque génération** pour régler la difficulté : 8 px (16 cases de large),
+   9 px (14 cases) ou 10 px (12 cases). Génération dans une lib pure C++ testée en
+   `native`. À trancher à cette étape : murs fins ou épais, pion affiché et déplacé par
+   le téléphone ou seulement physique, labyrinthe visible en entier ou brouillard, case de
+   départ quand le nombre de cases est pair (pas de case centrale unique).
 9. **Jeux suivants**, un dossier chacun ; ajustements : luminosité max, scores, volume.
 
 ### Configuration de l'écran (décidée le 2026-12-06)
@@ -255,8 +265,7 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
 
 ## 5. Questions ouvertes
 
-1. **Jeux envisagés** : quels sont les 2 ou 3 premiers, pour choisir celui qui sert de
-   test de bout en bout ?
+1. **Jeux envisagés** : le premier est le labyrinthe (étape 8) ; quels sont les suivants ?
 2. **Pions** : quelle taille font-ils (pour choisir la taille des cases) ? Combien de
    joueurs au maximum ?
 3. **Formats** : WAV 16 kHz mono et niveaux texte te conviennent-ils, ou préfères-tu

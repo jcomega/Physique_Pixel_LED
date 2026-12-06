@@ -17,7 +17,7 @@ la config HUB75 validée dans `diag_ecran_128`, le montage SD validé dans `diag
 | 2026-12-06 | Carte microSD | Sons et fichiers sont lus sur la SD. Les fichiers volumineux peuvent être copiés en PSRAM au chargement du jeu |
 | 2026-12-06 | Audio | Micros et haut-parleur ne servent **jamais en même temps** : c'est l'un ou l'autre |
 | 2026-12-06 | SD et affichage | La SD fonctionne pendant l'affichage DMA si elle est montée **avant** `dma->begin()` (validé, voir § 2) |
-| 2026-12-06 | Commandes du joueur | **Webapp en Wi-Fi** sur téléphone ou PC (option B du § 3), à valider par un diagnostic Wi-Fi |
+| 2026-12-06 | Commandes du joueur | **Webapp en Wi-Fi** sur téléphone ou PC (option B du § 3), validée par `diag_wifi` avec la couleur réduite à 6 bits |
 
 ## 1. Architecture
 
@@ -189,8 +189,7 @@ choix multiples).
 | C. Bluetooth (Web Bluetooth) | Pas de réseau Wi-Fi | Ne fonctionne pas dans Safari sur iPhone |
 
 Décision (2026-12-06) : **B**, avec le bouton BOOT (et éventuellement 2 boutons sur IO45 / IO46,
-câblés vers la masse) comme secours sans téléphone. À valider par un diagnostic avant
-de s'engager (étape 1).
+câblés vers la masse) comme secours sans téléphone. Validé par `diag_wifi` (étape 1).
 
 ## 4. Étapes d'implémentation
 
@@ -201,9 +200,12 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
 1. **Diagnostics restants**
    - ✅ SD seule (`diag_sd`) et SD pendant l'affichage (`diag_ecran_128`), 2026-12-06.
    - Débit de lecture de la SD avec l'écran allumé (gros fichier, et lecture d'un WAV en flux).
-   - Commandes : diagnostic Wi-Fi (la carte crée son réseau,
-     sert une page avec des flèches et « valider », déplace un curseur à l'écran pendant
-     que l'animation tourne ; mesure images/s et mémoire libre).
+   - ✅ Commandes : diagnostic Wi-Fi (`diag_wifi`), 2026-12-06. Point d'accès `PixelLED`,
+     page web en WebSocket (flèches, Valider, dé), curseur et dé à l'écran, SD testée en
+     même temps : ~60 images/s, SD 100 % OK. **Couleur réduite à 6 bits obligatoire** (en
+     8 bits, plus assez de mémoire interne pour le Wi-Fi). Il reste ~30 Ko de mémoire
+     interne : tout le reste en PSRAM. Second téléphone pas encore testé. Si la mémoire
+     manque : tampons de l'écran en PSRAM (`-DSPIRAM_DMA_BUFFER`, non testé).
 2. **Noyau** (`lib/noyau`) : `Ecran` (config 128×128 factorisée depuis `diag_ecran_128`),
    montage SD avant l'écran, `Arene` PSRAM, `Entrees` (tâche cœur 0), `Stockage`.
 3. **Formats** (`lib/formats`) : analyseurs `.ini`, niveaux texte, en-tête WAV, `.raw` ;

@@ -118,6 +118,7 @@ Le projet a trois environnements pour la carte, plus `native` pour les
 | `diag_ecran_128` | [src/diagnostics/diag_ecran_128.cpp](src/diagnostics/diag_ecran_128.cpp) | Mire sur l'écran complet 128 × 128 (2 panneaux chaînés) |
 | `diag_audio` | [src/diagnostics/diag_audio.cpp](src/diagnostics/diag_audio.cpp) | Haut-parleur (ES8311) et 2 micros (ES7210) |
 | `diag_sd` | [src/diagnostics/diag_sd.cpp](src/diagnostics/diag_sd.cpp) | Carte microSD : montage, liste des fichiers, écriture / relecture |
+| `diag_wifi` | [src/diagnostics/diag_wifi.cpp](src/diagnostics/diag_wifi.cpp) | Manette web sur téléphone (Wi-Fi) + écran 128 × 128 + carte microSD en même temps |
 | `pixel` | [src/main.cpp](src/main.cpp) + tout `src/` sauf `diagnostics/` | Projet principal |
 
 ```sh
@@ -159,6 +160,16 @@ rouge (haut gauche), vert (haut droit), bleu (bas gauche), jaune (bas droit), gr
 en haut et « 1 » en bas avec des flèches vers le haut, ligne grise fine à la jonction, et
 un point magenta qui descend sans sauter sur toute la hauteur. BOOT essaie un autre type
 de chaînage (nom affiché en vert).
+
+**`diag_wifi`** : sur le téléphone ou le PC, se connecter au Wi-Fi `PixelLED` (mot de passe
+`pixelled123`, pas d'accès Internet : rester connecté), puis ouvrir `http://192.168.4.1`.
+L'écran montre un plateau 8 × 8, un curseur clignotant, 10 balles blanches et
+`TEL n SD OK` en haut. Les flèches déplacent le curseur, « Valider » colore la case à la
+couleur du téléphone (1 rouge, 2 bleu, 3 vert, 4 jaune ; valider à nouveau l'efface),
+« Lancer le dé » affiche le résultat 2 s à l'écran et sur tous les téléphones. Port série,
+chaque seconde : ~60 images/s, téléphones connectés, mémoire interne libre (≈ 36 Ko avec un
+téléphone), PSRAM libre et bilan du test SD. La couleur est réduite à 6 bits pour laisser
+assez de mémoire interne au Wi-Fi.
 
 **Montage de l'écran :** le panneau 1 (relié à la carte) est **en bas**, le panneau 2 est
 **au-dessus, retourné à 180°** (nappe OUT du 1 vers IN du 2). Dans le code :

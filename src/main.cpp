@@ -1,6 +1,6 @@
 // Programme principal (environnement "pixel").
-// Pour l'instant : démonstration des modules Stockage, Ecran, Entrees, Audio (lib/noyau) et
-// Arene (lib/arene).
+// Pour l'instant : démonstration des modules Stockage, Ecran, Entrees, Audio, Reseau
+// (lib/noyau) et Arene (lib/arene).
 // Au démarrage : SD montée AVANT l'écran, petit fichier écrit puis relu, racine de la carte
 // listée sur le port série ; arène de 8 Mo réservée en PSRAM, /debit.bin (4 Mo) chargé dedans
 // puis arène vidée ; entrées démarrées (accéléromètre + bouton BOOT, tâche sur le cœur 0) ;
@@ -8,8 +8,13 @@
 // chargé dans l'arène (/sons/secousse.wav, sinon un bip fabriqué).
 // BOOT : joue le son suivant de /sons (lu en continu depuis la SD).
 // Secousse : joue le son de secousse (depuis la mémoire).
-// À l'écran : cadre, texte, état de la SD, compteurs BOOT / secousses ; pendant un son, son
-// nom et sa progression ; sinon le niveau des 2 micros.
+// Téléphones (Wi-Fi PixelLED / pixelled123, puis http://192.168.4.1 ; page envoyée avec
+// « pio run -e pixel -t uploadfs ») : 4 joueurs ; chaque commande est renvoyée en texte à tous,
+// le dé est tiré par la carte et animé sur tous les téléphones, « Recalibrer » reprend la
+// position à plat.
+// À l'écran : état de la SD, compteurs BOOT / secousses ; pendant un son, son nom et sa
+// progression, sinon le niveau des 2 micros ; les 4 joueurs (couleur, dernière commande) ;
+// l'inclinaison et le dernier dé (couleur du joueur).
 // Port série : chaque événement ; toutes les 2 s images/s, dessin, inclinaison, mémoire.
 // Le menu et les jeux remplaceront progressivement cette démonstration.
 #include <Arduino.h>
@@ -20,6 +25,7 @@
 #include "calculs.h"
 #include "ecran.h"
 #include "entrees.h"
+#include "reseau.h"
 #include "stockage.h"
 
 constexpr uint8_t LUMINOSITE = 200;
@@ -28,6 +34,9 @@ const char* const FICHIER_TEST = "pixel_test.txt";  // relatif : à la racine (d
 constexpr size_t TAILLE_ARENE = 8 * 1024 * 1024;   // 8 Mo de PSRAM pour les jeux
 const char* const FICHIER_GROS = "/debit.bin";     // 4 Mo, créé par diag_sd_debit
 constexpr size_t TAILLE_DEMO = 4 * 1024 * 1024;
+
+const char* const WIFI_NOM = "PixelLED";
+const char* const WIFI_MDP = "pixelled123";  // 8 caractères minimum
 
 const char* const DOSSIER_SONS = "/sons";
 const char* const SON_SECOUSSE = "/sons/secousse.wav";
@@ -39,6 +48,7 @@ noyau::Ecran ecran;
 noyau::Arene arene;
 noyau::Entrees entrees;
 noyau::Audio audio;
+noyau::Reseau reseau;
 char etatSD[24] = "SD ABSENTE";
 
 // Sons de la démonstration
@@ -49,7 +59,12 @@ char nomEnCours[LONGUEUR_NOM] = "";
 
 uint32_t nbBoutons = 0, nbSecousses = 0;
 
+// Joueurs : dernière commande de chacun, dernier dé
+const char* derniereCommande[noyau::Reseau::MAX_JOUEURS + 1] = {};  // indice = numéro du joueur
+uint8_t valeurDe = 0, joueurDe = 0;
+
 uint16_t BLANC, CYAN, JAUNE, VERT, ROUGE, GRIS;
+uint16_t COULEURS_JOUEURS[noyau::Reseau::MAX_JOUEURS];  // les mêmes que dans data/index.html
 
 void afficherMemoire() {
   Serial.printf("Memoire interne libre %u o (min %u o), PSRAM libre %u o\n",
@@ -191,6 +206,11 @@ void setup() {
   Serial.printf("Entrees : %s, accelerometre %s\n", entreesOk ? "demarrees" : "ECHEC",
                 entrees.accelerometreOk() ? "OK" : "ABSENT");
   demarrerAudio();  // après les entrées : Wire est démarré
+
+  const bool wifiOk = reseau.demarrer(WIFI_NOM, WIFI_MDP, entrees);
+  Serial.printf("Reseau : Wi-Fi %s (%s / %s), http://%s, page %s\n", wifiOk ? "demarre" : "ECHEC", WIFI_NOM,
+                WIFI_MDP, reseau.adresse().toString().c_str(),
+                reseau.pageOk() ? "OK" : "ABSENTE (pio run -e pixel -t uploadfs)");
   afficherMemoire();
 
   auto& g = ecran.gfx();
@@ -200,6 +220,10 @@ void setup() {
   VERT = g.color565(0, 255, 0);
   ROUGE = g.color565(255, 0, 0);
   GRIS = g.color565(70, 70, 70);
+  COULEURS_JOUEURS[0] = g.color565(255, 64, 64);   // rouge
+  COULEURS_JOUEURS[1] = g.color565(64, 160, 255);  // bleu
+  COULEURS_JOUEURS[2] = g.color565(64, 255, 64);   // vert
+  COULEURS_JOUEURS[3] = g.color565(255, 208, 0);   // jaune
 }
 
 // Événements reçus depuis l'image précédente
@@ -207,6 +231,19 @@ void traiterEntrees() {
   noyau::Evenement e;
   while (entrees.prochain(e)) {
     Serial.printf("Evenement : %s (joueur %u)\n", noyau::Entrees::nom(e.type), e.joueur);
+    if (e.joueur >= 1 && e.joueur <= noyau::Reseau::MAX_JOUEURS) {
+      derniereCommande[e.joueur] = noyau::Entrees::nom(e.type);
+      char texte[64];
+      if (e.type == noyau::TypeEvenement::De) {
+        valeurDe = 1 + esp_random() % 6;
+        joueurDe = e.joueur;
+        reseau.deTous(valeurDe);  // tous les téléphones animent le dé
+        snprintf(texte, sizeof(texte), "Joueur %u a fait %u", e.joueur, valeurDe);
+      } else {
+        snprintf(texte, sizeof(texte), "Joueur %u : %s", e.joueur, noyau::Entrees::nom(e.type));
+      }
+      reseau.texteTous(texte);
+    }
     if (e.type == noyau::TypeEvenement::Bouton) {
       nbBoutons++;
       if (nbSons > 0) {
@@ -252,41 +289,65 @@ void loop() {
   g.drawRect(0, 0, noyau::Ecran::LARGEUR, noyau::Ecran::HAUTEUR, BLANC);
   g.setTextSize(1);
   g.setTextColor(JAUNE);
-  g.setCursor(37, 6);
+  g.setCursor(37, 4);
   g.print("PIXEL LED");
-  g.setTextColor(CYAN);
-  g.setCursor(22, 16);
-  g.printf("%u BITS  %s", noyau::Ecran::COULEUR_BITS, noyau::Ecran::TAMPONS_EN_PSRAM ? "PSRAM" : "INTERNE");
   g.setTextColor(strncmp(etatSD, "SD OK", 5) == 0 ? VERT : ROUGE);
-  g.setCursor(4, 26);
+  g.setCursor(4, 14);
   g.print(etatSD);
   g.setTextColor(BLANC);
-  g.setCursor(4, 38);
+  g.setCursor(4, 24);
   g.printf("BOOT %lu  SECOUSSE %lu", (unsigned long)nbBoutons, (unsigned long)nbSecousses);
 
   // Zone audio : son en cours (nom + progression) ou niveau des micros
-  g.drawFastHLine(4, 50, noyau::Ecran::LARGEUR - 8, GRIS);
+  g.drawFastHLine(4, 34, noyau::Ecran::LARGEUR - 8, GRIS);
   g.setTextColor(audio.hautParleurOk() && audio.microsOk() ? VERT : ROUGE);
-  g.setCursor(4, 56);
+  g.setCursor(4, 38);
   g.printf("HP %s  MICROS %s", audio.hautParleurOk() ? "OK" : "--", audio.microsOk() ? "OK" : "--");
   if (audio.enLecture()) {
     char court[21];
     strlcpy(court, nomEnCours, sizeof(court));  // 20 caractères tiennent sur une ligne
     g.setTextColor(JAUNE);
-    g.setCursor(4, 72);
+    g.setCursor(4, 49);
     g.print(court);
     const int16_t largeur = (int16_t)(audio.progression() * 118);
-    g.drawRect(4, 86, 120, 10, GRIS);
-    if (largeur > 0) g.fillRect(5, 87, largeur > 118 ? 118 : largeur, 8, CYAN);
+    g.drawRect(4, 60, 120, 8, GRIS);
+    if (largeur > 0) g.fillRect(5, 61, largeur > 118 ? 118 : largeur, 6, CYAN);
   } else {
     float gauche, droite;
     audio.niveaux(gauche, droite);
-    dessinerNiveau(72, "MIC1", audio.enEcoute() ? gauche : calculs::DBFS_MIN);
-    dessinerNiveau(86, "MIC2", audio.enEcoute() ? droite : calculs::DBFS_MIN);
+    dessinerNiveau(49, "MIC1", audio.enEcoute() ? gauche : calculs::DBFS_MIN);
+    dessinerNiveau(61, "MIC2", audio.enEcoute() ? droite : calculs::DBFS_MIN);
   }
-  g.setTextColor(GRIS);
-  g.setCursor(4, 108);
-  g.printf("%d SON(S) - BOOT=SUIVANT", nbSons);
+
+  // Joueurs : pastille de couleur (pleine = connecté), dernière commande
+  g.drawFastHLine(4, 72, noyau::Ecran::LARGEUR - 8, GRIS);
+  for (uint8_t j = 1; j <= noyau::Reseau::MAX_JOUEURS; j++) {
+    const int16_t y = 66 + 10 * j;
+    const uint16_t couleur = COULEURS_JOUEURS[j - 1];
+    const bool present = reseau.connecte(j);
+    if (present) {
+      g.fillRect(4, y, 7, 7, couleur);
+    } else {
+      g.drawRect(4, y, 7, 7, couleur);
+    }
+    g.setTextColor(present ? BLANC : GRIS);
+    g.setCursor(14, y);
+    g.printf("J%u %s", j, present ? (derniereCommande[j] ? derniereCommande[j] : "connecte") : "--");
+  }
+  // Dernière ligne : inclinaison (roulis / tangage, en degrés) et dernier dé
+  g.setCursor(4, 118);
+  if (incl.valide) {
+    g.setTextColor(CYAN);
+    g.printf("INCL %ld/%ld", lroundf(incl.roulis), lroundf(incl.tangage));
+  } else {
+    g.setTextColor(ROUGE);
+    g.print("INCL ...");  // pas d'accéléromètre, ou recalibrage en cours
+  }
+  if (valeurDe) {
+    g.setTextColor(COULEURS_JOUEURS[joueurDe - 1]);
+    g.setCursor(94, 118);
+    g.printf("DE %u", valeurDe);
+  }
   dureeDessin += micros() - t0;
   ecran.afficher();
 
@@ -295,11 +356,12 @@ void loop() {
   if (maintenant - debutMesure >= 2000) {
     float gauche, droite;
     audio.niveaux(gauche, droite);
-    Serial.printf("%.1f images/s, dessin %.1f ms | roulis %.1f, tangage %.1f | audio %s, MIC1 %.1f, MIC2 %.1f dBFS | ",
+    Serial.printf("%.1f images/s, dessin %.1f ms | roulis %.1f, tangage %.1f | audio %s, MIC1 %.1f, MIC2 %.1f dBFS | %u joueur(s) | ",
                   nbImages * 1000.0f / (maintenant - debutMesure), dureeDessin / 1000.0f / nbImages, incl.roulis,
                   incl.tangage, audio.enLecture() ? "lecture" : (audio.enEcoute() ? "ecoute" : "repos"), gauche,
-                  droite);
+                  droite, reseau.nombreConnectes());
     afficherMemoire();
+    reseau.entretien();
     debutMesure = maintenant;
     nbImages = 0;
     dureeDessin = 0;

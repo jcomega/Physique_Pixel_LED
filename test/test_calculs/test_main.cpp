@@ -78,6 +78,37 @@ void test_reference_corrige_le_decalage() {
   TEST_ASSERT_FLOAT_WITHIN(1.0f, 45.0f, fabsf(ta));
 }
 
+// ---------- Moyenne stable (position de référence) ----------
+void test_moyenne_stable_carte_immobile() {
+  MoyenneStable m;
+  for (int i = 0; i < 24; i++) TEST_ASSERT_FALSE(m.ajouter(0.003f, -0.018f + (i % 2) * 0.01f, -1.017f));
+  TEST_ASSERT_TRUE(m.ajouter(0.003f, -0.018f, -1.017f));  // 25e mesure
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.003f, m.x());
+  TEST_ASSERT_FLOAT_WITHIN(0.006f, -0.013f, m.y());
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, -1.017f, m.z());
+}
+
+void test_moyenne_stable_ignore_l_oscillation_du_demarrage() {
+  // Mesures réelles du démarrage (2026-12-06) : la moyenne ne doit pas les prendre
+  MoyenneStable m;
+  const float oscillation[][3] = {{-0.402f, -0.399f, -0.429f}, {-1.266f, -1.259f, -1.711f}, {-0.608f, -0.619f, -1.605f},
+                                  {0.115f, 0.091f, -1.011f},   {0.225f, 0.199f, -0.861f},   {-0.058f, -0.077f, -1.057f}};
+  for (auto& v : oscillation) TEST_ASSERT_FALSE(m.ajouter(v[0], v[1], v[2]));
+  for (int i = 0; i < 24; i++) TEST_ASSERT_FALSE(m.ajouter(0.003f, -0.018f, -1.017f));
+  TEST_ASSERT_TRUE(m.ajouter(0.003f, -0.018f, -1.017f));
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, -0.018f, m.y());  // et pas -0,18 comme avant la correction
+}
+
+void test_moyenne_stable_recommence_si_la_carte_bouge() {
+  MoyenneStable m;
+  for (int i = 0; i < 20; i++) m.ajouter(0, 0, 1.0f);
+  TEST_ASSERT_FALSE(m.ajouter(0.2f, 0, 0.98f));  // la carte bouge : on repart de cette mesure
+  TEST_ASSERT_EQUAL(1, m.n);
+  for (int i = 0; i < 23; i++) TEST_ASSERT_FALSE(m.ajouter(0.2f, 0, 0.98f));
+  TEST_ASSERT_TRUE(m.ajouter(0.2f, 0, 0.98f));
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.2f, m.x());
+}
+
 // ---------- Audio ----------
 void test_rms_silence() {
   const int16_t ech[8] = {0};
@@ -190,6 +221,9 @@ int lancerTests() {
   RUN_TEST(test_reference_capteur_a_l_endroit);
   RUN_TEST(test_reference_capteur_retourne);
   RUN_TEST(test_reference_corrige_le_decalage);
+  RUN_TEST(test_moyenne_stable_carte_immobile);
+  RUN_TEST(test_moyenne_stable_ignore_l_oscillation_du_demarrage);
+  RUN_TEST(test_moyenne_stable_recommence_si_la_carte_bouge);
   RUN_TEST(test_rms_silence);
   RUN_TEST(test_rms_separe_les_canaux);
   RUN_TEST(test_dbfs);

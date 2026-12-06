@@ -119,7 +119,11 @@ Le projet a trois environnements pour la carte, plus `native` pour les
 | `diag_audio` | [src/diagnostics/diag_audio.cpp](src/diagnostics/diag_audio.cpp) | Haut-parleur (ES8311) et 2 micros (ES7210) |
 | `diag_sd` | [src/diagnostics/diag_sd.cpp](src/diagnostics/diag_sd.cpp) | Carte microSD : montage, liste des fichiers, écriture / relecture |
 | `diag_sd_debit` | [src/diagnostics/diag_sd_debit.cpp](src/diagnostics/diag_sd_debit.cpp) | Débit de la carte microSD (écriture, copie en PSRAM, lecture au rythme d'un WAV) avec écran et Wi-Fi allumés |
+| `diag_sd_debit_psram` | même fichier | Idem, tampons de l'écran en PSRAM, couleur 8 bits (configuration retenue) |
 | `diag_wifi` | [src/diagnostics/diag_wifi.cpp](src/diagnostics/diag_wifi.cpp) | Manette web sur téléphone (Wi-Fi) + écran 128 × 128 + carte microSD en même temps |
+| `diag_wifi_psram` | même fichier | Idem, tampons de l'écran en PSRAM, couleur 8 bits (configuration retenue) |
+| `diag_couleurs` | [src/diagnostics/diag_couleurs.cpp](src/diagnostics/diag_couleurs.cpp) | Dégradés pour comparer 6 et 8 bits + mesure du temps de dessin, tampons en PSRAM |
+| `diag_couleurs_interne` | même fichier | Idem, tampons de l'écran en mémoire interne |
 | `pixel` | [src/main.cpp](src/main.cpp) + tout `src/` sauf `diagnostics/` | Projet principal |
 
 ```sh
@@ -160,6 +164,7 @@ tailles de blocs (≈ 3,1 Mo/s attendus, contenu `OK`) et lecture au rythme d'un
 32 Ko/s puis 192 Ko/s (`rythme tenu`, 0 bloc en retard), 10 s chacun. L'écran montre des
 balles, l'étape en cours puis les résultats (vert = OK) ; le port série affiche un bilan
 avec les images/s pendant chaque test (~61 attendues). Durée ~35 s ; BOOT relance.
+Avec `diag_sd_debit_psram` : ≈ 2,9 Mo/s et ~50 images/s attendus.
 
 **`diag_ecran_128`** (une carte microSD insérée teste aussi la carte pendant l'affichage :
 texte vert « SD OK n » à l'écran, `SD : … OK en 20 ms` sur le port série) : une seule
@@ -178,6 +183,16 @@ couleur du téléphone (1 rouge, 2 bleu, 3 vert, 4 jaune ; valider à nouveau l'
 chaque seconde : ~60 images/s, téléphones connectés, mémoire interne libre (≈ 36 Ko avec un
 téléphone), PSRAM libre et bilan du test SD. La couleur est réduite à 6 bits pour laisser
 assez de mémoire interne au Wi-Fi.
+Avec `diag_wifi_psram` (tampons en PSRAM, 8 bits) : ≈ 235 Ko de mémoire interne libre,
+~40 images/s qui baissent quand on colore beaucoup de cases (le dessin pixel par pixel
+est plus lent ; c'est attendu).
+
+**`diag_couleurs`** / **`diag_couleurs_interne`** : en haut `8 BITS  PSRAM` (ou `6 BITS`,
+`INTERNE`), puis un arc-en-ciel, le même arc-en-ciel qui s'assombrit jusqu'au noir, et
+quatre rampes du noir au maximum (gris, rouge, vert, bleu). Les dégradés doivent être
+continus, sans marches marquées. BOOT bascule entre 6 et 8 bits (la carte redémarre ;
+le choix est gardé). Au démarrage, le port série affiche les temps de dessin d'un écran
+complet (PSRAM 8 bits : ~38 ms ; mémoire interne 6 bits : ~22 à 26 ms).
 
 **Montage de l'écran :** le panneau 1 (relié à la carte) est **en bas**, le panneau 2 est
 **au-dessus, retourné à 180°** (nappe OUT du 1 vers IN du 2). Dans le code :

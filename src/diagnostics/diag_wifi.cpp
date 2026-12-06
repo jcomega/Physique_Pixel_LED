@@ -307,9 +307,16 @@ void setup() {
   cfg.driver = HUB75_I2S_CFG::FM6126A;
   cfg.double_buff = true;
   cfg.min_refresh_rate = 120;
+#if defined(SPIRAM_DMA_BUFFER)
+  // Environnement diag_wifi_psram : tampons DMA en PSRAM, la mémoire interne n'est plus
+  // limitante : couleur sur 8 bits (retenue le 2026-12-06, dégradés meilleurs ; ~40 images/s).
+  // Repli possible : 6 bits ici (~46 images/s)
+  cfg.setPixelColorDepthBits(8);
+#else
   // Couleur sur 6 bits par composante au lieu de 8 : tampons DMA de 2 x 98 Ko au lieu de
   // 2 x 131 Ko en mémoire interne, sinon il ne reste que ~34 Ko et le Wi-Fi ne démarre pas
   cfg.setPixelColorDepthBits(6);
+#endif
   dma = new MatrixPanel_I2S_DMA(cfg);
   if (!dma->begin()) {
     Serial.println("ECHEC init HUB75");

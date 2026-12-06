@@ -1,0 +1,143 @@
+#include "entrees.h"
+
+#include <SensorQMI8658.hpp>
+#include <Wire.h>
+
+#include "calculs.h"
+
+namespace noyau {
+
+namespace {
+constexpr uint8_t ADRESSE_QMI8658 = 0x6B;  // ADDR_QMI8658 de board_pins.h
+constexpr uint32_t PERIODE_MS = 20;        // 50 lectures par seconde
+constexpr int TAILLE_FILE = 32;
+constexpr int APPUIS_STABLES = 2;          // anti-rebond : 2 lectures identiques (40 ms)
+constexpr int MESURES_REFERENCE = 25;      // 0,5 s de mesures pour la position « à plat »
+constexpr float SEUIL_SECOUSSE_G = 0.3f;   // écart à 1 g (0,6 g ne détectait pas assez)
+
+// Orientation du capteur par rapport à l'écran (fixée par le montage, réglée à l'essai le
+// 2026-12-06) : le roulis est déjà dans le bon sens, le tangage est inversé
+constexpr float SENS_ROULIS = 1.0f;
+constexpr float SENS_TANGAGE = -1.0f;
+
+SensorQMI8658 accelerometre;  // une seule instance (une seule carte)
+}  // namespace
+
+bool Entrees::demarrer(int brocheSda, int brocheScl, int brocheBouton) {
+  if (file_) return true;  // déjà démarré
+
+  brocheBouton_ = brocheBouton;
+  pinMode(brocheBouton_, INPUT_PULLUP);
+
+  // Réglages de diag_capteurs (validés). Wire déjà démarré ici : ne pas repasser SDA/SCL à
+  // la bibliothèque du capteur (sinon « bus already initialized »).
+  Wire.begin(brocheSda, brocheScl, 400000);
+  accelerometreOk_ = accelerometre.begin(Wire, ADRESSE_QMI8658);
+  if (accelerometreOk_) {
+    accelerometre.configAccelerometer(SensorQMI8658::ACC_RANGE_4G, SensorQMI8658::ACC_ODR_250Hz,
+                                      SensorQMI8658::LPF_MODE_0);
+    accelerometre.enableAccelerometer();
+  }
+
+  file_ = xQueueCreate(TAILLE_FILE, sizeof(Evenement));  // créée une seule fois
+  if (!file_) return false;
+  if (xTaskCreatePinnedToCore(tache, "entrees", 4096, this, 2, nullptr, 0) != pdPASS) return false;
+  return true;
+}
+
+bool Entrees::prochain(Evenement& evenement) {
+  return file_ && xQueueReceive(static_cast<QueueHandle_t>(file_), &evenement, 0) == pdTRUE;
+}
+
+bool Entrees::envoyer(const Evenement& evenement) {
+  if (file_ && xQueueSend(static_cast<QueueHandle_t>(file_), &evenement, 0) == pdTRUE) return true;
+  perdus_ = perdus_ + 1;
+  return false;
+}
+
+Inclinaison Entrees::inclinaison() const {
+  portENTER_CRITICAL(&verrou_);
+  const Inclinaison copie = inclinaison_;
+  portEXIT_CRITICAL(&verrou_);
+  return copie;
+}
+
+const char* Entrees::nom(TypeEvenement type) {
+  switch (type) {
+    case TypeEvenement::Haut: return "Haut";
+    case TypeEvenement::Bas: return "Bas";
+    case TypeEvenement::Gauche: return "Gauche";
+    case TypeEvenement::Droite: return "Droite";
+    case TypeEvenement::Valider: return "Valider";
+    case TypeEvenement::De: return "De";
+    case TypeEvenement::Connexion: return "Connexion";
+    case TypeEvenement::Deconnexion: return "Deconnexion";
+    case TypeEvenement::Bouton: return "Bouton";
+    case TypeEvenement::Secousse: return "Secousse";
+  }
+  return "?";
+}
+
+void Entrees::tache(void* moi) { static_cast<Entrees*>(moi)->boucle(); }
+
+// Tâche du cœur 0 : 50 lectures par seconde, à intervalle régulier
+void Entrees::boucle() {
+  calculs::DetecteurSecousse secousse;
+  secousse.seuil = SEUIL_SECOUSSE_G;
+  calculs::ReferenceInclinaison reference;
+  float sommeX = 0, sommeY = 0, sommeZ = 0;
+  int nbMesuresReference = 0;  // la référence est prise quand il y en a MESURES_REFERENCE
+  bool boutonAppuye = false;
+  int lecturesStables = 0;
+  bool derniereLecture = false;
+  TickType_t reveil = xTaskGetTickCount();
+
+  while (true) {
+    vTaskDelayUntil(&reveil, pdMS_TO_TICKS(PERIODE_MS));
+    const uint32_t maintenant = millis();
+
+    // Accéléromètre : inclinaison + secousse
+    float ax, ay, az;
+    if (accelerometreOk_ && accelerometre.getAccelerometer(ax, ay, az)) {
+      const float total = sqrtf(ax * ax + ay * ay + az * az);
+
+      // Démarrage : moyenne de 0,5 s de mesures = position « à plat » (mesures vides ignorées)
+      // (pas d'inclinaison publiée avant la référence ; le bouton reste lu)
+      if (nbMesuresReference < MESURES_REFERENCE) {
+        if (total > 0.1f) {
+          sommeX += ax;
+          sommeY += ay;
+          sommeZ += az;
+          if (++nbMesuresReference == MESURES_REFERENCE) {
+            reference = calculs::referenceInclinaison(sommeX / MESURES_REFERENCE, sommeY / MESURES_REFERENCE,
+                                                      sommeZ / MESURES_REFERENCE);
+          }
+        }
+      } else {
+        Inclinaison mesure;
+        calculs::inclinaisonRelative(reference, ax, ay, az, mesure.roulis, mesure.tangage);
+        mesure.roulis *= SENS_ROULIS;
+        mesure.tangage *= SENS_TANGAGE;
+        mesure.total = total;
+        mesure.valide = true;
+        portENTER_CRITICAL(&verrou_);
+        inclinaison_ = mesure;
+        portEXIT_CRITICAL(&verrou_);
+        if (calculs::detecterSecousse(secousse, ax, ay, az, maintenant)) {
+          envoyer({TypeEvenement::Secousse, 0});
+        }
+      }
+    }
+
+    // Bouton BOOT (appuyé = LOW) : un événement à l'appui, après 2 lectures identiques
+    const bool lecture = digitalRead(brocheBouton_) == LOW;
+    lecturesStables = (lecture == derniereLecture) ? lecturesStables + 1 : 1;
+    derniereLecture = lecture;
+    if (lecturesStables >= APPUIS_STABLES && lecture != boutonAppuye) {
+      boutonAppuye = lecture;
+      if (boutonAppuye) envoyer({TypeEvenement::Bouton, 0});
+    }
+  }
+}
+
+}  // namespace noyau

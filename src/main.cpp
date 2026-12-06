@@ -1,9 +1,12 @@
 // Programme principal (environnement "pixel").
-// Pour l'instant : démonstration des modules Stockage, Ecran (lib/noyau) et Arene (lib/arene).
+// Pour l'instant : démonstration des modules Stockage, Ecran, Entrees (lib/noyau) et Arene
+// (lib/arene).
 // Au démarrage : SD montée AVANT l'écran, petit fichier écrit puis relu, racine de la carte
 // listée sur le port série ; arène de 8 Mo réservée en PSRAM, /debit.bin (4 Mo) chargé dedans
-// puis arène vidée. À l'écran : cadre, texte, état de la SD et balles.
-// Port série toutes les 2 s : images/s, temps de dessin, mémoire.
+// puis arène vidée ; entrées démarrées (accéléromètre + bouton BOOT, tâche sur le cœur 0).
+// À l'écran : cadre, texte, état de la SD, compteurs BOOT / secousses et niveau à bulle
+// (le point bouge quand on incline la carte, le cercle devient rouge à chaque secousse).
+// Port série : chaque événement ; toutes les 2 s images/s, dessin, inclinaison, mémoire.
 // Le menu et les jeux remplaceront progressivement cette démonstration.
 #include <Arduino.h>
 
@@ -11,10 +14,10 @@
 #include "board_pins.h"
 #include "calculs.h"
 #include "ecran.h"
+#include "entrees.h"
 #include "stockage.h"
 
 constexpr uint8_t LUMINOSITE = 200;
-constexpr int NB_BALLES = 20;
 const char* const FICHIER_TEST = "pixel_test.txt";  // relatif : à la racine (dossier de jeu vide)
 
 constexpr size_t TAILLE_ARENE = 8 * 1024 * 1024;   // 8 Mo de PSRAM pour les jeux
@@ -24,11 +27,15 @@ constexpr size_t TAILLE_DEMO = 4 * 1024 * 1024;
 noyau::Stockage stockage;
 noyau::Ecran ecran;
 noyau::Arene arene;
+noyau::Entrees entrees;
 char etatSD[24] = "SD ABSENTE";
 
-calculs::Balle balles[NB_BALLES];
-uint16_t couleurBalle[NB_BALLES];
-uint16_t BLANC, CYAN, JAUNE, VERT, ROUGE;
+// Niveau à bulle
+constexpr int16_t BULLE_CX = 64, BULLE_CY = 86, BULLE_RAYON = 36;
+constexpr float PX_PAR_DEGRE = 1.0f;  // 36° d'inclinaison = bord du cercle
+uint32_t nbBoutons = 0, nbSecousses = 0, finFlashSecousse = 0;
+
+uint16_t BLANC, CYAN, JAUNE, VERT, ROUGE, GRIS;
 
 void afficherMemoire() {
   Serial.printf("Memoire interne libre %u o (min %u o), PSRAM libre %u o\n",
@@ -119,6 +126,10 @@ void setup() {
     while (true) delay(1000);
   }
   testerArene();
+
+  const bool entreesOk = entrees.demarrer(PIN_I2C_SDA, PIN_I2C_SCL, PIN_BTN_BOOT);
+  Serial.printf("Entrees : %s, accelerometre %s\n", entreesOk ? "demarrees" : "ECHEC",
+                entrees.accelerometreOk() ? "OK" : "ABSENT");
   afficherMemoire();
 
   auto& g = ecran.gfx();
@@ -127,23 +138,27 @@ void setup() {
   JAUNE = g.color565(255, 200, 0);
   VERT = g.color565(0, 255, 0);
   ROUGE = g.color565(255, 0, 0);
+  GRIS = g.color565(70, 70, 70);
+}
 
-  randomSeed(esp_random());
-  for (int i = 0; i < NB_BALLES; i++) {
-    calculs::Balle& b = balles[i];
-    b.r = 1 + random(3);
-    b.x = random(10, 118);
-    b.y = random(40, 118);
-    const float angle = random(360) * PI / 180.0f;
-    b.vx = 2.0f * cosf(angle);
-    b.vy = 2.0f * sinf(angle);
-    couleurBalle[i] = g.color565(random(64, 256), random(64, 256), random(64, 256));
+// Événements reçus depuis l'image précédente
+void traiterEntrees() {
+  noyau::Evenement e;
+  while (entrees.prochain(e)) {
+    if (e.type == noyau::TypeEvenement::Bouton) nbBoutons++;
+    if (e.type == noyau::TypeEvenement::Secousse) {
+      nbSecousses++;
+      finFlashSecousse = millis() + 300;
+    }
+    Serial.printf("Evenement : %s (joueur %u)\n", noyau::Entrees::nom(e.type), e.joueur);
   }
 }
 
 void loop() {
   static uint32_t debutMesure = 0, nbImages = 0, dureeDessin = 0;
   auto& g = ecran.gfx();
+  traiterEntrees();
+  const noyau::Inclinaison incl = entrees.inclinaison();
 
   const uint32_t t0 = micros();
   ecran.effacer();
@@ -158,9 +173,27 @@ void loop() {
   g.setTextColor(strncmp(etatSD, "SD OK", 5) == 0 ? VERT : ROUGE);
   g.setCursor(4, 26);
   g.print(etatSD);
-  for (int i = 0; i < NB_BALLES; i++) {
-    calculs::avancerBalle(balles[i], 1, 36, noyau::Ecran::LARGEUR - 2, noyau::Ecran::HAUTEUR - 2);
-    g.fillCircle(lroundf(balles[i].x), lroundf(balles[i].y), balles[i].r, couleurBalle[i]);
+  g.setTextColor(BLANC);
+  g.setCursor(4, 38);
+  g.printf("BOOT %lu  SECOUSSE %lu", (unsigned long)nbBoutons, (unsigned long)nbSecousses);
+
+  // Niveau à bulle : cercle (rouge juste après une secousse), croix au centre, bulle
+  const bool flash = (int32_t)(finFlashSecousse - millis()) > 0;
+  g.drawCircle(BULLE_CX, BULLE_CY, BULLE_RAYON, flash ? ROUGE : GRIS);
+  g.drawFastHLine(BULLE_CX - 4, BULLE_CY, 9, GRIS);
+  g.drawFastVLine(BULLE_CX, BULLE_CY - 4, 9, GRIS);
+  if (incl.valide) {
+    float dx = incl.roulis * PX_PAR_DEGRE, dy = incl.tangage * PX_PAR_DEGRE;
+    const float d = sqrtf(dx * dx + dy * dy), dmax = BULLE_RAYON - 5;
+    if (d > dmax) {  // reste dans le cercle
+      dx *= dmax / d;
+      dy *= dmax / d;
+    }
+    g.fillCircle(BULLE_CX + lroundf(dx), BULLE_CY + lroundf(dy), 4, flash ? ROUGE : VERT);
+  } else {
+    g.setTextColor(ROUGE);
+    g.setCursor(28, 82);
+    g.print("PAS D'ACCELERO");
   }
   dureeDessin += micros() - t0;
   ecran.afficher();
@@ -168,8 +201,9 @@ void loop() {
   nbImages++;
   const uint32_t maintenant = millis();
   if (maintenant - debutMesure >= 2000) {
-    Serial.printf("%.1f images/s, dessin %.1f ms par image | ", nbImages * 1000.0f / (maintenant - debutMesure),
-                  dureeDessin / 1000.0f / nbImages);
+    Serial.printf("%.1f images/s, dessin %.1f ms | roulis %.1f, tangage %.1f, total %.2f g | ",
+                  nbImages * 1000.0f / (maintenant - debutMesure), dureeDessin / 1000.0f / nbImages, incl.roulis,
+                  incl.tangage, incl.total);
     afficherMemoire();
     debutMesure = maintenant;
     nbImages = 0;

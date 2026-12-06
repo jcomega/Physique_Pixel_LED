@@ -1,0 +1,80 @@
+#pragma once
+// Entrées du jeu : tout ce qui commande le jeu passe par ici.
+// Une tâche FreeRTOS sur le cœur 0 lit, 50 fois par seconde :
+//   - l'accéléromètre QMI8658 (inclinaison + détection de secousse) ;
+//   - le bouton BOOT (avec anti-rebond).
+// Inclinaison : relative à la position de la carte au démarrage (moyenne des 0,5 premières
+// secondes = « à plat ») ; tient compte du capteur monté à l'envers. Ne pas bouger la carte
+// pendant le démarrage.
+// Secousse : écart de plus de 0,3 g à la pesanteur, au plus une toutes les 500 ms.
+// Les téléphones (webapp Wi-Fi, étape 5 du PLAN) ajouteront leurs commandes avec envoyer().
+// Le jeu (cœur 1) lit la file d'événements avec prochain() et l'inclinaison avec
+// inclinaison() ; il ne touche jamais lui-même à l'I2C ni au réseau.
+//
+// Bus I2C : partagé avec les codecs audio et les autres capteurs. Pour l'instant, seule la
+// tâche des entrées l'utilise en continu (protection à ajouter à l'étape audio si besoin).
+#include <Arduino.h>
+
+namespace noyau {
+
+enum class TypeEvenement : uint8_t {
+  Haut,
+  Bas,
+  Gauche,
+  Droite,
+  Valider,
+  De,           // lancer de dé demandé
+  Connexion,    // un téléphone se connecte
+  Deconnexion,  // un téléphone se déconnecte
+  Bouton,       // bouton BOOT de la carte
+  Secousse      // choc ou secousse détecté par l'accéléromètre
+};
+
+struct Evenement {
+  TypeEvenement type;
+  uint8_t joueur;  // 0 = la table (bouton, accéléromètre) ; 1, 2… = téléphones
+};
+
+// Angles dans le repère de l'écran (une bille fait x += roulis, y += tangage) :
+//   roulis > 0  : le bord DROIT de l'écran est plus bas
+//   tangage > 0 : le bord BAS de l'écran est plus bas
+struct Inclinaison {
+  float roulis = 0;    // degrés
+  float tangage = 0;   // degrés
+  float total = 0;     // accélération totale en g (≈ 1 au repos)
+  bool valide = false; // false tant que l'accéléromètre n'a rien donné
+};
+
+class Entrees {
+ public:
+  // Démarre l'I2C (broches de board_pins.h, passées par le programme), l'accéléromètre et la
+  // tâche sur le cœur 0. Retourne false si la tâche n'a pas pu démarrer. Sans accéléromètre,
+  // le bouton fonctionne quand même (voir accelerometreOk()).
+  bool demarrer(int brocheSda, int brocheScl, int brocheBouton);
+  bool accelerometreOk() const { return accelerometreOk_; }
+
+  // Pour le jeu : prochain événement de la file, sans attendre. false si la file est vide.
+  bool prochain(Evenement& evenement);
+
+  // Pour les autres sources (webapp…), depuis n'importe quelle tâche. false si la file est
+  // pleine (l'événement est perdu et compté dans perdus()).
+  bool envoyer(const Evenement& evenement);
+
+  Inclinaison inclinaison() const;  // dernière mesure (copie protégée)
+  uint32_t perdus() const { return perdus_; }
+
+  static const char* nom(TypeEvenement type);  // pour le port série
+
+ private:
+  static void tache(void* moi);
+  void boucle();
+
+  void* file_ = nullptr;  // QueueHandle_t (FreeRTOS)
+  bool accelerometreOk_ = false;
+  int brocheBouton_ = -1;
+  volatile uint32_t perdus_ = 0;
+  Inclinaison inclinaison_;
+  mutable portMUX_TYPE verrou_ = portMUX_INITIALIZER_UNLOCKED;
+};
+
+}  // namespace noyau

@@ -124,7 +124,7 @@ Le projet a trois environnements pour la carte, plus `native` pour les
 | `diag_wifi_psram` | même fichier | Idem, tampons de l'écran en PSRAM, couleur 8 bits (configuration retenue) |
 | `diag_couleurs` | [src/diagnostics/diag_couleurs.cpp](src/diagnostics/diag_couleurs.cpp) | Dégradés pour comparer 6 et 8 bits + mesure du temps de dessin, tampons en PSRAM |
 | `diag_couleurs_interne` | même fichier | Idem, tampons de l'écran en mémoire interne |
-| `pixel` | [src/main.cpp](src/main.cpp) + tout `src/` sauf `diagnostics/` | Projet principal ; pour l'instant, démonstration des modules `Stockage`, `Ecran` et `Arene` du noyau : écriture + relecture de `pixel_test.txt` et liste de la racine de la SD sur le port série, arène de 8 Mo réservée en PSRAM avec `/debit.bin` chargé dedans (~1,3 s) puis vidée ; à l'écran, cadre, texte, `SD OK 16 Go` en vert (ou `SD ABSENTE` en rouge, le programme continue) et 20 balles (~51 images/s) |
+| `pixel` | [src/main.cpp](src/main.cpp) + tout `src/` sauf `diagnostics/` | Projet principal ; pour l'instant, démonstration des modules `Stockage`, `Ecran`, `Arene` et `Entrees` du noyau : écriture + relecture de `pixel_test.txt` et liste de la racine de la SD sur le port série, arène de 8 Mo réservée en PSRAM avec `/debit.bin` chargé dedans (~1,3 s) puis vidée ; à l'écran, cadre, texte, `SD OK 16 Go` en vert (ou `SD ABSENTE` en rouge, le programme continue), compteurs `BOOT n  SECOUSSE n` et un niveau à bulle : la bille roule vers le côté le plus bas, le cercle devient rouge à chaque secousse (~51 images/s). **Poser la carte à plat et ne pas la toucher pendant le démarrage** : sa position devient le zéro de l'inclinaison |
 
 ```sh
 pio run -e <env>                  # compiler
@@ -232,7 +232,8 @@ PixelLED/
 ├── lib/
 │   ├── calculs/          Calculs purs (BCD, inclinaison…), sans Arduino
 │   ├── arene/            Arène mémoire des jeux (noyau, C++ pur, testée sur le Mac)
-│   └── noyau/            Noyau du jeu : Ecran (écran 128 × 128), Stockage (carte SD)
+│   └── noyau/            Noyau du jeu : Ecran (écran 128 × 128), Stockage (carte SD),
+│                         Entrees (accéléromètre, bouton, commandes des joueurs)
 └── test/
     ├── test_calculs/     Tests unitaires de lib/calculs
     └── test_arene/       Tests unitaires de lib/arene

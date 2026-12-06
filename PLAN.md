@@ -160,7 +160,7 @@ Formatée en FAT32.
   police/                    (optionnel)
 /jeux/<id>/                  un dossier par jeu, <id> = nom court sans espace
   jeu.ini                    nom=Labyrinthe  version=1  icone=icone.raw
-  icone.raw                  32x32, RGB565 brut (2048 octets)
+  icone.raw                  32x32, RGB565 brut + en-tête de 4 octets (2052 octets)
   niveaux/01.txt 02.txt ...  niveaux / plateaux
   sons/*.wav                 effets et musiques
   images/*.raw               sprites et fonds
@@ -174,7 +174,7 @@ Formats volontairement simples, lisibles sans bibliothèque supplémentaire :
 | Réglages (`.ini`) | texte `clé=valeur`, une par ligne, `#` = commentaire | analyseur maison dans `lib/formats` |
 | Niveaux / plateaux | grille ASCII, un caractère = une case | légende définie en tête de fichier ; modifiable dans n'importe quel éditeur de texte |
 | Sons | WAV PCM 16 bits mono 16 kHz (réglable dans `config.ini`) | depuis la PSRAM ou en flux depuis la SD, vers l'ES8311 |
-| Images | RGB565 brut (`.raw`) avec 4 octets d'en-tête largeur/hauteur, ou BMP 24 bits | brut = chargement le plus rapide |
+| Images | RGB565 brut (`.raw`) avec 4 octets d'en-tête largeur/hauteur (16 bits petit-boutistes) | décidé le 2026-12-06 : `.raw` seul, pas de BMP |
 
 Exemple de niveau (`niveaux/01.txt`) :
 
@@ -240,6 +240,13 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
      la carte. **Étape 2 terminée.**
 3. **Formats** (`lib/formats`) : analyseurs `.ini`, niveaux texte, en-tête WAV, `.raw` ;
    tests Unity en `native`.
+   - ✅ 2026-12-06, C++ pur sans allocation, 19 tests en `native` (avec le WAV de l'étape 4) :
+     `LecteurIni` (`ini.h` : clé=valeur, commentaires # ou ;, entier / booléen avec valeur
+     par défaut, 32 clés au plus), `Niveau` (`niveau.h` : commentaires puis en-tête
+     `largeur=… hauteur=…` puis la grille, 128 × 128 cases au plus, « = » interdit dans la
+     grille), `analyserRaw` (`raw.h` : en-tête de 4 octets, taille exacte vérifiée ;
+     icône 32 × 32 = 2052 octets). Décidé : niveaux en grille texte (pas de JSON), images
+     en `.raw` seulement (pas de BMP). À brancher sur la carte avec le menu (étape 6).
 4. **Audio** : lecture WAV depuis la PSRAM ou en flux depuis la SD via l'ES8311, et mode
    micros, exclusifs (à partir de `diag_audio`).
    - ✅ `Audio` (`lib/noyau/audio.h`), 2026-12-06 : tâche sur le cœur 0, ordres sans
@@ -289,8 +296,8 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
 1. **Jeux envisagés** : le premier est le labyrinthe (étape 8) ; quels sont les suivants ?
 2. **Pions** : quelle taille font-ils (pour choisir la taille des cases) ? Combien de
    joueurs au maximum ?
-3. **Formats** : WAV 16 kHz mono et niveaux texte te conviennent-ils, ou préfères-tu
-   JSON pour les niveaux (cela demande d'ajouter une bibliothèque dans `platformio.ini`) ?
+3. ~~**Formats**~~ : décidé le 2026-12-06 : niveaux en grille texte, images `.raw` seules,
+   WAV PCM 16 bits de 8 à 48 kHz.
 4. **Reconnaître un joueur** : dans `diag_wifi`, un téléphone qui se reconnecte (mise en
    veille, page rechargée) reçoit un nouveau numéro, donc une nouvelle couleur. Pour les
    jeux, il faudra garder l'identité du joueur (par exemple un identifiant mémorisé dans

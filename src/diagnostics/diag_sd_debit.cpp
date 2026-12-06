@@ -326,7 +326,7 @@ void setup() {
   // 1. SD avant l'écran (validé)
   sdMontee = monterSD();
 
-  // 2. Écran (couleur 6 bits, comme diag_wifi)
+  // 2. Écran (même profondeur de couleur que diag_wifi / diag_wifi_psram)
   HUB75_I2S_CFG::i2s_pins pins = {HUB75_R1, HUB75_G1,  HUB75_B1, HUB75_R2, HUB75_G2,
                                   HUB75_B2, HUB75_A,   HUB75_B,  HUB75_C,  HUB75_D,
                                   HUB75_E,  HUB75_LAT, HUB75_OE, HUB75_CLK};  // ordre imposé
@@ -335,7 +335,11 @@ void setup() {
   cfg.driver = HUB75_I2S_CFG::FM6126A;
   cfg.double_buff = true;
   cfg.min_refresh_rate = 120;
-  cfg.setPixelColorDepthBits(6);
+#if defined(SPIRAM_DMA_BUFFER)
+  cfg.setPixelColorDepthBits(8);  // diag_sd_debit_psram : tampons de l'écran en PSRAM, 8 bits
+#else
+  cfg.setPixelColorDepthBits(6);  // tampons en mémoire interne : 6 bits pour laisser la place au Wi-Fi
+#endif
   dma = new MatrixPanel_I2S_DMA(cfg);
   if (!dma->begin()) {
     Serial.println("ECHEC init HUB75");

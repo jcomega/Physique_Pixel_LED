@@ -17,7 +17,8 @@ la config HUB75 validée dans `diag_ecran_128`, le montage SD validé dans `diag
 | 2026-12-06 | Carte microSD | Sons et fichiers sont lus sur la SD. Les fichiers volumineux peuvent être copiés en PSRAM au chargement du jeu |
 | 2026-12-06 | Audio | Micros et haut-parleur ne servent **jamais en même temps** : c'est l'un ou l'autre |
 | 2026-12-06 | SD et affichage | La SD fonctionne pendant l'affichage DMA si elle est montée **avant** `dma->begin()` (validé, voir § 2) |
-| 2026-12-06 | Commandes du joueur | **Webapp en Wi-Fi** sur téléphone ou PC (option B du § 3), validée par `diag_wifi` avec la couleur réduite à 6 bits |
+| 2026-12-06 | Commandes du joueur | **Webapp en Wi-Fi** sur téléphone ou PC (option B du § 3), validée par `diag_wifi` et `diag_wifi_psram` |
+| 2026-12-06 | Écran | Tampons DMA en **PSRAM** et couleur **8 bits** ; replis 6 bits documentés (§ 4) |
 
 ## 1. Architecture
 
@@ -210,12 +211,15 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
      ≈ 3,1 Mo/s, flux WAV tenu jusqu'à 192 Ko/s, aucune saccade (détails au § 2).
    - ✅ Commandes : diagnostic Wi-Fi (`diag_wifi`), 2026-12-06. Point d'accès `PixelLED`,
      page web en WebSocket (flèches, Valider, dé), curseur et dé à l'écran, SD testée en
-     même temps : ~60 images/s, SD 100 % OK. **Couleur réduite à 6 bits obligatoire** (en
-     8 bits, plus assez de mémoire interne pour le Wi-Fi). Il reste ~30 Ko de mémoire
-     interne : tout le reste en PSRAM. Second téléphone pas encore testé. Si la mémoire
-     manque : tampons de l'écran en PSRAM (`-DSPIRAM_DMA_BUFFER`, non testé).
-2. **Noyau** (`lib/noyau`) : `Ecran` (config 128×128 factorisée depuis `diag_ecran_128`),
+     même temps : ~60 images/s, SD 100 % OK. Avec les tampons de l'écran en mémoire
+     interne, couleur réduite à 6 bits obligatoire. Second téléphone pas encore testé.
+   - ✅ Tampons de l'écran en PSRAM (`diag_wifi_psram`, `diag_sd_debit_psram`,
+     `diag_couleurs`), 2026-12-06 : **configuration retenue = PSRAM + 8 bits** (voir
+     ci-dessous). Essai de 4 min avec un téléphone : aucun défaut, aucune relance du DMA.
+2. **Noyau** (`lib/noyau`) : `Ecran` (config 128×128 factorisée depuis `diag_ecran_128`,
+   avec **un seul réglage** pour passer de la configuration retenue aux replis 6 bits),
    montage SD avant l'écran, `Arene` PSRAM, `Entrees` (tâche cœur 0), `Stockage`.
+   Le rendu ne redessine que ce qui change (voir ci-dessous).
 3. **Formats** (`lib/formats`) : analyseurs `.ini`, niveaux texte, en-tête WAV, `.raw` ;
    tests Unity en `native`.
 4. **Audio** : lecture WAV depuis la PSRAM ou en flux depuis la SD via l'ES8311, et mode
@@ -229,6 +233,23 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
    sons, indication de placement, commandes).
 9. **Jeux suivants**, un dossier chacun ; ajustements : luminosité max, scores, volume.
 
+### Configuration de l'écran (décidée le 2026-12-06)
+
+| Config | Comment | Mémoire interne libre (Wi-Fi actif) | Dessin d'un écran complet | Animation `diag_wifi` | SD |
+|---|---|---|---|---|---|
+| **Retenue : PSRAM, 8 bits** | `-DSPIRAM_DMA_BUFFER` + `setPixelColorDepthBits(8)` | ~235 Ko | 38 ms (2,3 µs/pixel) | ~40 images/s | 2,9 Mo/s |
+| Repli n° 2 : PSRAM, 6 bits | `-DSPIRAM_DMA_BUFFER` + 6 bits | ~235 Ko | 31 ms (1,9 µs/pixel) | ~46 images/s | — |
+| Repli n° 1 : mémoire interne, 6 bits | sans l'option + 6 bits | ~30 à 39 Ko | 26 ms (1,6 µs/pixel) | ~60 images/s | 3,1 Mo/s |
+| Mémoire interne, 8 bits | sans l'option | Wi-Fi impossible | 29 ms | — | — |
+
+- Choix fait sur les dégradés (`diag_couleurs`) : nettement meilleurs en 8 bits.
+- **Dessiner pixel par pixel est lent dans toutes les configurations**, rectangles pleins
+  compris (l'écran virtuel 128×128 traite chaque pixel). Effacer ou remplir l'écran
+  d'une couleur est rapide (1 à 5 ms). Donc : fond effacé d'un coup, puis ne redessiner
+  que les éléments qui bougent ; un écran entièrement redessiné à chaque image limite
+  l'animation à ~26 images/s. Une méthode de dessin plus rapide (par lignes) pourra être
+  étudiée dans le noyau, avec ces mesures comme référence.
+
 ## 5. Questions ouvertes
 
 1. **Jeux envisagés** : quels sont les 2 ou 3 premiers, pour choisir celui qui sert de
@@ -237,3 +258,7 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
    joueurs au maximum ?
 3. **Formats** : WAV 16 kHz mono et niveaux texte te conviennent-ils, ou préfères-tu
    JSON pour les niveaux (cela demande d'ajouter une bibliothèque dans `platformio.ini`) ?
+4. **Reconnaître un joueur** : dans `diag_wifi`, un téléphone qui se reconnecte (mise en
+   veille, page rechargée) reçoit un nouveau numéro, donc une nouvelle couleur. Pour les
+   jeux, il faudra garder l'identité du joueur (par exemple un identifiant mémorisé dans
+   le navigateur du téléphone, ou le joueur choisit sa couleur à la connexion).

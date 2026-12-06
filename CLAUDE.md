@@ -23,13 +23,23 @@ Animations pilotées par accéléromètre, boutons, micros.
   (SD_MMC 1 bit, broches de board_pins.h) AVANT dma->begin() ; l'ordre inverse n'a pas été testé.
   Ressources fixes possibles aussi en LittleFS (dossier data/)
 - Débit SD avec écran + Wi-Fi (diag_sd_debit, 2026-12-06) : lecture ≈ 3,1 Mo/s directement en PSRAM (1 Mo en 320 ms),
-  flux WAV tenu jusqu'à 192 Ko/s depuis le cœur 0 sans saccade ; écriture d'un gros fichier lente (0,18 Mo/s)
-- Wi-Fi (point d'accès + webapp WebSocket) validé avec écran et SD (2026-12-06, diag_wifi, ~60 images/s) à condition de
-  réduire la couleur à 6 bits : `cfg.setPixelColorDepthBits(6)`. En 8 bits, les tampons DMA prennent 262 Ko de mémoire
-  interne et le Wi-Fi ne démarre pas (ESP_ERR_NO_MEM, écran noir). Il reste ~30 Ko de mémoire interne : tout le reste en PSRAM
+  flux WAV tenu jusqu'à 192 Ko/s depuis le cœur 0 sans saccade ; écriture d'un gros fichier lente (0,18 Mo/s).
+  Avec les tampons de l'écran en PSRAM : ≈ 2,9 Mo/s, flux WAV toujours tenu
+- Wi-Fi (point d'accès + webapp WebSocket) validé avec écran et SD (2026-12-06, diag_wifi / diag_wifi_psram)
+
+### Configuration de l'écran retenue (2026-12-06) et replis
+- **Retenue : tampons DMA en PSRAM (`-DSPIRAM_DMA_BUFFER` dans build_flags) + couleur 8 bits**
+  (`cfg.setPixelColorDepthBits(8)`) : meilleurs dégradés, ~240 Ko de mémoire interne libre avec Wi-Fi.
+  La lib bride l'horloge de l'écran (~13 MHz) ; rafraîchissement 120 Hz, aucun défaut visible ni relance du DMA
+- Repli n° 2 : tampons en PSRAM + couleur 6 bits (dessin ~20 % plus rapide, même mémoire libre)
+- Repli n° 1 : sans `-DSPIRAM_DMA_BUFFER`, couleur 6 bits obligatoire (en 8 bits, les tampons prennent 262 Ko de mémoire
+  interne et le Wi-Fi ne démarre pas : ESP_ERR_NO_MEM, écran noir) ; il ne reste que ~30 Ko de mémoire interne
+- Le dessin pixel par pixel est lent dans toutes les configs (PSRAM 8 bits : 2,3 µs/pixel, écran complet 38 ms ;
+  mémoire interne 6 bits : 1,6 µs/pixel), y compris fillRect via l'écran virtuel ; seuls clearScreen / fillScreen sont
+  rapides (1 à 5 ms). Ne redessiner que ce qui change. Mesures : diag_couleurs / diag_couleurs_interne
 
 ## Build (PlatformIO + pioarduino 55.03.37 = Arduino core 3.3.7)
-- Environnements : diag_capteurs, diag_ecran, diag_ecran_128, diag_audio, diag_sd, diag_sd_debit, diag_wifi, pixel (projet principal), native (tests unitaires sur le Mac)
+- Environnements : diag_capteurs, diag_ecran, diag_ecran_128, diag_audio, diag_sd, diag_sd_debit, diag_sd_debit_psram, diag_wifi, diag_wifi_psram, diag_couleurs, diag_couleurs_interne, pixel (projet principal), native (tests unitaires sur le Mac)
 - Compiler : `pio run -e <env>`
 - Téléverser : `pio run -e <env> -t upload` (toujours demander avant)
 - Fichiers LittleFS : `pio run -e pixel -t uploadfs`

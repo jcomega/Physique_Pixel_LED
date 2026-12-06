@@ -1,4 +1,10 @@
 # Projet Pixel LED
+## Règles de travail (à suivre en priorité)
+- Travailler en français, étape par étape.
+- Avant tout code ou toute modification : poser des questions, proposer un plan court, puis attendre l'accord explicite de l'utilisateur.
+- Une seule étape à la fois.
+- Réutiliser le code existant et ne rien ajouter de non demandé.
+
 Jeu de société de table, écran 128x128 = 2 panneaux HUB75 128x64 (1/32 scan) chaînés.
 Animations pilotées par accéléromètre, boutons, micros.
 
@@ -13,10 +19,12 @@ Animations pilotées par accéléromètre, boutons, micros.
   → VirtualMatrixPanel_T<CHAIN_BOTTOM_RIGHT_UP>, 2 rangées x 1 colonne, driver FM6126A
 - Alim Mean Well LRS-100-5 (5V 20A) : panneaux alimentés en direct, luminosité limitée en logiciel
 - GPIO 33-37 réservés (mémoire octale) : ne jamais les utiliser
-- La carte TF ne fonctionne pas pendant l'affichage DMA : ressources en LittleFS (dossier data/)
+- La carte TF fonctionne pendant l'affichage DMA (validé 2026-12-06, ~67 images/s, accès SD ≈ 20 ms) à condition de la monter
+  (SD_MMC 1 bit, broches de board_pins.h) AVANT dma->begin() ; l'ordre inverse n'a pas été testé.
+  Ressources fixes possibles aussi en LittleFS (dossier data/)
 
 ## Build (PlatformIO + pioarduino 55.03.37 = Arduino core 3.3.7)
-- Environnements : diag_capteurs, diag_ecran, diag_ecran_128, diag_audio, pixel (projet principal), native (tests unitaires sur le Mac)
+- Environnements : diag_capteurs, diag_ecran, diag_ecran_128, diag_audio, diag_sd, pixel (projet principal), native (tests unitaires sur le Mac)
 - Compiler : `pio run -e <env>`
 - Téléverser : `pio run -e <env> -t upload` (toujours demander avant)
 - Fichiers LittleFS : `pio run -e pixel -t uploadfs`

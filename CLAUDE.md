@@ -22,12 +22,14 @@ Animations pilotées par accéléromètre, boutons, micros.
 - La carte TF fonctionne pendant l'affichage DMA (validé 2026-12-06, ~67 images/s, accès SD ≈ 20 ms) à condition de la monter
   (SD_MMC 1 bit, broches de board_pins.h) AVANT dma->begin() ; l'ordre inverse n'a pas été testé.
   Ressources fixes possibles aussi en LittleFS (dossier data/)
+- Débit SD avec écran + Wi-Fi (diag_sd_debit, 2026-12-06) : lecture ≈ 3,1 Mo/s directement en PSRAM (1 Mo en 320 ms),
+  flux WAV tenu jusqu'à 192 Ko/s depuis le cœur 0 sans saccade ; écriture d'un gros fichier lente (0,18 Mo/s)
 - Wi-Fi (point d'accès + webapp WebSocket) validé avec écran et SD (2026-12-06, diag_wifi, ~60 images/s) à condition de
   réduire la couleur à 6 bits : `cfg.setPixelColorDepthBits(6)`. En 8 bits, les tampons DMA prennent 262 Ko de mémoire
   interne et le Wi-Fi ne démarre pas (ESP_ERR_NO_MEM, écran noir). Il reste ~30 Ko de mémoire interne : tout le reste en PSRAM
 
 ## Build (PlatformIO + pioarduino 55.03.37 = Arduino core 3.3.7)
-- Environnements : diag_capteurs, diag_ecran, diag_ecran_128, diag_audio, diag_sd, diag_wifi, pixel (projet principal), native (tests unitaires sur le Mac)
+- Environnements : diag_capteurs, diag_ecran, diag_ecran_128, diag_audio, diag_sd, diag_sd_debit, diag_wifi, pixel (projet principal), native (tests unitaires sur le Mac)
 - Compiler : `pio run -e <env>`
 - Téléverser : `pio run -e <env> -t upload` (toujours demander avant)
 - Fichiers LittleFS : `pio run -e pixel -t uploadfs`

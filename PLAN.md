@@ -128,6 +128,11 @@ de secours (police, icône d'erreur).
   écriture + relecture d'un petit fichier toutes les 2 s, 100 % de réussite.
 - Un accès prend **≈ 20 ms** (pire cas mesuré 47 ms). L'animation reste à **≈ 67 images/s**,
   mais l'image pendant laquelle on accède à la SD est retardée d'autant.
+- **Débit** (`diag_sd_debit`, écran et Wi-Fi allumés, lectures depuis une tâche du cœur 0) :
+  lecture **≈ 3,1 Mo/s** quelle que soit la taille des blocs (4 à 64 Ko), directement en PSRAM ;
+  1 Mo chargé en PSRAM en **320 ms**. Lecture au rythme d'un WAV tenue à 32 Ko/s et 192 Ko/s
+  (bloc de 4 Ko lu en 3 ms au pire). L'écran reste à ~61 images/s, sans saccade.
+  Écriture d'un nouveau gros fichier lente : **0,18 Mo/s**.
 
 ### Stratégie de lecture
 
@@ -136,8 +141,10 @@ de secours (police, icône d'erreur).
 2. **Gros fichiers** (images, sons longs) : copiés en PSRAM (16 Mo) au chargement du jeu,
    puis utilisés depuis la mémoire pendant la partie.
 3. **Sons en flux** (musique trop longue pour la PSRAM) : lus par morceaux depuis la tâche
-   audio sur le cœur 0, pour ne pas bloquer le rendu. **Débit à mesurer** (étape 1).
+   audio sur le cœur 0, pour ne pas bloquer le rendu. Débit validé : même un WAV 48 kHz
+   stéréo n'utilise que ~6 % du débit de la carte.
 4. **Écritures** (scores) : en mémoire pendant la partie, écrites sur la SD au retour au menu.
+   Pas de grosse écriture pendant une partie (0,18 Mo/s).
 
 ### Organisation de la carte
 
@@ -199,7 +206,8 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
 
 1. **Diagnostics restants**
    - ✅ SD seule (`diag_sd`) et SD pendant l'affichage (`diag_ecran_128`), 2026-12-06.
-   - Débit de lecture de la SD avec l'écran allumé (gros fichier, et lecture d'un WAV en flux).
+   - ✅ Débit de lecture de la SD avec écran et Wi-Fi allumés (`diag_sd_debit`), 2026-12-06 :
+     ≈ 3,1 Mo/s, flux WAV tenu jusqu'à 192 Ko/s, aucune saccade (détails au § 2).
    - ✅ Commandes : diagnostic Wi-Fi (`diag_wifi`), 2026-12-06. Point d'accès `PixelLED`,
      page web en WebSocket (flèches, Valider, dé), curseur et dé à l'écran, SD testée en
      même temps : ~60 images/s, SD 100 % OK. **Couleur réduite à 6 bits obligatoire** (en

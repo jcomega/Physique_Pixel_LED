@@ -5,6 +5,7 @@
 #include "balles/jeu_balles.h"
 #include "labyrinthe/jeu_labyrinthe.h"
 #include "plateau/jeu_plateau.h"
+#include "reglages/jeu_reglages.h"
 #include "test/jeu_test.h"
 
 const noyau::DescriptionJeu JEUX[] = {
@@ -12,5 +13,6 @@ const noyau::DescriptionJeu JEUX[] = {
     {"plateau", "Plateau", noyau::fabriquer<JeuPlateau>},
     {"balles", "Balles", noyau::fabriquer<JeuBalles>},
     {"test", "Test", noyau::fabriquer<JeuTest>},
+    {"reglages", "Reglages", noyau::fabriquer<JeuReglages>},
 };
 const size_t NB_JEUX = sizeof(JEUX) / sizeof(JEUX[0]);

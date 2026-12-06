@@ -161,9 +161,10 @@ void JeuLabyrinthe::actualiser(uint32_t dtMs) {
       const uint32_t ecoule = maintenant - debutCourse_;
       const noyau::Inclinaison incl = c_->entrees->inclinaison();
       const float k = (dtMs > 100 ? 100 : (dtMs == 0 ? 1 : dtMs)) / DUREE_IMAGE_MS;
+      const float gravite = GRAVITE * c_->reglages->sensibilite();  // réglage « Sensibilité »
       if (incl.valide) {  // la bille descend vers le bord le plus bas
-        bille_.vx += incl.roulis * GRAVITE * k;
-        bille_.vy += incl.tangage * GRAVITE * k;
+        bille_.vx += incl.roulis * gravite * k;
+        bille_.vy += incl.tangage * gravite * k;
       }
       bille_.vx = constrain(bille_.vx * FROTTEMENT, -VITESSE_MAX, VITESSE_MAX);
       bille_.vy = constrain(bille_.vy * FROTTEMENT, -VITESSE_MAX, VITESSE_MAX);

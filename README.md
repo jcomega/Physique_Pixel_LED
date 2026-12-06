@@ -124,7 +124,7 @@ Le projet a trois environnements pour la carte, plus `native` pour les
 | `diag_wifi_psram` | même fichier | Idem, tampons de l'écran en PSRAM, couleur 8 bits (configuration retenue) |
 | `diag_couleurs` | [src/diagnostics/diag_couleurs.cpp](src/diagnostics/diag_couleurs.cpp) | Dégradés pour comparer 6 et 8 bits + mesure du temps de dessin, tampons en PSRAM |
 | `diag_couleurs_interne` | même fichier | Idem, tampons de l'écran en mémoire interne |
-| `pixel` | [src/main.cpp](src/main.cpp) + tout `src/` sauf `diagnostics/` | Projet principal : **menu puis jeux**. Démarre SD, écran, arène, entrées, audio et Wi-Fi, puis affiche le menu : un jeu à la fois (icône agrandie, nom), ◀ ▶ et Valider sur les téléphones (Wi-Fi `PixelLED`, mot de passe `pixelled123`, puis `http://192.168.4.1`) ; « ⌂ Retour au menu » sur un téléphone (avec confirmation) quitte le jeu pour tous. Jeux : **Labyrinthe** (course contre la montre chacun son tour : taille des cases 8, 9 ou 10 px choisie avec ◀ ▶, le joueur du tour appuie sur Valider puis penche la table pour amener la bille du centre à la sortie verte, 2 min au plus ; classement des temps, Valider = nouvelle manche, dé = changer de taille ; son de victoire `/sons/correct_answer1.wav`), **Plateau** (démonstration avec de vrais pions : taille des cases 8, 9 ou 10 px, chacun son tour le joueur lance le dé sur son téléphone, la case d'arrivée clignote à sa couleur, il y pose son pion puis Valider ; le premier qui atteint la dernière case gagne), **Balles** (les balles roulent selon l'inclinaison de la table ; Valider = +1 balle, dé = 5 balles, secousse = coup) et **Test** (vérification du matériel : Valider ou BOOT = son suivant de `/sons`, secousse = bip, dé, vu-mètres des micros, joueurs, inclinaison). Le dernier jeu lancé est présélectionné. ~50 images/s au menu, ~190 Ko de mémoire interne libre avec un téléphone. **Poser la carte à plat au démarrage** (zéro de l'inclinaison ; « Recalibrer » sur la page sinon) |
+| `pixel` | [src/main.cpp](src/main.cpp) + tout `src/` sauf `diagnostics/` | Projet principal : **menu puis jeux**. Démarre SD, écran, arène, entrées, audio et Wi-Fi, puis affiche le menu : un jeu à la fois (icône agrandie, nom), ◀ ▶ et Valider sur les téléphones (Wi-Fi `PixelLED`, mot de passe `pixelled123`, puis `http://192.168.4.1`) ; « ⌂ Retour au menu » sur un téléphone (avec confirmation) quitte le jeu pour tous. Jeux : **Labyrinthe** (course contre la montre chacun son tour : taille des cases 8, 9 ou 10 px choisie avec ◀ ▶, le joueur du tour appuie sur Valider puis penche la table pour amener la bille du centre à la sortie verte, 2 min au plus ; classement des temps, Valider = nouvelle manche, dé = changer de taille ; son de victoire `/sons/correct_answer1.wav`), **Plateau** (démonstration avec de vrais pions : taille des cases 8, 9 ou 10 px, chacun son tour le joueur lance le dé sur son téléphone, la case d'arrivée clignote à sa couleur, il y pose son pion puis Valider ; le premier qui atteint la dernière case gagne), **Balles** (les balles roulent selon l'inclinaison de la table ; Valider = +1 balle, dé = 5 balles, secousse = coup) **Test** (vérification du matériel : Valider ou BOOT = son suivant de `/sons`, secousse = bip, dé, vu-mètres des micros, joueurs, inclinaison) et **Reglages** (▲ ▼ choisir, ◀ ▶ changer, effet immédiat : luminosité, volume 40 à 90 %, sensibilité de l'inclinaison, seuil de secousse, Recalibrer ; gardés dans la mémoire de la carte en quittant l'écran, relus au démarrage). Le dernier jeu lancé est présélectionné. ~50 images/s au menu, ~190 Ko de mémoire interne libre avec un téléphone. **Poser la carte à plat au démarrage** (zéro de l'inclinaison ; « Recalibrer » sur la page sinon) |
 
 ```sh
 pio run -e <env>                  # compiler
@@ -265,18 +265,20 @@ PixelLED/
 │   ├── arene/            Arène mémoire des jeux (noyau, C++ pur, testée sur le Mac)
 │   ├── labyrinthe/       Génération du labyrinthe et bille qui roule dedans (C++ pur, testé sur le Mac)
 │   ├── plateau/          Plateau à cases : parcours, repérage (C++ pur, testé sur le Mac)
+│   ├── reglages/         Réglages généraux : bornes, pas, défauts (C++ pur, testé sur le Mac)
 │   ├── formats/          Formats des fichiers : WAV, réglages .ini, niveaux texte, images .raw
 │                         (C++ pur, testé sur le Mac)
 │   └── noyau/            Noyau du jeu : Ecran (écran 128 × 128), Stockage (carte SD),
 │                         Entrees (accéléromètre, bouton, commandes des joueurs),
 │                         Audio (haut-parleur, micros), Reseau (Wi-Fi, manettes web),
-│                         dessin des plateaux
+│                         dessin des plateaux, réglages en mémoire NVS
 └── test/
     ├── test_calculs/     Tests unitaires de lib/calculs
     ├── test_arene/       Tests unitaires de lib/arene
     ├── test_formats/     Tests unitaires de lib/formats
     ├── test_labyrinthe/  Tests unitaires de lib/labyrinthe
-    └── test_plateau/     Tests unitaires de lib/plateau
+    ├── test_plateau/     Tests unitaires de lib/plateau
+    └── test_reglages/    Tests unitaires de lib/reglages
 ```
 
 ### Partitions (flash 32 Mo)

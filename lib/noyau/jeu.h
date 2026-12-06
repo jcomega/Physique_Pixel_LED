@@ -15,6 +15,7 @@
 #include "audio.h"
 #include "ecran.h"
 #include "entrees.h"
+#include "reglages.h"
 #include "reseau.h"
 #include "stockage.h"
 
@@ -28,6 +29,7 @@ struct Contexte {
   Stockage* stockage;
   Arene* arene;
   Reseau* reseau;    // texte(), texteTous(), deTous(), connecte()
+  reglages::Reglages* reglages;  // réglages généraux (sensibilite() pour les billes…)
 };
 
 class Jeu {

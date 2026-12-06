@@ -1,16 +1,21 @@
 // Programme principal (environnement "pixel").
-// Pour l'instant : démonstration des modules Stockage, Ecran, Entrees (lib/noyau) et Arene
-// (lib/arene).
+// Pour l'instant : démonstration des modules Stockage, Ecran, Entrees, Audio (lib/noyau) et
+// Arene (lib/arene).
 // Au démarrage : SD montée AVANT l'écran, petit fichier écrit puis relu, racine de la carte
 // listée sur le port série ; arène de 8 Mo réservée en PSRAM, /debit.bin (4 Mo) chargé dedans
-// puis arène vidée ; entrées démarrées (accéléromètre + bouton BOOT, tâche sur le cœur 0).
-// À l'écran : cadre, texte, état de la SD, compteurs BOOT / secousses et niveau à bulle
-// (le point bouge quand on incline la carte, le cercle devient rouge à chaque secousse).
+// puis arène vidée ; entrées démarrées (accéléromètre + bouton BOOT, tâche sur le cœur 0) ;
+// audio démarré (tâche sur le cœur 0), sons du dossier /sons de la SD listés, son de secousse
+// chargé dans l'arène (/sons/secousse.wav, sinon un bip fabriqué).
+// BOOT : joue le son suivant de /sons (lu en continu depuis la SD).
+// Secousse : joue le son de secousse (depuis la mémoire).
+// À l'écran : cadre, texte, état de la SD, compteurs BOOT / secousses ; pendant un son, son
+// nom et sa progression ; sinon le niveau des 2 micros.
 // Port série : chaque événement ; toutes les 2 s images/s, dessin, inclinaison, mémoire.
 // Le menu et les jeux remplaceront progressivement cette démonstration.
 #include <Arduino.h>
 
 #include "arene.h"
+#include "audio.h"
 #include "board_pins.h"
 #include "calculs.h"
 #include "ecran.h"
@@ -24,16 +29,25 @@ constexpr size_t TAILLE_ARENE = 8 * 1024 * 1024;   // 8 Mo de PSRAM pour les jeu
 const char* const FICHIER_GROS = "/debit.bin";     // 4 Mo, créé par diag_sd_debit
 constexpr size_t TAILLE_DEMO = 4 * 1024 * 1024;
 
+const char* const DOSSIER_SONS = "/sons";
+const char* const SON_SECOUSSE = "/sons/secousse.wav";
+constexpr int MAX_SONS = 16;
+constexpr size_t LONGUEUR_NOM = 48;
+
 noyau::Stockage stockage;
 noyau::Ecran ecran;
 noyau::Arene arene;
 noyau::Entrees entrees;
+noyau::Audio audio;
 char etatSD[24] = "SD ABSENTE";
 
-// Niveau à bulle
-constexpr int16_t BULLE_CX = 64, BULLE_CY = 86, BULLE_RAYON = 36;
-constexpr float PX_PAR_DEGRE = 1.0f;  // 36° d'inclinaison = bord du cercle
-uint32_t nbBoutons = 0, nbSecousses = 0, finFlashSecousse = 0;
+// Sons de la démonstration
+char sons[MAX_SONS][LONGUEUR_NOM];  // noms des WAV de /sons
+int nbSons = 0, prochainSon = 0;
+noyau::Son sonSecousse;
+char nomEnCours[LONGUEUR_NOM] = "";
+
+uint32_t nbBoutons = 0, nbSecousses = 0;
 
 uint16_t BLANC, CYAN, JAUNE, VERT, ROUGE, GRIS;
 
@@ -110,6 +124,52 @@ void testerArene() {
                 arene.allouer(TAILLE_ARENE + 1) == nullptr ? "OK" : "ECHEC");
 }
 
+// Garde les .wav du dossier (sauf les fichiers « ._… » que macOS ajoute sur les cartes)
+void ajouterSon(const char* nom, bool estDossier, size_t taille, void*) {
+  const size_t n = strlen(nom);
+  if (estDossier || nbSons >= MAX_SONS || nom[0] == '.' || n < 5 || n >= LONGUEUR_NOM) return;
+  if (strcasecmp(nom + n - 4, ".wav") != 0) return;
+  strlcpy(sons[nbSons++], nom, LONGUEUR_NOM);
+  Serial.printf("  %-30s %u o\n", nom, (unsigned)taille);
+}
+
+// Son de secousse en mémoire : le fichier de la SD, sinon un bip de 150 ms fabriqué ici
+void preparerSonSecousse() {
+  if (stockage.estMontee() && noyau::Audio::chargerSon(stockage, arene, SON_SECOUSSE, sonSecousse)) {
+    Serial.printf("Audio : %s charge en memoire (%lu trames, %lu Hz, %u canal/canaux)\n", SON_SECOUSSE,
+                  (unsigned long)sonSecousse.trames, (unsigned long)sonSecousse.frequence, sonSecousse.canaux);
+    return;
+  }
+  constexpr uint32_t FREQ = 48000, TRAMES = FREQ * 150 / 1000, RAMPE = FREQ / 200;  // fondu 5 ms
+  int16_t* bip = arene.allouer<int16_t>(TRAMES);
+  if (!bip) return;
+  for (uint32_t i = 0; i < TRAMES; i++) {
+    float env = 1.0f;
+    if (i < RAMPE) env = (float)i / RAMPE;
+    else if (i > TRAMES - RAMPE) env = (float)(TRAMES - i) / RAMPE;
+    bip[i] = (int16_t)(sinf(2.0f * PI * 880.0f * i / FREQ) * 0.25f * env * 32767.0f);
+  }
+  sonSecousse.donnees = bip;
+  sonSecousse.trames = TRAMES;
+  sonSecousse.frequence = FREQ;
+  sonSecousse.canaux = 1;
+  Serial.printf("Audio : %s absent, bip 880 Hz fabrique en memoire\n", SON_SECOUSSE);
+}
+
+void demarrerAudio() {
+  const noyau::BrochesAudio broches = {PIN_I2S_MCLK, PIN_I2S_BCLK, PIN_I2S_WS, PIN_I2S_DOUT, PIN_I2S_DIN, PIN_PA_EN};
+  const bool ok = audio.demarrer(broches, ADDR_ES8311, ADDR_ES7210, stockage);
+  Serial.printf("Audio : %s, haut-parleur %s, micros %s\n", ok ? "demarre" : "ECHEC",
+                audio.hautParleurOk() ? "OK" : "ECHEC", audio.microsOk() ? "OK" : "ECHEC");
+  if (!ok) return;
+
+  Serial.printf("Audio : sons de %s :\n", DOSSIER_SONS);
+  if (stockage.lister(DOSSIER_SONS, ajouterSon) < 0) Serial.printf("  (dossier %s absent)\n", DOSSIER_SONS);
+  Serial.printf("Audio : %d son(s) WAV\n", nbSons);
+  preparerSonSecousse();
+  audio.ecouter(true);  // micros mesurés dès qu'aucun son ne joue
+}
+
 void setup() {
   Serial.begin(115200);
   delay(1000);
@@ -130,6 +190,7 @@ void setup() {
   const bool entreesOk = entrees.demarrer(PIN_I2C_SDA, PIN_I2C_SCL, PIN_BTN_BOOT);
   Serial.printf("Entrees : %s, accelerometre %s\n", entreesOk ? "demarrees" : "ECHEC",
                 entrees.accelerometreOk() ? "OK" : "ABSENT");
+  demarrerAudio();  // après les entrées : Wire est démarré
   afficherMemoire();
 
   auto& g = ecran.gfx();
@@ -145,13 +206,39 @@ void setup() {
 void traiterEntrees() {
   noyau::Evenement e;
   while (entrees.prochain(e)) {
-    if (e.type == noyau::TypeEvenement::Bouton) nbBoutons++;
+    Serial.printf("Evenement : %s (joueur %u)\n", noyau::Entrees::nom(e.type), e.joueur);
+    if (e.type == noyau::TypeEvenement::Bouton) {
+      nbBoutons++;
+      if (nbSons > 0) {
+        char chemin[LONGUEUR_NOM + 8];
+        snprintf(chemin, sizeof(chemin), "%s/%s", DOSSIER_SONS, sons[prochainSon]);
+        strlcpy(nomEnCours, sons[prochainSon], sizeof(nomEnCours));
+        audio.jouer(chemin);
+        Serial.printf("Audio : lecture de %s\n", chemin);
+        prochainSon = (prochainSon + 1) % nbSons;
+      }
+    }
     if (e.type == noyau::TypeEvenement::Secousse) {
       nbSecousses++;
-      finFlashSecousse = millis() + 300;
+      if (sonSecousse.donnees) {
+        strlcpy(nomEnCours, "SECOUSSE", sizeof(nomEnCours));
+        audio.jouer(sonSecousse);
+      }
     }
-    Serial.printf("Evenement : %s (joueur %u)\n", noyau::Entrees::nom(e.type), e.joueur);
   }
+}
+
+// Vu-mètre horizontal entre -80 et -10 dBFS : vert, puis jaune, puis rouge
+void dessinerNiveau(int16_t y, const char* nom, float db) {
+  auto& g = ecran.gfx();
+  constexpr int16_t X = 34, L = 88, H = 6;
+  int16_t n = (int16_t)((db + 80.0f) * L / 70.0f);
+  n = n < 0 ? 0 : (n > L ? L : n);
+  g.setTextColor(BLANC);
+  g.setCursor(4, y);
+  g.print(nom);
+  g.drawRect(X - 1, y - 1, L + 2, H + 2, GRIS);
+  if (n > 0) g.fillRect(X, y, n, H, n > L * 6 / 7 ? ROUGE : (n > L * 4 / 7 ? JAUNE : VERT));
 }
 
 void loop() {
@@ -177,33 +264,41 @@ void loop() {
   g.setCursor(4, 38);
   g.printf("BOOT %lu  SECOUSSE %lu", (unsigned long)nbBoutons, (unsigned long)nbSecousses);
 
-  // Niveau à bulle : cercle (rouge juste après une secousse), croix au centre, bulle
-  const bool flash = (int32_t)(finFlashSecousse - millis()) > 0;
-  g.drawCircle(BULLE_CX, BULLE_CY, BULLE_RAYON, flash ? ROUGE : GRIS);
-  g.drawFastHLine(BULLE_CX - 4, BULLE_CY, 9, GRIS);
-  g.drawFastVLine(BULLE_CX, BULLE_CY - 4, 9, GRIS);
-  if (incl.valide) {
-    float dx = incl.roulis * PX_PAR_DEGRE, dy = incl.tangage * PX_PAR_DEGRE;
-    const float d = sqrtf(dx * dx + dy * dy), dmax = BULLE_RAYON - 5;
-    if (d > dmax) {  // reste dans le cercle
-      dx *= dmax / d;
-      dy *= dmax / d;
-    }
-    g.fillCircle(BULLE_CX + lroundf(dx), BULLE_CY + lroundf(dy), 4, flash ? ROUGE : VERT);
+  // Zone audio : son en cours (nom + progression) ou niveau des micros
+  g.drawFastHLine(4, 50, noyau::Ecran::LARGEUR - 8, GRIS);
+  g.setTextColor(audio.hautParleurOk() && audio.microsOk() ? VERT : ROUGE);
+  g.setCursor(4, 56);
+  g.printf("HP %s  MICROS %s", audio.hautParleurOk() ? "OK" : "--", audio.microsOk() ? "OK" : "--");
+  if (audio.enLecture()) {
+    char court[21];
+    strlcpy(court, nomEnCours, sizeof(court));  // 20 caractères tiennent sur une ligne
+    g.setTextColor(JAUNE);
+    g.setCursor(4, 72);
+    g.print(court);
+    const int16_t largeur = (int16_t)(audio.progression() * 118);
+    g.drawRect(4, 86, 120, 10, GRIS);
+    if (largeur > 0) g.fillRect(5, 87, largeur > 118 ? 118 : largeur, 8, CYAN);
   } else {
-    g.setTextColor(ROUGE);
-    g.setCursor(28, 82);
-    g.print("PAS D'ACCELERO");
+    float gauche, droite;
+    audio.niveaux(gauche, droite);
+    dessinerNiveau(72, "MIC1", audio.enEcoute() ? gauche : calculs::DBFS_MIN);
+    dessinerNiveau(86, "MIC2", audio.enEcoute() ? droite : calculs::DBFS_MIN);
   }
+  g.setTextColor(GRIS);
+  g.setCursor(4, 108);
+  g.printf("%d SON(S) - BOOT=SUIVANT", nbSons);
   dureeDessin += micros() - t0;
   ecran.afficher();
 
   nbImages++;
   const uint32_t maintenant = millis();
   if (maintenant - debutMesure >= 2000) {
-    Serial.printf("%.1f images/s, dessin %.1f ms | roulis %.1f, tangage %.1f, total %.2f g | ",
+    float gauche, droite;
+    audio.niveaux(gauche, droite);
+    Serial.printf("%.1f images/s, dessin %.1f ms | roulis %.1f, tangage %.1f | audio %s, MIC1 %.1f, MIC2 %.1f dBFS | ",
                   nbImages * 1000.0f / (maintenant - debutMesure), dureeDessin / 1000.0f / nbImages, incl.roulis,
-                  incl.tangage, incl.total);
+                  incl.tangage, audio.enLecture() ? "lecture" : (audio.enEcoute() ? "ecoute" : "repos"), gauche,
+                  droite);
     afficherMemoire();
     debutMesure = maintenant;
     nbImages = 0;

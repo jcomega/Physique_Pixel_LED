@@ -58,6 +58,17 @@ size_t Stockage::lire(const char* chemin, uint8_t* tampon, size_t tailleMax) con
   return lus;
 }
 
+fs::File Stockage::ouvrir(const char* chemin) const {
+  char complet[LONGUEUR_CHEMIN];
+  if (!completer(chemin, complet)) return fs::File();
+  File f = SD_MMC.open(complet, FILE_READ);
+  if (f && f.isDirectory()) {
+    f.close();
+    return fs::File();
+  }
+  return f;
+}
+
 bool Stockage::ecrire(const char* chemin, const uint8_t* donnees, size_t taille) const {
   char complet[LONGUEUR_CHEMIN];
   if (!completer(chemin, complet)) return false;

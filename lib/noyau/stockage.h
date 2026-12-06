@@ -13,6 +13,7 @@
 // Les fonctions n'allouent rien : la mémoire des lectures est fournie par l'appelant
 // (en PSRAM pour les gros fichiers).
 #include <Arduino.h>
+#include <FS.h>
 
 namespace noyau {
 
@@ -36,6 +37,10 @@ class Stockage {
   // Lit au plus tailleMax octets du fichier dans tampon ; retourne le nombre d'octets lus
   // (0 si erreur). Comparer avec taille() pour savoir si le fichier entier a été lu.
   size_t lire(const char* chemin, uint8_t* tampon, size_t tailleMax) const;
+
+  // Ouvre un fichier en lecture, pour le lire petit à petit (sons lus en continu) ; fichier
+  // vide (if (!f)) si absent. L'appelant le ferme avec close().
+  fs::File ouvrir(const char* chemin) const;
 
   // Écrit (remplace) le fichier entier ; retourne false en cas d'erreur
   bool ecrire(const char* chemin, const uint8_t* donnees, size_t taille) const;

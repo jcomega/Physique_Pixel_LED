@@ -67,3 +67,8 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   envoyer(). Inclinaison dans le repère de l'écran, zéro = position au démarrage (capteur monté à l'envers géré) :
   roulis > 0 = bord droit plus bas, tangage > 0 = bord bas plus bas (une bille fait x += roulis, y += tangage).
   Secousse : écart > 0,3 g, une par 500 ms. Logique pure (secousse, référence) dans lib/calculs, testée en native
+- Audio : noyau::Audio (lib/noyau/audio.h), tâche sur le cœur 0, démarrée après Entrees (Wire). Le jeu envoie des ordres
+  sans attente : jouer(chemin) en flux depuis la SD, jouer(son) depuis la mémoire (chargerSon() dans l'arène),
+  arreter(), volume(), ecouter() (niveaux des 2 micros, reprend seule après un son). Un seul son à la fois ;
+  HP et micros jamais en même temps. WAV PCM 16 bits, mono/stéréo, 8 à 48 kHz (lib/formats, testée en native),
+  convertis en 48 kHz stéréo. Pas de MP3. Les WAV exportés sur Mac ont un bloc de remplissage (FLLR) de ~4 Ko : géré

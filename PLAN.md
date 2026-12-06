@@ -1,28 +1,40 @@
 # Plan : plateforme multi-jeux Pixel LED
 
-Objectif : sur l'écran 128 × 128, plusieurs mini-jeux vidéo interactifs joués avec des
-pièces en plastique posées dessus. Au démarrage, on choisit le jeu. Chaque jeu est un
-module séparé, bâti sur les pilotes existants. Sons, images et niveaux sont sur la carte
-microSD, modifiables sans recompiler.
+Objectif : sur l'écran 128 × 128, plusieurs mini-jeux de société interactifs. Les joueurs
+déplacent eux-mêmes des pions en plastique posés sur l'écran, vers les emplacements que
+le jeu leur indique. Au démarrage, on choisit le jeu. Chaque jeu est un module séparé,
+bâti sur les pilotes existants. Sons, images et niveaux sont sur la carte microSD,
+modifiables sans recompiler.
 
 Ce plan **réutilise** l'existant (`board_pins.h`, `lib/codecs`, `lib/rtc`, `lib/calculs`,
-la config HUB75 validée dans `diag_ecran_128`) et ne touche ni `platformio.ini` ni
-`partitions_32MB.csv`.
+la config HUB75 validée dans `diag_ecran_128`, le montage SD validé dans `diag_sd`).
+
+## Décisions prises
+
+| Date | Sujet | Décision |
+|---|---|---|
+| 2026-12-06 | Détection des pions | **Aucune.** Le jeu ne voit pas les pions : il affiche où les poser (case en surbrillance, flèche, texte) et les joueurs les déplacent à la main |
+| 2026-12-06 | Carte microSD | Sons et fichiers sont lus sur la SD. Les fichiers volumineux peuvent être copiés en PSRAM au chargement du jeu |
+| 2026-12-06 | Audio | Micros et haut-parleur ne servent **jamais en même temps** : c'est l'un ou l'autre |
+| 2026-12-06 | SD et affichage | La SD fonctionne pendant l'affichage DMA si elle est montée **avant** `dma->begin()` (validé, voir § 2) |
+| 2026-12-06 | Commandes du joueur | **Webapp en Wi-Fi** sur téléphone ou PC (option B du § 3), à valider par un diagnostic Wi-Fi |
 
 ## 1. Architecture
 
 ### Un seul firmware, un menu, des jeux en modules
 
 Un seul programme (environnement `pixel`) contient le menu et tous les jeux. Le menu
-lance le jeu choisi ; un appui long sur BOOT ramène au menu. Choix retenu plutôt qu'un
+lance le jeu choisi ; une action « retour » ramène au menu. Choix retenu plutôt qu'un
 firmware par jeu (téléversement + redémarrage à chaque changement de jeu, et seulement
 2 partitions OTA). Comme `pixel` compile déjà tout `src/` sauf `diagnostics/`, ajouter un
 jeu ne demande aucune modification de `platformio.ini`.
 
 ```
-boot → init écran (HUB75, double tampon) → montage SD → scan /jeux → MENU
-MENU → (choix) → jeu->init() → boucle jeu → appui long BOOT → jeu->fin() → MENU
+boot → montage SD → init écran (HUB75, double tampon) → scan /jeux → MENU
+MENU → (choix) → jeu->init() → boucle jeu → retour → jeu->fin() → MENU
 ```
+
+L'ordre « SD puis écran » est obligatoire (validé le 2026-12-06).
 
 ### Interface commune d'un jeu
 
@@ -30,8 +42,8 @@ MENU → (choix) → jeu->init() → boucle jeu → appui long BOOT → jeu->fin
 // lib/noyau/jeu.h
 struct Contexte {             // fourni par le noyau, valable pendant tout le jeu
   Ecran*  ecran;              // VirtualMatrixPanel 128x128 (config de diag_ecran_128)
-  Entrees entrees;            // accéléromètre (inclinaison), BOOT, niveau des 2 micros
-  Audio*  audio;              // jouer(const char* wav), couper()
+  Entrees entrees;            // commandes du joueur (voir § 3), accéléromètre, niveau micros
+  Audio*  audio;              // mode haut-parleur OU mode micros (jamais les deux)
   Stockage* sd;               // ouvrir("/jeux/<id>/...") ; chemins relatifs au dossier du jeu
   Arene*  memoire;            // arène PSRAM remise à zéro à chaque sortie de jeu
 };
@@ -48,21 +60,40 @@ class Jeu {
 
 - Chaque jeu s'enregistre dans **une table statique** (`src/jeux/registre.cpp`, une ligne
   par jeu : identifiant + fabrique). Pas d'allocation dynamique dans la boucle de rendu ;
-  les gros tampons (images, niveaux) viennent de l'arène PSRAM, remise à zéro à la sortie.
-- Cœur 1 : rendu et logique du jeu. Cœur 0 : tâche FreeRTOS qui lit l'IMU, BOOT et les
-  micros et remplit `Entrees` (copie protégée par un mutex ou une file, jamais d'I2C
-  depuis le cœur 1).
-- La logique pure (collisions, grilles, scores, analyse des fichiers de niveau) va dans
-  `lib/calculs/` ou une lib à part, **sans Arduino**, pour être testée avec
-  `pio test -e native`.
+  les gros tampons (images, niveaux, sons longs) viennent de l'arène PSRAM, remise à zéro
+  à la sortie.
+- Cœur 1 : rendu et logique du jeu. Cœur 0 : tâche FreeRTOS qui lit l'IMU et les
+  commandes du joueur et remplit `Entrees` (copie protégée par un mutex ou une file,
+  jamais d'I2C depuis le cœur 1), et tâche audio.
+- La logique pure (grilles, déplacements autorisés, scores, dés, analyse des fichiers de
+  niveau) va dans `lib/calculs/` ou une lib à part, **sans Arduino**, pour être testée
+  avec `pio test -e native`.
+
+### Pions : le jeu guide, les joueurs déplacent
+
+Le jeu ne détecte pas les pions. Il doit donc :
+- dessiner le **plateau** avec des cases bien visibles à la taille des pions ;
+- **indiquer** où poser ou déplacer un pion (case qui clignote, flèche, couleur du joueur) ;
+- **attendre une confirmation** du joueur (« pion posé ») avant de continuer, puisqu'il
+  ne peut pas le vérifier lui-même.
+
+La taille des cases dépend des pions (à mesurer) : sur 128 × 128, une case de 16 px
+donne un plateau de 8 × 8, une case de 8 px un plateau de 16 × 16.
+
+### Audio : un mode à la fois
+
+Haut-parleur (ES8311) et micros (ES7210) partagent le même bus I2S. Comme ils ne servent
+jamais en même temps, le module `Audio` a deux modes exclusifs :
+- `jouer(fichier)` : ampli allumé, lecture d'un WAV ;
+- `ecouter()` : ampli coupé, mesure du niveau des micros (comme `diag_audio`).
+
+Passer d'un mode à l'autre coupe le précédent. Une seule tâche audio, sur le cœur 0.
 
 ### Menu de démarrage
 
 - Liste construite en lisant `/jeux/*/jeu.ini` sur la SD (nom, icône) : ajouter un jeu
   = copier un dossier, le menu l'affiche sans recompiler.
-- Choix : inclinaison gauche/droite de la carte pour faire défiler, appui court sur BOOT
-  pour valider (un seul bouton disponible ; IO45/IO46 sont libres si on ajoute des
-  boutons, avec prudence car ce sont des broches de strapping).
+- Navigation et validation avec les commandes du joueur (§ 3).
 - Le dernier jeu joué est mémorisé dans la NVS et présélectionné.
 - Sans SD ou sans `/jeux`, le menu affiche les jeux compilés avec leur nom par défaut.
 
@@ -88,19 +119,39 @@ Le dossier `sdcard/` du dépôt sert de référence versionnée (sons et niveaux
 on le copie sur la microSD à la main. `data/` (LittleFS) ne garde que le strict minimum
 de secours (police, icône d'erreur).
 
-## 2. Organisation de la microSD
+## 2. La carte microSD
+
+### Ce qui est validé (2026-12-06)
+
+- Montage `SD_MMC` en 1 bit (CLK 1, CMD 44, D0 17), carte SDHC 16 Go en FAT32 (`diag_sd`).
+- **Fonctionne pendant l'affichage DMA** si montée avant `dma->begin()` (`diag_ecran_128`) :
+  écriture + relecture d'un petit fichier toutes les 2 s, 100 % de réussite.
+- Un accès prend **≈ 20 ms** (pire cas mesuré 47 ms). L'animation reste à **≈ 67 images/s**,
+  mais l'image pendant laquelle on accède à la SD est retardée d'autant.
+
+### Stratégie de lecture
+
+1. **Petits fichiers** (`.ini`, niveaux, scores) : lus directement sur la SD, au chargement
+   du jeu ou entre deux tours.
+2. **Gros fichiers** (images, sons longs) : copiés en PSRAM (16 Mo) au chargement du jeu,
+   puis utilisés depuis la mémoire pendant la partie.
+3. **Sons en flux** (musique trop longue pour la PSRAM) : lus par morceaux depuis la tâche
+   audio sur le cœur 0, pour ne pas bloquer le rendu. **Débit à mesurer** (étape 1).
+4. **Écritures** (scores) : en mémoire pendant la partie, écrites sur la SD au retour au menu.
+
+### Organisation de la carte
 
 Formatée en FAT32.
 
 ```
 /config.ini                  luminosité max, volume, jeu par défaut
 /commun/
-  sons/clic.wav  erreur.wav  ...
+  sons/clic.wav  erreur.wav  de.wav  ...
   police/                    (optionnel)
 /jeux/<id>/                  un dossier par jeu, <id> = nom court sans espace
   jeu.ini                    nom=Labyrinthe  version=1  icone=icone.raw
   icone.raw                  32x32, RGB565 brut (2048 octets)
-  niveaux/01.txt 02.txt ...  niveaux
+  niveaux/01.txt 02.txt ...  niveaux / plateaux
   sons/*.wav                 effets et musiques
   images/*.raw               sprites et fonds
   scores.txt                 meilleurs scores (écrit par le jeu)
@@ -111,8 +162,8 @@ Formats volontairement simples, lisibles sans bibliothèque supplémentaire :
 | Contenu | Format | Détail |
 |---|---|---|
 | Réglages (`.ini`) | texte `clé=valeur`, une par ligne, `#` = commentaire | analyseur maison dans `lib/formats` |
-| Niveaux | grille ASCII, un caractère = une case | légende définie en tête de fichier ; modifiable dans n'importe quel éditeur de texte |
-| Sons | WAV PCM 16 bits mono 16 kHz (réglable dans `config.ini`) | lu en flux depuis la SD vers l'I2S/ES8311 |
+| Niveaux / plateaux | grille ASCII, un caractère = une case | légende définie en tête de fichier ; modifiable dans n'importe quel éditeur de texte |
+| Sons | WAV PCM 16 bits mono 16 kHz (réglable dans `config.ini`) | depuis la PSRAM ou en flux depuis la SD, vers l'ES8311 |
 | Images | RGB565 brut (`.raw`) avec 4 octets d'en-tête largeur/hauteur, ou BMP 24 bits | brut = chargement le plus rapide |
 
 Exemple de niveau (`niveaux/01.txt`) :
@@ -125,57 +176,54 @@ largeur=16 hauteur=16 case=8
 ...
 ```
 
-### Point technique à lever en premier : SD et affichage DMA
+## 3. Commandes du joueur (décidé : webapp Wi-Fi)
 
-Le README note que **la carte TF ne fonctionne pas pendant l'affichage DMA** (d'où
-LittleFS jusqu'ici). Or ce plan met les ressources sur la SD. Stratégie :
+Besoins : déplacer un curseur ou choisir une case, valider une action, naviguer dans le
+menu ; idéalement aussi une interface pour le joueur (texte d'indication, lancer de dé,
+choix multiples).
 
-1. **Tout charger avant de jouer** : à l'entrée dans un jeu (et entre deux niveaux), le
-   jeu lit ses fichiers de la SD vers la PSRAM (16 Mo, largement suffisant). Pendant la
-   partie, plus aucun accès SD. Les sons courts sont gardés en PSRAM.
-2. Pour que la SD soit lisible, on **arrête le DMA le temps du chargement** (écran figé
-   ou noir ~1 s, avec un message « chargement »), puis on le relance. À vérifier : la
-   bibliothèque HUB75 permet-elle d'arrêter/reprendre proprement le DMA ? Sinon on monte
-   la SD et on lit tout **avant** d'initialiser l'écran, et le changement de jeu passe
-   par un redémarrage logiciel (`ESP.restart()`) avec le jeu choisi mémorisé en NVS.
-3. Écritures (scores) : en mémoire pendant la partie, écrites sur la SD au retour au menu.
+| Option | Pour | Contre |
+|---|---|---|
+| **A. Boutons sur IO45 / IO46** | Simple, sans téléphone | IO45 et IO46 ne sont **pas analogiques** sur l'ESP32-S3 (l'ADC n'existe que sur GPIO 1 à 20) : pas de joystick analogique direct. Ce sont des broches de démarrage (*strapping*) : un joystick ou une résistance de tirage vers le 3,3 V peut empêcher la carte de démarrer. Seulement 2 boutons tout-ou-rien |
+| **B. Webapp en Wi-Fi** | Interface riche sur téléphone ou PC (texte, dé, menus, un écran par joueur), aucun matériel à ajouter, marche sur iPhone et Android | Il faut un téléphone ; coexistence Wi-Fi + écran DMA + SD à valider (mémoire interne) |
+| C. Bluetooth (Web Bluetooth) | Pas de réseau Wi-Fi | Ne fonctionne pas dans Safari sur iPhone |
 
-L'étape 1 ci-dessous est un diagnostic qui tranche entre ces solutions.
+Décision (2026-12-06) : **B**, avec le bouton BOOT (et éventuellement 2 boutons sur IO45 / IO46,
+câblés vers la masse) comme secours sans téléphone. À valider par un diagnostic avant
+de s'engager (étape 1).
 
-## 3. Étapes d'implémentation
+## 4. Étapes d'implémentation
 
 Chaque étape se termine par un programme qui compile (`pio run -e …`) et qu'on valide sur
-la carte avant la suivante. On demande avant tout téléversement.
+la carte avant la suivante. On demande avant tout téléversement et toute modification de
+`platformio.ini`.
 
-1. **Diagnostic SD** (`diag_sd`, nouvel environnement → demande de modification de
-   `platformio.ini`) : monter `SD_MMC` en 1 bit avec les broches de `board_pins.h`, lister
-   les fichiers, mesurer le débit, puis refaire le test écran DMA allumé et DMA arrêté.
-   Résultat : choix définitif entre les solutions 2 (arrêt DMA) et 2bis (redémarrage).
+1. **Diagnostics restants**
+   - ✅ SD seule (`diag_sd`) et SD pendant l'affichage (`diag_ecran_128`), 2026-12-06.
+   - Débit de lecture de la SD avec l'écran allumé (gros fichier, et lecture d'un WAV en flux).
+   - Commandes : diagnostic Wi-Fi (la carte crée son réseau,
+     sert une page avec des flèches et « valider », déplace un curseur à l'écran pendant
+     que l'animation tourne ; mesure images/s et mémoire libre).
 2. **Noyau** (`lib/noyau`) : `Ecran` (config 128×128 factorisée depuis `diag_ecran_128`),
-   `Arene` PSRAM, `Entrees` (tâche cœur 0 : IMU, BOOT, micros), `Stockage`.
+   montage SD avant l'écran, `Arene` PSRAM, `Entrees` (tâche cœur 0), `Stockage`.
 3. **Formats** (`lib/formats`) : analyseurs `.ini`, niveaux texte, en-tête WAV, `.raw` ;
    tests Unity en `native`.
-4. **Audio** : lecture WAV depuis la PSRAM/SD via ES8311 (à partir de `diag_audio`).
-5. **Interface `Jeu` + registre + menu** dans `pixel`, avec un jeu d'essai (balles
+4. **Audio** : lecture WAV depuis la PSRAM ou en flux depuis la SD via l'ES8311, et mode
+   micros, exclusifs (à partir de `diag_audio`).
+5. **Commandes du joueur** : webapp Wi-Fi (§ 3).
+6. **Interface `Jeu` + registre + menu** dans `pixel`, avec un jeu d'essai (balles
    rebondissantes tiré de `diag_ecran_128`) pour valider le cycle menu → jeu → menu.
-6. **Premier vrai jeu** : le plus simple possible, qui exerce tout (niveau lu sur la SD,
-   sons, inclinaison, micro).
-7. **Interaction avec les pièces** (selon la réponse à la question 1 ci-dessous).
-8. **Jeux suivants**, un dossier chacun ; ajustements : luminosité max, scores, volume.
+7. **Plateau et pions** : affichage d'un plateau, indication des cases où poser un pion,
+   confirmation par le joueur.
+8. **Premier vrai jeu** : le plus simple possible, qui exerce tout (plateau lu sur la SD,
+   sons, indication de placement, commandes).
+9. **Jeux suivants**, un dossier chacun ; ajustements : luminosité max, scores, volume.
 
-## 4. Questions ouvertes
+## 5. Questions ouvertes
 
-1. **Comment le système voit-il les pièces posées sur l'écran ?** Rien dans le matériel
-   actuel ne les détecte (l'IMU ne voit pas un pion). Les pièces sont-elles de simples
-   pions que les joueurs déplacent pendant que l'écran réagit (on déclare la position à la
-   main, par boutons ou inclinaison), ou veux-tu ajouter un capteur (matrice de
-   capteurs, caméra, grille capacitive, lecteurs RFID) ?
-2. **Combien de boutons ?** Seul BOOT est disponible. Suffit-il (appui court / long +
-   inclinaison), ou ajoutes-tu des boutons sur IO45 / IO46 ?
-3. **Jeux envisagés** : quels sont les 2 ou 3 premiers, pour choisir celui qui sert de
+1. **Jeux envisagés** : quels sont les 2 ou 3 premiers, pour choisir celui qui sert de
    test de bout en bout ?
-4. **Changer de jeu** : un redémarrage de quelques secondes est-il acceptable (si le DMA
-   ne peut pas être arrêté), ou veux-tu un retour au menu instantané ?
-5. **Formats** : WAV 16 kHz mono et niveaux texte te conviennent-ils, ou préfères-tu
+2. **Pions** : quelle taille font-ils (pour choisir la taille des cases) ? Combien de
+   joueurs au maximum ?
+3. **Formats** : WAV 16 kHz mono et niveaux texte te conviennent-ils, ou préfères-tu
    JSON pour les niveaux (cela demande d'ajouter une bibliothèque dans `platformio.ini`) ?
-6. **`platformio.ini`** : OK pour y ajouter l'environnement `diag_sd` (étape 1) ?

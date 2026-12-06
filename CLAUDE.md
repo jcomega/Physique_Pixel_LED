@@ -55,3 +55,6 @@ Animations pilotées par accéléromètre, boutons, micros.
 
 ## Multi-jeux
 Architecture, organisation de la microSD et étapes : voir PLAN.md
+- Noyau dans lib/noyau (namespace noyau). Écran : noyau::Ecran (lib/noyau/ecran.h), à utiliser dans le programme
+  principal plutôt que de recopier la config. Les libs de lib/ ne voient pas include/ : le programme leur passe
+  les broches de board_pins.h

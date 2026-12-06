@@ -80,6 +80,12 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   après reconnexion. Commandes -> événements Entrees (joueur 1 à 4), CAL -> recalibrer(). Vers les téléphones : texte(),
   texteTous(), deTous(). Présence « P » toutes les 2 s ; muet 6 s -> déconnecté (téléphone verrouillé). Couleurs des
   joueurs identiques dans data/index.html et src/main.cpp. Appeler entretien() environ 1 fois par seconde
+- Jeux : interface noyau::Jeu + Contexte (lib/noyau/jeu.h), jeu construit DANS l'arène par sa fabrique (arène vidée avant
+  et après ; destructeur appelé à la main). Registre src/jeux/registre.cpp, un dossier par jeu src/jeux/<id>/. Le
+  programme principal lit les événements et les passe au jeu (Menu = retour au menu, intercepté). Menu (lib/noyau/menu.h) :
+  un jeu à la fois, nom/icône lus dans /jeux/<id>/jeu.ini et icone.raw, dernier jeu en NVS ; tous les joueurs commandent.
+  Jeux actuels : Balles, Test (ancienne démo). Modèle de la SD dans sdcard/, icônes PNG -> .raw avec tools/png2raw.py
+- BOOT est difficile d'accès : toute commande utile doit passer par les téléphones (BOOT seulement en secours)
 - Formats (lib/formats, namespace formats, C++ pur sans allocation, testé en native) : wav.h, ini.h (LecteurIni,
   clé=valeur), niveau.h (Niveau : commentaires, en-tête largeur=… hauteur=…, puis grille texte), raw.h (images RGB565
   avec en-tête de 4 octets largeur/hauteur). Les textes sont découpés sur place : les lire avec un '\0' final

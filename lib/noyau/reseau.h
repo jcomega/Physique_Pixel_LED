@@ -7,7 +7,7 @@
 // Joueurs : 4 au plus, numérotés 1 à 4. Chaque navigateur garde un identifiant (localStorage) :
 // un téléphone qui se reconnecte (mise en veille, page rechargée) retrouve son numéro.
 // Commandes du téléphone -> événements de Entrees (Haut, Bas, Gauche, Droite, Valider, De,
-// Connexion, Deconnexion) avec le numéro du joueur ; « Recalibrer » -> Entrees::recalibrer().
+// Connexion, Deconnexion, Menu) avec le numéro du joueur ; « Recalibrer » -> Entrees::recalibrer().
 // Le jeu lit donc les téléphones comme le reste, avec Entrees::prochain().
 //
 // Messages carte -> téléphone (texte du protocole, « type:valeur ») :

@@ -16,7 +16,7 @@ button{font-size:2em;border:0;border-radius:12px;background:#335;color:#fff;touc
 button:active{background:#66c}
 .v{background:#383;font-size:1em}
 .large{display:block;width:268px;height:64px;margin:.5em auto;font-size:1.3em}
-.petit{display:block;width:268px;height:40px;margin:1.5em auto .5em;font-size:.9em;background:#333}
+.petit{display:block;width:268px;height:40px;margin:.8em auto;font-size:.9em;background:#333}
 #de{font-size:4em;min-height:1.2em}
 #msg{min-height:2.5em;margin:.5em;padding:.5em;background:#222;border-radius:8px}
 </style></head><body>
@@ -30,6 +30,7 @@ button:active{background:#66c}
 <button class="large" data-c="DE">🎲 Lancer le dé</button>
 <div id="de"></div>
 <div id="msg"></div>
+<button class="petit" data-c="MENU">⌂ Retour au menu</button>
 <button class="petit" data-c="CAL">Recalibrer l'inclinaison (carte à plat)</button>
 <script>
 // Couleurs des joueurs 1 à 4 (les mêmes que sur l'écran, voir src/main.cpp)
@@ -66,6 +67,8 @@ function animerDe(v){
  },60);
 }
 document.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{
+ // Retour au menu : quitte le jeu pour tout le monde, donc confirmation
+ if(b.dataset.c==='MENU'&&!confirm('Quitter le jeu et revenir au menu pour tous les joueurs ?'))return;
  if(ws&&ws.readyState===1)ws.send(b.dataset.c);
 }));
 // Signal de présence : sans lui pendant 6 s (téléphone verrouillé), la carte libère la place

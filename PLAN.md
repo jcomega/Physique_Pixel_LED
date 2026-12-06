@@ -212,7 +212,10 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
    - ✅ Commandes : diagnostic Wi-Fi (`diag_wifi`), 2026-12-06. Point d'accès `PixelLED`,
      page web en WebSocket (flèches, Valider, dé), curseur et dé à l'écran, SD testée en
      même temps : ~60 images/s, SD 100 % OK. Avec les tampons de l'écran en mémoire
-     interne, couleur réduite à 6 bits obligatoire. Second téléphone pas encore testé.
+     interne, couleur réduite à 6 bits obligatoire.
+   - ✅ Deux téléphones en même temps (`diag_wifi_psram`), 2026-12-06 : commandes, couleurs
+     par téléphone, dé et textes reçus sur les deux, reconnexion après mise en veille.
+     Aucune erreur ; ~3 Ko de mémoire interne par connexion (minimum 223 Ko libres à deux).
    - ✅ Tampons de l'écran en PSRAM (`diag_wifi_psram`, `diag_sd_debit_psram`,
      `diag_couleurs`), 2026-12-06 : **configuration retenue = PSRAM + 8 bits** (voir
      ci-dessous). Essai de 4 min avec un téléphone : aucun défaut, aucune relance du DMA.

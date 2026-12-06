@@ -288,9 +288,18 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
    Le pion part du centre ; le but est de trouver la sortie. **Taille des cases choisie
    avant chaque génération** pour régler la difficulté : 8 px (16 cases de large),
    9 px (14 cases) ou 10 px (12 cases). Génération dans une lib pure C++ testée en
-   `native`. À trancher à cette étape : murs fins ou épais, pion affiché et déplacé par
-   le téléphone ou seulement physique, labyrinthe visible en entier ou brouillard, case de
-   départ quand le nombre de cases est pair (pas de case centrale unique).
+   `native`.
+   - Décidé le 2026-12-06 : le pion est une **bille qu'on fait rouler en penchant la
+     table** ; murs fins (1 px) ; labyrinthe visible en entier ; départ tiré au hasard
+     parmi les 4 cases du centre ; **course contre la montre chacun son tour** (joueurs
+     connectés au début de la manche, Valider sur son téléphone lance le chrono, 2 min au
+     plus) ; à l'arrivée, temps affiché et son `/sons/correct_answer1.wav` ; classement des temps,
+     Valider = nouvelle manche, dé = changer de taille.
+   - ✅ 2026-12-06 : `lib/labyrinthe` (génération, géométrie, physique de la bille ;
+     8 tests native : labyrinthe parfait, une seule sortie, la bille ne traverse jamais un
+     mur…) et `src/jeux/labyrinthe/`. Validé sur la carte : ~60 à 68 images/s, arène
+     68 Ko (son compris), ~190 Ko de mémoire interne libre ; rebond réglé à 0,5 après
+     essai. **Étape 8 terminée.**
 9. **Jeux suivants**, un dossier chacun ; ajustements : luminosité max, scores, volume.
 
 ### Configuration de l'écran (décidée le 2026-12-06)
@@ -312,7 +321,7 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
 
 ## 5. Questions ouvertes
 
-1. **Jeux envisagés** : le premier est le labyrinthe (étape 8) ; quels sont les suivants ?
+1. **Jeux envisagés** : le premier, le labyrinthe (étape 8), est fait ; quels sont les suivants ?
 2. **Pions** : quelle taille font-ils (pour choisir la taille des cases) ? Combien de
    joueurs au maximum ?
 3. ~~**Formats**~~ : décidé le 2026-12-06 : niveaux en grille texte, images `.raw` seules,

@@ -3,9 +3,11 @@
 #include "registre.h"
 
 #include "balles/jeu_balles.h"
+#include "labyrinthe/jeu_labyrinthe.h"
 #include "test/jeu_test.h"
 
 const noyau::DescriptionJeu JEUX[] = {
+    {"labyrinthe", "Labyrinthe", noyau::fabriquer<JeuLabyrinthe>},
     {"balles", "Balles", noyau::fabriquer<JeuBalles>},
     {"test", "Test", noyau::fabriquer<JeuTest>},
 };

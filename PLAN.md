@@ -242,6 +242,15 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
    tests Unity en `native`.
 4. **Audio** : lecture WAV depuis la PSRAM ou en flux depuis la SD via l'ES8311, et mode
    micros, exclusifs (à partir de `diag_audio`).
+   - ✅ `Audio` (`lib/noyau/audio.h`), 2026-12-06 : tâche sur le cœur 0, ordres sans
+     attente depuis le jeu ; `jouer(chemin)` en flux depuis la SD, `jouer(son)` depuis la
+     mémoire (`chargerSon()` dans l'arène), `ecouter()` (niveau des 2 micros, reprend
+     seule après un son), volume 70 par défaut, ampli allumé seulement pendant les sons.
+     WAV PCM 16 bits, mono ou stéréo, 8 à 48 kHz, convertis en 48 kHz stéréo
+     (`lib/formats/wav.h`, 11 tests en `native` ; l'en-tête WAV de l'étape 3 est donc fait).
+     Validé sur la carte : 6 sons de la SD (exportés sur Mac, bloc de remplissage de 4 Ko
+     avant les échantillons) joués propres, ~41 à 49 images/s pendant la lecture,
+     289 Ko de mémoire interne libre.
 5. **Commandes du joueur** : webapp Wi-Fi (§ 3), branchée sur `Entrees::envoyer()`.
    Prévoir une commande « recalibrer » pour reprendre la position « à plat » de
    l'inclinaison sans redémarrer (aujourd'hui elle est prise au démarrage seulement).

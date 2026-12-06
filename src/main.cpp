@@ -16,11 +16,11 @@
 #include "entrees.h"
 #include "jeu.h"
 #include "jeux/registre.h"
+#include "memoire_reglages.h"
 #include "menu.h"
 #include "reseau.h"
 #include "stockage.h"
 
-constexpr uint8_t LUMINOSITE = 200;
 constexpr size_t TAILLE_ARENE = 8 * 1024 * 1024;  // 8 Mo de PSRAM pour les jeux
 const char* const WIFI_NOM = "PixelLED";
 const char* const WIFI_MDP = "pixelled123";  // 8 caractères minimum
@@ -32,7 +32,8 @@ noyau::Entrees entrees;
 noyau::Audio audio;
 noyau::Reseau reseau;
 noyau::Menu menu;
-noyau::Contexte contexte{&ecran, &entrees, &audio, &stockage, &arene, &reseau};
+reglages::Reglages reglagesGeneraux;  // lus dans la NVS au démarrage, modifiés par l'écran Réglages
+noyau::Contexte contexte{&ecran, &entrees, &audio, &stockage, &arene, &reseau, &reglagesGeneraux};
 
 noyau::Jeu* jeu = nullptr;  // nullptr = menu affiché
 int indiceJeu = -1;
@@ -99,10 +100,15 @@ void setup() {
     Serial.println("SD : absente ou illisible (le programme continue sans)");
   }
 
+  noyau::chargerReglages(reglagesGeneraux);
+  Serial.printf("Reglages : luminosite %u, volume %u, sensibilite %.1f, secousse %.2f g\n",
+                reglagesGeneraux.luminosite(), reglagesGeneraux.volume(), reglagesGeneraux.sensibilite(),
+                reglagesGeneraux.seuilSecousse());
+
   const HUB75_I2S_CFG::i2s_pins broches = {HUB75_R1, HUB75_G1,  HUB75_B1, HUB75_R2, HUB75_G2,
                                            HUB75_B2, HUB75_A,   HUB75_B,  HUB75_C,  HUB75_D,
                                            HUB75_E,  HUB75_LAT, HUB75_OE, HUB75_CLK};  // ordre imposé
-  if (!ecran.demarrer(broches, LUMINOSITE)) {
+  if (!ecran.demarrer(broches, reglagesGeneraux.luminosite())) {
     Serial.println("ECHEC du demarrage de l'ecran");
     while (true) delay(1000);
   }
@@ -114,10 +120,12 @@ void setup() {
   Serial.printf("Entrees : %s, accelerometre %s\n", entreesOk ? "demarrees" : "ECHEC",
                 entrees.accelerometreOk() ? "OK" : "ABSENT");
 
+  entrees.seuilSecousse(reglagesGeneraux.seuilSecousse());
+
   // Audio après les entrées (Wire démarré)
   const noyau::BrochesAudio brochesAudio = {PIN_I2S_MCLK, PIN_I2S_BCLK, PIN_I2S_WS,
                                             PIN_I2S_DOUT, PIN_I2S_DIN,  PIN_PA_EN};
-  const bool audioOk = audio.demarrer(brochesAudio, ADDR_ES8311, ADDR_ES7210, stockage);
+  const bool audioOk = audio.demarrer(brochesAudio, ADDR_ES8311, ADDR_ES7210, stockage, reglagesGeneraux.volume());
   Serial.printf("Audio : %s, haut-parleur %s, micros %s\n", audioOk ? "demarre" : "ECHEC",
                 audio.hautParleurOk() ? "OK" : "ECHEC", audio.microsOk() ? "OK" : "ECHEC");
 

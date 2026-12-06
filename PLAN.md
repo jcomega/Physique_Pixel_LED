@@ -311,6 +311,13 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
      68 Ko (son compris), ~190 Ko de mémoire interne libre ; rebond réglé à 0,5 après
      essai. **Étape 8 terminée.**
 9. **Jeux suivants**, un dossier chacun ; ajustements : luminosité max, scores, volume.
+   - ✅ 2026-12-06 : **menu Réglages** (décidé : entrée du menu, tous les joueurs, effet
+     immédiat, mémoire NVS de la carte, fonctionne sans SD). Luminosité 16 à 255 (affichée
+     en %), volume 40 à 90 % par pas de 5, sensibilité de l'inclinaison 50 à 200 % (vitesse
+     des billes de Balles et Labyrinthe), seuil de secousse 0,15 à 0,60 g, Recalibrer.
+     Logique pure `lib/reglages` (5 tests native), `lib/noyau/memoire_reglages.h`, écran
+     `src/jeux/reglages/`. Réglages lus au démarrage, enregistrés en quittant l'écran ;
+     validé sur la carte (relus après RESET et après un téléversement).
 
 ### Configuration de l'écran (décidée le 2026-12-06)
 

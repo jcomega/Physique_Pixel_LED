@@ -6,7 +6,7 @@
 // Inclinaison : relative à la position de la carte au démarrage (« à plat » = moyenne de 0,5 s
 // de mesures stables, après 0,5 s de mise en route du capteur ; recommencée si la carte
 // bouge) ; tient compte du capteur monté à l'envers. Ne pas bouger la carte au démarrage.
-// Secousse : écart de plus de 0,3 g à la pesanteur, au plus une toutes les 500 ms.
+// Secousse : écart de plus de 0,3 g (réglable : seuilSecousse()) à la pesanteur, au plus une toutes les 500 ms.
 // Les téléphones (webapp Wi-Fi, étape 5 du PLAN) ajouteront leurs commandes avec envoyer().
 // Le jeu (cœur 1) lit la file d'événements avec prochain() et l'inclinaison avec
 // inclinaison() ; il ne touche jamais lui-même à l'I2C ni au réseau.
@@ -67,6 +67,8 @@ class Entrees {
   // n'importe quelle tâche. L'inclinaison est invalide (valide = false) jusqu'à ce que
   // 0,5 s de mesures stables soient réunies.
   void recalibrer() { recalibrage_ = true; }
+  // Seuil de détection d'une secousse (écart à 1 g), réglable à tout moment (écran Réglages)
+  void seuilSecousse(float g) { seuilSecousse_ = g; }
   uint32_t perdus() const { return perdus_; }
 
   static const char* nom(TypeEvenement type);  // pour le port série
@@ -80,6 +82,7 @@ class Entrees {
   int brocheBouton_ = -1;
   volatile uint32_t perdus_ = 0;
   volatile bool recalibrage_ = false;
+  volatile float seuilSecousse_ = 0.3f;  // écart à 1 g (0,6 g ne détectait pas assez)
   Inclinaison inclinaison_;
   mutable portMUX_TYPE verrou_ = portMUX_INITIALIZER_UNLOCKED;
 };

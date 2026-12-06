@@ -14,7 +14,6 @@ constexpr int TAILLE_FILE = 32;
 constexpr int APPUIS_STABLES = 2;          // anti-rebond : 2 lectures identiques (40 ms)
 constexpr int MESURES_REFERENCE = 25;      // 0,5 s de mesures stables pour la position « à plat »
 constexpr uint32_t PRECHAUFFAGE_MS = 500;  // mesures ignorées après la mise en route du capteur
-constexpr float SEUIL_SECOUSSE_G = 0.3f;   // écart à 1 g (0,6 g ne détectait pas assez)
 
 // Orientation du capteur par rapport à l'écran (fixée par le montage, réglée à l'essai le
 // 2026-12-06) : le roulis est déjà dans le bon sens, le tangage est inversé
@@ -85,7 +84,6 @@ void Entrees::tache(void* moi) { static_cast<Entrees*>(moi)->boucle(); }
 // Tâche du cœur 0 : 50 lectures par seconde, à intervalle régulier
 void Entrees::boucle() {
   calculs::DetecteurSecousse secousse;
-  secousse.seuil = SEUIL_SECOUSSE_G;
   calculs::ReferenceInclinaison reference;
   calculs::MoyenneStable moyenne;
   moyenne.nombre = MESURES_REFERENCE;
@@ -132,6 +130,7 @@ void Entrees::boucle() {
         portENTER_CRITICAL(&verrou_);
         inclinaison_ = mesure;
         portEXIT_CRITICAL(&verrou_);
+        secousse.seuil = seuilSecousse_;  // réglable (écran Réglages)
         if (calculs::detecterSecousse(secousse, ax, ay, az, maintenant)) {
           envoyer({TypeEvenement::Secousse, 0});
         }

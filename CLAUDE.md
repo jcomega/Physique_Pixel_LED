@@ -67,7 +67,7 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   prochain(evenement) et inclinaison(), ne touche jamais à l'I2C ni au réseau ; la webapp ajoutera ses commandes avec
   envoyer(). Inclinaison dans le repère de l'écran, zéro = position au démarrage (capteur monté à l'envers géré) :
   roulis > 0 = bord droit plus bas, tangage > 0 = bord bas plus bas (une bille fait x += roulis, y += tangage).
-  Secousse : écart > 0,3 g, une par 500 ms. Logique pure (secousse, référence) dans lib/calculs, testée en native
+  Secousse : écart > 0,3 g par défaut (Entrees::seuilSecousse(), réglable), une par 500 ms. Logique pure (secousse, référence) dans lib/calculs, testée en native
   Position à plat : 0,5 s ignorée après la mise en route du capteur (il oscille jusqu'à 2,5 g), puis moyenne de 25 mesures
   stables à 0,02 g près (calculs::MoyenneStable). recalibrer() la reprend sans redémarrer (bouton de la page web)
 - Audio : noyau::Audio (lib/noyau/audio.h), tâche sur le cœur 0, démarrée après Entrees (Wire). Le jeu envoie des ordres
@@ -84,7 +84,7 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   et après ; destructeur appelé à la main). Registre src/jeux/registre.cpp, un dossier par jeu src/jeux/<id>/. Le
   programme principal lit les événements et les passe au jeu (Menu = retour au menu, intercepté). Menu (lib/noyau/menu.h) :
   un jeu à la fois, nom/icône lus dans /jeux/<id>/jeu.ini et icone.raw, dernier jeu en NVS ; tous les joueurs commandent.
-  Jeux actuels : Labyrinthe, Plateau, Balles, Test (ancienne démo). Modèle de la SD dans sdcard/, icônes PNG -> .raw avec tools/png2raw.py
+  Jeux actuels : Labyrinthe, Plateau, Balles, Test (ancienne démo), Reglages (écran de réglages rangé comme un jeu). Modèle de la SD dans sdcard/, icônes PNG -> .raw avec tools/png2raw.py
 - BOOT est difficile d'accès : toute commande utile doit passer par les téléphones (BOOT seulement en secours)
 - Labyrinthe : logique pure dans lib/labyrinthe (namespace labyrinthe, testée en native) : génération (parcours en
   profondeur, graine), géométrie (cases de 8/9/10 px -> 16/14/12 cases, murs fins de 1 px aux positions bord(k)), bille
@@ -94,6 +94,12 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   (cases de 8/9/10 px) ; parcours en serpentin (case 0 en bas à gauche), avancer() bornée à la dernière case,
   caseSousPixel(). Dessin pour tous les jeux de plateau : lib/noyau/dessin_plateau.h (dessinerGrille, remplirCase,
   clignoteAllume 2 fois par seconde). Les pions ne sont pas détectés : la case cible clignote, le joueur confirme
+- Réglages (étape 9) : logique pure dans lib/reglages (namespace reglages, testée en native) : luminosité 16-255
+  (pas 16, défaut 200), volume 40-90 % (pas 5, défaut 70), sensibilité 50-200 % (défaut 100), secousse 0,15-0,60 g
+  (défaut 0,30) ; valeur hors bornes -> défaut. Gardés dans la NVS (lib/noyau/memoire_reglages.h, espace « pixel »,
+  clés lum/vol/sens/sec) : lus au démarrage par main.cpp et appliqués (écran, audio, Entrees), écrits en quittant
+  l'écran Réglages. Les jeux y accèdent par Contexte::reglages (gravité des billes x sensibilite()).
+  Noms affichés à l'écran sans accent (la police n'en a pas)
 - Formats (lib/formats, namespace formats, C++ pur sans allocation, testé en native) : wav.h, ini.h (LecteurIni,
   clé=valeur), niveau.h (Niveau : commentaires, en-tête largeur=… hauteur=…, puis grille texte), raw.h (images RGB565
   avec en-tête de 4 octets largeur/hauteur). Les textes sont découpés sur place : les lire avec un '\0' final

@@ -64,11 +64,12 @@ void JeuBalles::actualiser(uint32_t dtMs) {
   const noyau::Inclinaison incl = c_->entrees->inclinaison();
   // Images plus ou moins longues : tout est exprimé pour une image de 20 ms
   const float k = (dtMs > 100 ? 100 : (dtMs == 0 ? 1 : dtMs)) / DUREE_IMAGE_MS;
+  const float gravite = GRAVITE * c_->reglages->sensibilite();  // réglage « Sensibilité »
   for (int i = 0; i < nombre_; i++) {
     calculs::Balle& b = balles_[i];
     if (incl.valide) {  // la bille descend vers le bord le plus bas
-      b.vx += incl.roulis * GRAVITE * k;
-      b.vy += incl.tangage * GRAVITE * k;
+      b.vx += incl.roulis * gravite * k;
+      b.vy += incl.tangage * gravite * k;
     }
     b.vx = constrain(b.vx * FROTTEMENT, -VITESSE_MAX, VITESSE_MAX);
     b.vy = constrain(b.vy * FROTTEMENT, -VITESSE_MAX, VITESSE_MAX);

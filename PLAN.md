@@ -318,6 +318,14 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
      Logique pure `lib/reglages` (5 tests native), `lib/noyau/memoire_reglages.h`, écran
      `src/jeux/reglages/`. Réglages lus au démarrage, enregistrés en quittant l'écran ;
      validé sur la carte (relus après RESET et après un téléversement).
+   - ✅ 2026-12-07 : jeu **Evasion** (décidé : terrain sans murs, bille au centre, sortie au
+     hasard sur un bord comme le labyrinthe ; un ennemi apparaît à côté de la sortie et
+     réagit au bruit de la pièce : immobile sous un seuil choisi avant chaque partie, de plus
+     en plus rapide au-dessus ; chacun son tour avec chrono ; bille attrapée = partie perdue
+     pour ce joueur). Logique pure `lib/evasion` (8 tests native), jeu `src/jeux/evasion/`
+     (vu-mètre des micros pour régler le seuil, ennemi violet qui rougit en accélérant).
+     Validé sur la carte : ~68 images/s, arène 68 Ko (son compris), ~190 Ko de mémoire
+     interne libre.
 
 ### Configuration de l'écran (décidée le 2026-12-06)
 

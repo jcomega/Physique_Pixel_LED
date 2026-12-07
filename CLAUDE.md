@@ -84,7 +84,7 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   et après ; destructeur appelé à la main). Registre src/jeux/registre.cpp, un dossier par jeu src/jeux/<id>/. Le
   programme principal lit les événements et les passe au jeu (Menu = retour au menu, intercepté). Menu (lib/noyau/menu.h) :
   un jeu à la fois, nom/icône lus dans /jeux/<id>/jeu.ini et icone.raw, dernier jeu en NVS ; tous les joueurs commandent.
-  Jeux actuels : Labyrinthe, Plateau, Balles, Test (ancienne démo), Reglages (écran de réglages rangé comme un jeu). Modèle de la SD dans sdcard/, icônes PNG -> .raw avec tools/png2raw.py
+  Jeux actuels : Labyrinthe, Plateau, Evasion, Balles, Test (ancienne démo), Reglages (écran de réglages rangé comme un jeu). Modèle de la SD dans sdcard/, icônes PNG -> .raw avec tools/png2raw.py
 - BOOT est difficile d'accès : toute commande utile doit passer par les téléphones (BOOT seulement en secours)
 - Labyrinthe : logique pure dans lib/labyrinthe (namespace labyrinthe, testée en native) : génération (parcours en
   profondeur, graine), géométrie (cases de 8/9/10 px -> 16/14/12 cases, murs fins de 1 px aux positions bord(k)), bille
@@ -94,6 +94,11 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   (cases de 8/9/10 px) ; parcours en serpentin (case 0 en bas à gauche), avancer() bornée à la dernière case,
   caseSousPixel(). Dessin pour tous les jeux de plateau : lib/noyau/dessin_plateau.h (dessinerGrille, remplirCase,
   clignoteAllume 2 fois par seconde). Les pions ne sont pas détectés : la case cible clignote, le joueur confirme
+- Evasion (étape 9) : logique pure dans lib/evasion (namespace evasion, testée en native), réutilise labyrinthe::Bille :
+  terrain = cadre de 1 px, sortie de 12 px sur un bord au hasard ; ennemi contre le bord à côté de la sortie, avance
+  droit vers la bille à vitesseEnnemi(bruit, seuil) : 0 sous le seuil, puis jusqu'à 1,6 px/image à seuil + 30 dB.
+  Jeu src/jeux/evasion/ : seuil -70 à -20 dBFS choisi avant chaque partie (vu-mètre), bruit = le plus fort des 2 micros,
+  lissé ; ecouter(true) à l'init, ecouter(false) en quittant. Même déroulement que le labyrinthe (attrapé = perdu)
 - Réglages (étape 9) : logique pure dans lib/reglages (namespace reglages, testée en native) : luminosité 16-255
   (pas 16, défaut 200), volume 40-90 % (pas 5, défaut 70), sensibilité 50-200 % (défaut 100), secousse 0,15-0,60 g
   (défaut 0,30) ; valeur hors bornes -> défaut. Gardés dans la NVS (lib/noyau/memoire_reglages.h, espace « pixel »,

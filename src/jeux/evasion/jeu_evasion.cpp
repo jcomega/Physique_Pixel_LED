@@ -1,0 +1,362 @@
+#include "jeu_evasion.h"
+
+#include "calculs.h"
+
+namespace {
+const char* const SON_VICTOIRE = "/sons/correct_answer1.wav";
+constexpr uint32_t DUREE_MAX_MS = 120000;    // 2 min par tour, sinon abandon
+constexpr uint32_t DUREE_ARRIVEE_MS = 2500;  // résultat affiché avant le joueur suivant
+// Bille : mêmes réglages que le labyrinthe
+constexpr float GRAVITE = 0.010f;    // par degré d'inclinaison (px / image²)
+constexpr float FROTTEMENT = 0.98f;  // par image
+constexpr float VITESSE_MAX = 2.5f;  // px par image
+constexpr float DUREE_IMAGE_MS = 20.0f;
+// Seuil de bruit choisi avant chaque partie (dBFS)
+constexpr int SEUIL_MIN = -70, SEUIL_MAX = -20, SEUIL_PAS = 5;
+constexpr float LISSAGE_BRUIT = 0.15f;  // part de la nouvelle mesure à chaque image
+// Vu-mètre de l'écran de choix : de -80 à -10 dBFS
+constexpr float VU_MIN = -80.0f, VU_MAX = -10.0f;
+constexpr int16_t VU_X = 8, VU_LARGEUR = 112;
+
+// Couleurs des joueurs 1 à 4 (les mêmes que data/index.html) ; 0 = sans téléphone (blanc)
+const uint8_t COULEURS[noyau::Reseau::MAX_JOUEURS + 1][3] = {
+    {255, 255, 255}, {255, 64, 64}, {64, 160, 255}, {64, 255, 64}, {255, 208, 0}};
+
+int16_t xVu(float db) {
+  const float f = (db - VU_MIN) / (VU_MAX - VU_MIN);
+  return VU_X + (int16_t)((f < 0 ? 0 : (f > 1 ? 1 : f)) * VU_LARGEUR);
+}
+}  // namespace
+
+void JeuEvasion::init(noyau::Contexte& contexte) {
+  c_ = &contexte;
+  auto& g = c_->ecran->gfx();
+  murs_ = g.color565(40, 90, 255);
+  sortie_ = g.color565(0, 230, 60);
+  blanc_ = g.color565(255, 255, 255);
+  gris_ = g.color565(90, 90, 90);
+  jaune_ = g.color565(255, 200, 0);
+  vert_ = g.color565(0, 200, 60);
+  rouge_ = g.color565(255, 40, 40);
+  if (c_->stockage->estMontee()) noyau::Audio::chargerSon(*c_->stockage, *c_->arene, SON_VICTOIRE, sonVictoire_);
+  c_->audio->ecouter(true);  // micros mesurés dès qu'aucun son ne joue
+  etat_ = Etat::ChoixSeuil;
+  annoncerSeuil();
+}
+
+void JeuEvasion::fin() {
+  c_->audio->arreter();  // le son vient de l'arène
+  c_->audio->ecouter(false);
+}
+
+uint16_t JeuEvasion::couleurJoueur(uint8_t joueur) const {
+  const uint8_t* c = COULEURS[joueur <= noyau::Reseau::MAX_JOUEURS ? joueur : 0];
+  return c_->ecran->gfx().color565(c[0], c[1], c[2]);
+}
+
+void JeuEvasion::formaterTemps(uint32_t ms, char* sortie, size_t taille) {
+  if (ms == ABANDON) {
+    snprintf(sortie, taille, "abandon");
+  } else if (ms == ATTRAPE) {
+    snprintf(sortie, taille, "attrape");
+  } else {
+    snprintf(sortie, taille, "%lu,%lu s", (unsigned long)(ms / 1000), (unsigned long)(ms % 1000 / 100));
+  }
+}
+
+// Bruit de la pièce : le plus fort des deux micros, lissé (pas de mesure pendant un son)
+void JeuEvasion::mesurerBruit() {
+  float gauche = calculs::DBFS_MIN, droite = calculs::DBFS_MIN;
+  if (c_->audio->enEcoute()) c_->audio->niveaux(gauche, droite);
+  const float niveau = gauche > droite ? gauche : droite;
+  bruitDb_ += (niveau - bruitDb_) * LISSAGE_BRUIT;
+}
+
+// ---------- Déroulement ----------
+void JeuEvasion::annoncerSeuil() {
+  char texte[96];
+  snprintf(texte, sizeof(texte), "Evasion : seuil de bruit %d dB — ◀ ▶ puis Valider", seuilDb_);
+  c_->reseau->texteTous(texte);
+}
+
+void JeuEvasion::nouvelleManche() {
+  terrain_ = evasion::creerTerrain(esp_random());
+  // Participants : les téléphones connectés maintenant, dans l'ordre J1 -> J4
+  nbParticipants_ = 0;
+  for (uint8_t j = 1; j <= noyau::Reseau::MAX_JOUEURS; j++)
+    if (c_->reseau->connecte(j)) participants_[nbParticipants_++] = j;
+  if (nbParticipants_ == 0) participants_[nbParticipants_++] = 0;  // sans téléphone : un tour
+  for (uint32_t& t : temps_) t = ABANDON;
+  tour_ = 0;
+  commencerTour();
+}
+
+void JeuEvasion::commencerTour() {
+  etat_ = Etat::Attente;
+  evasion::placerBille(bille_);
+  evasion::placerEnnemi(ennemi_, terrain_);
+  vitesseEnnemi_ = 0;
+  const uint8_t j = joueurDuTour();
+  char texte[64];
+  snprintf(texte, sizeof(texte), "Tour de J%u (%d/%d)", j, tour_ + 1, nbParticipants_);
+  c_->reseau->texteTous(texte);
+  if (j) c_->reseau->texte(j, "À toi ! Valider pour partir, puis penche la table. Silence !");
+}
+
+void JeuEvasion::terminerTour(uint32_t temps) {
+  temps_[tour_] = temps;
+  etat_ = Etat::Arrivee;
+  finArrivee_ = millis() + DUREE_ARRIVEE_MS;
+  char duree[16], texte[48];
+  formaterTemps(temps, duree, sizeof(duree));
+  snprintf(texte, sizeof(texte), "J%u : %s", joueurDuTour(), duree);
+  c_->reseau->texteTous(texte);
+  if (temps != ABANDON && temps != ATTRAPE && sonVictoire_.donnees) c_->audio->jouer(sonVictoire_);
+}
+
+// Ordre des temps (tri par insertion : 4 joueurs au plus) ; attrapé et abandon en dernier
+void JeuEvasion::trierClassement(int ordre[]) const {
+  for (int i = 0; i < nbParticipants_; i++) {
+    int k = i;
+    while (k > 0 && temps_[ordre[k - 1]] > temps_[i]) {
+      ordre[k] = ordre[k - 1];
+      k--;
+    }
+    ordre[k] = i;
+  }
+}
+
+void JeuEvasion::annoncerClassement() {
+  etat_ = Etat::Classement;
+  int ordre[noyau::Reseau::MAX_JOUEURS];
+  trierClassement(ordre);
+  char texte[120] = "Classement :";
+  for (int r = 0; r < nbParticipants_; r++) {
+    char duree[16], ligne[32];
+    formaterTemps(temps_[ordre[r]], duree, sizeof(duree));
+    snprintf(ligne, sizeof(ligne), " %d. J%u %s ;", r + 1, participants_[ordre[r]], duree);
+    strlcat(texte, ligne, sizeof(texte));
+  }
+  strlcat(texte, " Valider = rejouer, dé = seuil", sizeof(texte));
+  c_->reseau->texteTous(texte);
+}
+
+void JeuEvasion::evenement(const noyau::Evenement& e) {
+  using noyau::TypeEvenement;
+  const bool valider = e.type == TypeEvenement::Valider || e.type == TypeEvenement::Bouton;
+  switch (etat_) {
+    case Etat::ChoixSeuil:
+      if (e.type == TypeEvenement::Gauche || e.type == TypeEvenement::Bas) {
+        if (seuilDb_ > SEUIL_MIN) seuilDb_ -= SEUIL_PAS;
+        annoncerSeuil();
+      } else if (e.type == TypeEvenement::Droite || e.type == TypeEvenement::Haut) {
+        if (seuilDb_ < SEUIL_MAX) seuilDb_ += SEUIL_PAS;
+        annoncerSeuil();
+      } else if (valider) {
+        nouvelleManche();
+      }
+      break;
+    case Etat::Attente:
+      // Seul le joueur du tour lance son chrono (n'importe qui s'il n'y a pas de téléphone)
+      if (valider && (joueurDuTour() == 0 || e.joueur == joueurDuTour())) {
+        etat_ = Etat::Course;
+        debutCourse_ = millis();
+        secondesAnnoncees_ = 0;
+      }
+      break;
+    case Etat::Arrivee:
+      if (valider) finArrivee_ = millis();  // passer tout de suite au joueur suivant
+      break;
+    case Etat::Classement:
+      if (valider) {
+        nouvelleManche();
+      } else if (e.type == TypeEvenement::De) {
+        etat_ = Etat::ChoixSeuil;
+        annoncerSeuil();
+      }
+      break;
+    case Etat::Course:
+      break;
+  }
+}
+
+void JeuEvasion::actualiser(uint32_t dtMs) {
+  const uint32_t maintenant = millis();
+  mesurerBruit();
+  switch (etat_) {
+    case Etat::Attente:
+      // Joueur parti pendant son tour : abandon, au suivant
+      if (joueurDuTour() != 0 && !c_->reseau->connecte(joueurDuTour())) terminerTour(ABANDON);
+      break;
+    case Etat::Course: {
+      const uint32_t ecoule = maintenant - debutCourse_;
+      const noyau::Inclinaison incl = c_->entrees->inclinaison();
+      const float k = (dtMs > 100 ? 100 : (dtMs == 0 ? 1 : dtMs)) / DUREE_IMAGE_MS;
+      const float gravite = GRAVITE * c_->reglages->sensibilite();  // réglage « Sensibilité »
+      if (incl.valide) {  // la bille descend vers le bord le plus bas
+        bille_.vx += incl.roulis * gravite * k;
+        bille_.vy += incl.tangage * gravite * k;
+      }
+      bille_.vx = constrain(bille_.vx * FROTTEMENT, -VITESSE_MAX, VITESSE_MAX);
+      bille_.vy = constrain(bille_.vy * FROTTEMENT, -VITESSE_MAX, VITESSE_MAX);
+      evasion::avancerBille(bille_, terrain_, k);
+      // Ennemi : vitesse selon le bruit de la pièce
+      vitesseEnnemi_ = evasion::vitesseEnnemi(bruitDb_, (float)seuilDb_);
+      evasion::avancerEnnemi(ennemi_, bille_.x, bille_.y, vitesseEnnemi_, k);
+      if (bille_.sortie) {
+        terminerTour(ecoule);
+      } else if (evasion::attrape(bille_, ennemi_)) {
+        terminerTour(ATTRAPE);
+      } else if (ecoule >= DUREE_MAX_MS) {
+        terminerTour(ABANDON);
+      } else if (ecoule / 1000 > secondesAnnoncees_) {  // chrono sur les téléphones
+        secondesAnnoncees_ = ecoule / 1000;
+        char texte[32];
+        snprintf(texte, sizeof(texte), "J%u : %lu s", joueurDuTour(), (unsigned long)secondesAnnoncees_);
+        c_->reseau->texteTous(texte);
+      }
+      break;
+    }
+    case Etat::Arrivee:
+      if ((int32_t)(maintenant - finArrivee_) >= 0) {
+        if (++tour_ < nbParticipants_) {
+          commencerTour();
+        } else {
+          annoncerClassement();
+        }
+      }
+      break;
+    default:
+      break;
+  }
+}
+
+// ---------- Dessin ----------
+void JeuEvasion::cadreTexte(int16_t y, uint16_t couleur, const char* texte) {
+  auto& g = c_->ecran->gfx();
+  const int16_t largeur = (int16_t)strlen(texte) * 6 + 8;
+  const int16_t x = (noyau::Ecran::LARGEUR - largeur) / 2;
+  g.fillRect(x, y, largeur, 13, 0);
+  g.drawRect(x, y, largeur, 13, couleur);
+  g.setTextColor(couleur);
+  g.setCursor(x + 4, y + 3);
+  g.print(texte);
+}
+
+void JeuEvasion::dessinerTerrain() {
+  auto& g = c_->ecran->gfx();
+  g.drawRect(0, 0, evasion::PIXELS, evasion::PIXELS, murs_);
+  // Ouverture de sortie en vert
+  const int16_t d = terrain_.debut, n = terrain_.fin - terrain_.debut + 1;
+  switch (terrain_.cote) {
+    case labyrinthe::HAUT: g.drawFastHLine(d, 0, n, sortie_); break;
+    case labyrinthe::BAS: g.drawFastHLine(d, evasion::PIXELS - 1, n, sortie_); break;
+    case labyrinthe::GAUCHE: g.drawFastVLine(0, d, n, sortie_); break;
+    default: g.drawFastVLine(evasion::PIXELS - 1, d, n, sortie_); break;
+  }
+  if (!bille_.sortie) {
+    g.fillCircle((int16_t)floorf(bille_.x), (int16_t)floorf(bille_.y), 3, couleurJoueur(joueurDuTour()));
+  }
+  dessinerEnnemi();
+}
+
+// Ennemi : boule violette (rouge quand il va vite), un gros œil, une bouche tournée vers la
+// bille qui s'ouvre et se ferme quand il avance
+void JeuEvasion::dessinerEnnemi() {
+  auto& g = c_->ecran->gfx();
+  const float f = vitesseEnnemi_ / evasion::VITESSE_MAX_ENNEMI;  // 0 = immobile, 1 = au plus vite
+  const uint16_t corps = g.color565(150 + (int)(105 * f), 50 - (int)(20 * f), 220 - (int)(180 * f));
+  const float cx = ennemi_.x, cy = ennemi_.y, dx = ennemi_.dirX, dy = ennemi_.dirY;
+  const int16_t x = (int16_t)floorf(cx), y = (int16_t)floorf(cy);
+  g.fillCircle(x, y, (int16_t)evasion::RAYON_ENNEMI, corps);
+  // Bouche : triangle noir vers la bille, ouverture qui varie avec le temps quand il bouge
+  const float ouverture = f > 0 ? 0.25f + 0.45f * (0.5f + 0.5f * sinf(millis() / 70.0f)) : 0.15f;
+  const float R = evasion::RAYON_ENNEMI + 1;
+  const float c = cosf(ouverture), s = sinf(ouverture);
+  g.fillTriangle(x, y, (int16_t)(cx + R * (dx * c - dy * s)), (int16_t)(cy + R * (dy * c + dx * s)),
+                 (int16_t)(cx + R * (dx * c + dy * s)), (int16_t)(cy + R * (dy * c - dx * s)), 0);
+  // Œil : sur le côté de la bouche, un peu en arrière, pupille tournée vers la bille
+  const float ox = cx - dy * 2.5f - dx * 0.5f, oy = cy + dx * 2.5f - dy * 0.5f;
+  g.fillCircle((int16_t)floorf(ox), (int16_t)floorf(oy), 1, blanc_);
+  g.drawPixel((int16_t)floorf(ox + dx), (int16_t)floorf(oy + dy), 0);
+}
+
+void JeuEvasion::dessiner() {
+  auto& g = c_->ecran->gfx();
+  g.setTextSize(1);
+  char texte[32];
+  switch (etat_) {
+    case Etat::ChoixSeuil: {
+      g.setTextColor(jaune_);
+      g.setCursor(43, 8);
+      g.print("EVASION");
+      g.setTextColor(gris_);
+      g.setCursor(22, 28);
+      g.print("SEUIL DE BRUIT");
+      g.fillTriangle(8, 52, 16, 44, 16, 60, blanc_);  // ◀ -50 DB ▶
+      g.fillTriangle(119, 52, 111, 44, 111, 60, blanc_);
+      g.setTextSize(2);
+      g.setTextColor(blanc_);
+      snprintf(texte, sizeof(texte), "%d DB", seuilDb_);
+      g.setCursor((noyau::Ecran::LARGEUR - (int16_t)strlen(texte) * 12) / 2, 45);
+      g.print(texte);
+      g.setTextSize(1);
+      // Vu-mètre : bruit actuel (vert sous le seuil, rouge au-dessus) et repère du seuil
+      const bool fort = bruitDb_ > seuilDb_;
+      g.drawRect(VU_X - 1, 70, VU_LARGEUR + 2, 10, gris_);
+      const int16_t largeur = xVu(bruitDb_) - VU_X;
+      if (largeur > 0) g.fillRect(VU_X, 71, largeur, 8, fort ? rouge_ : vert_);
+      g.drawFastVLine(xVu((float)seuilDb_), 67, 16, blanc_);
+      g.setTextColor(fort ? rouge_ : vert_);
+      const char* etat = fort ? "L'ENNEMI BOUGE" : "L'ENNEMI DORT";
+      g.setCursor((noyau::Ecran::LARGEUR - (int16_t)strlen(etat) * 6) / 2, 88);
+      g.print(etat);
+      g.setTextColor(gris_);
+      g.setCursor(10, 112);
+      g.print("VALIDER POUR JOUER");
+      break;
+    }
+    case Etat::Attente:
+      dessinerTerrain();
+      snprintf(texte, sizeof(texte), "J%u : VALIDER", joueurDuTour());
+      cadreTexte(20, couleurJoueur(joueurDuTour()), joueurDuTour() ? texte : "VALIDER");
+      break;
+    case Etat::Course:
+      dessinerTerrain();
+      break;
+    case Etat::Arrivee: {
+      dessinerTerrain();
+      char duree[16];
+      formaterTemps(temps_[tour_], duree, sizeof(duree));
+      if (temps_[tour_] == ATTRAPE) {
+        snprintf(texte, sizeof(texte), "J%u ATTRAPE !", joueurDuTour());
+      } else {
+        snprintf(texte, sizeof(texte), "J%u : %s", joueurDuTour(), duree);
+      }
+      cadreTexte(20, couleurJoueur(joueurDuTour()), texte);
+      break;
+    }
+    case Etat::Classement: {
+      g.setTextColor(jaune_);
+      g.setCursor(34, 6);
+      g.print("CLASSEMENT");
+      int ordre[noyau::Reseau::MAX_JOUEURS];
+      trierClassement(ordre);
+      for (int r = 0; r < nbParticipants_; r++) {
+        char duree[16];
+        formaterTemps(temps_[ordre[r]], duree, sizeof(duree));
+        const uint8_t j = participants_[ordre[r]];
+        snprintf(texte, sizeof(texte), "%d. J%u  %s", r + 1, j, duree);
+        g.setTextColor(couleurJoueur(j));
+        g.setCursor(16, 28 + r * 16);
+        g.print(texte);
+      }
+      g.setTextColor(gris_);
+      g.setCursor(10, 100);
+      g.print("VALIDER : REJOUER");
+      g.setCursor(10, 112);
+      g.print("DE : SEUIL");
+      break;
+    }
+  }
+}

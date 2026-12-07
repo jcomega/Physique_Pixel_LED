@@ -1,8 +1,9 @@
 #include "jeu_labyrinthe.h"
 
+#include "sons.h"
+
 namespace {
 const int TAILLES_PX[3] = {8, 9, 10};
-const char* const SON_VICTOIRE = "/sons/correct_answer1.wav";
 constexpr uint32_t DUREE_MAX_MS = 120000;     // 2 min par tour, sinon abandon
 constexpr uint32_t DUREE_ARRIVEE_MS = 2500;   // temps affiché avant le joueur suivant
 // Bille : plus lente et plus freinée que dans « Balles », pour pouvoir la diriger
@@ -25,7 +26,8 @@ void JeuLabyrinthe::init(noyau::Contexte& contexte) {
   gris_ = g.color565(90, 90, 90);
   jaune_ = g.color565(255, 200, 0);
   noir_ = 0;
-  if (c_->stockage->estMontee()) noyau::Audio::chargerSon(*c_->stockage, *c_->arene, SON_VICTOIRE, sonVictoire_);
+  noyau::sons::charger(*c_->stockage, *c_->arene, noyau::sons::VICTOIRE, sonVictoire_);
+  noyau::sons::charger(*c_->stockage, *c_->arene, noyau::sons::FLECHE, sonFleche_);
   etat_ = Etat::ChoixTaille;
   annoncerTaille();
 }
@@ -85,7 +87,7 @@ void JeuLabyrinthe::terminerTour(uint32_t temps) {
   formaterTemps(temps, duree, sizeof(duree));
   snprintf(texte, sizeof(texte), "J%u : %s", joueurDuTour(), duree);
   c_->reseau->texteTous(texte);
-  if (temps != ABANDON && sonVictoire_.donnees) c_->audio->jouer(sonVictoire_);
+  if (temps != ABANDON) noyau::sons::jouer(*c_->audio, sonVictoire_);
 }
 
 void JeuLabyrinthe::annoncerClassement() {
@@ -119,9 +121,11 @@ void JeuLabyrinthe::evenement(const noyau::Evenement& e) {
       if (e.type == TypeEvenement::Gauche || e.type == TypeEvenement::Haut) {
         indiceTaille_ = (indiceTaille_ + 2) % 3;
         annoncerTaille();
+        noyau::sons::jouer(*c_->audio, sonFleche_);
       } else if (e.type == TypeEvenement::Droite || e.type == TypeEvenement::Bas) {
         indiceTaille_ = (indiceTaille_ + 1) % 3;
         annoncerTaille();
+        noyau::sons::jouer(*c_->audio, sonFleche_);
       } else if (valider) {
         nouvelleManche();
       }

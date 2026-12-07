@@ -27,7 +27,7 @@ class JeuTest : public noyau::Jeu {
   noyau::Contexte* c_ = nullptr;
   char sons_[MAX_SONS][LONGUEUR_NOM] = {};
   int nbSons_ = 0, prochainSon_ = 0;
-  noyau::Son sonSecousse_;
+  noyau::Son sonSecousse_, sonDe_;
   char nomEnCours_[LONGUEUR_NOM] = "";
   uint32_t nbBoutons_ = 0, nbSecousses_ = 0;
   const char* derniereCommande_[noyau::Reseau::MAX_JOUEURS + 1] = {};  // indice = numéro du joueur

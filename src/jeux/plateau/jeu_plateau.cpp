@@ -1,10 +1,10 @@
 #include "jeu_plateau.h"
 
 #include "dessin_plateau.h"
+#include "sons.h"
 
 namespace {
 const int TAILLES_PX[3] = {8, 9, 10};
-const char* const SON_VICTOIRE = "/sons/correct_answer1.wav";
 
 // Couleurs des joueurs 1 à 4 (les mêmes que data/index.html) ; 0 = sans téléphone (blanc)
 const uint8_t COULEURS[noyau::Reseau::MAX_JOUEURS + 1][3] = {
@@ -19,7 +19,9 @@ void JeuPlateau::init(noyau::Contexte& contexte) {
   blanc_ = g.color565(255, 255, 255);
   gris_ = g.color565(90, 90, 90);
   jaune_ = g.color565(255, 200, 0);
-  if (c_->stockage->estMontee()) noyau::Audio::chargerSon(*c_->stockage, *c_->arene, SON_VICTOIRE, sonVictoire_);
+  noyau::sons::charger(*c_->stockage, *c_->arene, noyau::sons::VICTOIRE, sonVictoire_);
+  noyau::sons::charger(*c_->stockage, *c_->arene, noyau::sons::FLECHE, sonFleche_);
+  noyau::sons::charger(*c_->stockage, *c_->arene, noyau::sons::DE, sonDe_);
   etat_ = Etat::ChoixTaille;
   annoncerTaille();
 }
@@ -64,6 +66,7 @@ void JeuPlateau::lancerDe() {
   cible_ = plateau::avancer(geometrie_, positions_[tour_], valeurDe_);
   etat_ = Etat::Deplacer;
   c_->reseau->deTous(valeurDe_);
+  noyau::sons::jouer(*c_->audio, sonDe_, noyau::sons::DUREE_DE_MS);
   const uint8_t j = joueurDuTour();
   char texte[80];
   snprintf(texte, sizeof(texte), "J%u a fait %d", j, valeurDe_);
@@ -81,7 +84,7 @@ void JeuPlateau::confirmerPion() {
     char texte[64];
     snprintf(texte, sizeof(texte), "J%u gagne ! Valider = rejouer, dé = taille", joueurDuTour());
     c_->reseau->texteTous(texte);
-    if (sonVictoire_.donnees) c_->audio->jouer(sonVictoire_);
+    noyau::sons::jouer(*c_->audio, sonVictoire_);
     return;
   }
   tour_ = (tour_ + 1) % nbParticipants_;
@@ -97,9 +100,11 @@ void JeuPlateau::evenement(const noyau::Evenement& e) {
       if (e.type == TypeEvenement::Gauche || e.type == TypeEvenement::Haut) {
         indiceTaille_ = (indiceTaille_ + 2) % 3;
         annoncerTaille();
+        noyau::sons::jouer(*c_->audio, sonFleche_);
       } else if (e.type == TypeEvenement::Droite || e.type == TypeEvenement::Bas) {
         indiceTaille_ = (indiceTaille_ + 1) % 3;
         annoncerTaille();
+        noyau::sons::jouer(*c_->audio, sonFleche_);
       } else if (e.type == TypeEvenement::Valider || e.type == TypeEvenement::Bouton) {
         nouvellePartie();
       }

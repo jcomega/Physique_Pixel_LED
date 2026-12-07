@@ -154,17 +154,25 @@ void avancerBille(Bille& b, const Terrain& t, float k) {
 }
 
 // ---------- Ennemi ----------
-void placerEnnemi(Ennemi& e, const Terrain& t) {
+void placerEnnemi(Ennemi& e, const Terrain& t, int rang) {
   e = Ennemi{};
-  int x = t.lab.sortieX(), y = t.lab.sortieY();
-  // Case voisine de la sortie, le long du bord
-  if (t.cote == labyrinthe::HAUT || t.cote == labyrinthe::BAS) {
-    x += (x + 1 < CASES) ? 1 : -1;
-  } else {
-    y += (y + 1 < CASES) ? 1 : -1;
+  const int sx = t.lab.sortieX(), sy = t.lab.sortieY();
+  const bool horizontal = t.cote == labyrinthe::HAUT || t.cote == labyrinthe::BAS;
+  // Pas « le long du bord » et « vers l'intérieur » selon le côté de la sortie
+  const int lx = horizontal ? 1 : 0, ly = horizontal ? 0 : 1;
+  const int ix = t.cote == labyrinthe::GAUCHE ? 1 : (t.cote == labyrinthe::DROITE ? -1 : 0);
+  const int iy = t.cote == labyrinthe::HAUT ? 1 : (t.cote == labyrinthe::BAS ? -1 : 0);
+  // Places candidates, dans l'ordre : (pas le long du bord, pas vers l'intérieur)
+  static const int PLACES[][2] = {{1, 0}, {-1, 0}, {0, 1}, {2, 0}, {-2, 0}, {1, 1}, {-1, 1}};
+  int restant = rang < 0 ? 0 : rang;
+  for (const auto& p : PLACES) {
+    const int x = sx + p[0] * lx + p[1] * ix, y = sy + p[0] * ly + p[1] * iy;
+    if (x < 0 || y < 0 || x >= CASES || y >= CASES) continue;  // hors de la grille (coin)
+    if (restant-- > 0) continue;
+    e.x = t.geo.centre(x);
+    e.y = t.geo.centre(y);
+    return;
   }
-  e.x = t.geo.centre(x);
-  e.y = t.geo.centre(y);
 }
 
 float vitesseEnnemi(float niveauDb, float seuilDb) {

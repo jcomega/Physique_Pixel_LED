@@ -102,13 +102,20 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   case (s'aligne sur le passage avant de le franchir), ne sort jamais ; vitesseEnnemi(bruit, seuil) : 0 sous le seuil,
   puis jusqu'à 1,6 px/image à seuil + 30 dB. Jeu src/jeux/evasion/ : avant chaque partie seuil -70 à -20 dBFS
   (vu-mètre) et murs ; bruit = le plus fort des 2 micros, lissé ; ecouter(true) à l'init, ecouter(false) en quittant.
-  Même déroulement que le labyrinthe (attrapé = perdu), même terrain pour tous les joueurs d'une manche
+  Même déroulement que le labyrinthe (attrapé = perdu), même terrain pour tous les joueurs d'une manche.
+  Bouton dé (tout joueur, attente ou course) : un ennemi de plus, MAX_ENNEMIS = 4, placerEnnemi(e, terrain, rang)
+  autour de la sortie ; 1 seul ennemi au début de chaque tour
 - Réglages (étape 9) : logique pure dans lib/reglages (namespace reglages, testée en native) : luminosité 16-255
   (pas 16, défaut 200), volume 40-90 % (pas 5, défaut 70), sensibilité 50-200 % (défaut 100), secousse 0,15-0,60 g
   (défaut 0,30) ; valeur hors bornes -> défaut. Gardés dans la NVS (lib/noyau/memoire_reglages.h, espace « pixel »,
   clés lum/vol/sens/sec) : lus au démarrage par main.cpp et appliqués (écran, audio, Entrees), écrits en quittant
   l'écran Réglages. Les jeux y accèdent par Contexte::reglages (gravité des billes x sensibilite()).
   Noms affichés à l'écran sans accent (la police n'en a pas)
+- Sons : liste et usage des fichiers de /sons dans PLAN.md § 2 ; chemins communs (laser, dé, victoire) et aides
+  dans lib/noyau/sons.h : sons::charger() (dans l'arène, rien sans SD), sons::jouer(audio, son, dureeMs) (dureeMs > 0 :
+  seulement le début). Un seul son à la fois et micros muets pendant un son : Evasion écoute entre deux sons (coups de
+  cœur de 0,35 s plus ou moins rapprochés, ronflement de 1 s) et garde la dernière mesure de bruit pendant un son. Le menu joue le laser depuis l'arène :
+  audio.arreter() avant de vider l'arène au lancement d'un jeu
 - Formats (lib/formats, namespace formats, C++ pur sans allocation, testé en native) : wav.h, ini.h (LecteurIni,
   clé=valeur), niveau.h (Niveau : commentaires, en-tête largeur=… hauteur=…, puis grille texte), raw.h (images RGB565
   avec en-tête de 4 octets largeur/hauteur). Les textes sont découpés sur place : les lire avec un '\0' final

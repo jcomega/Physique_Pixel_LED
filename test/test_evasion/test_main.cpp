@@ -213,6 +213,22 @@ void test_ennemi_a_cote_de_la_sortie() {
   }
 }
 
+void test_plusieurs_ennemis_pres_de_la_sortie() {
+  for (uint32_t graine = 1; graine <= 100; graine++) {
+    static Terrain t;
+    t.creer(graine, BEAUCOUP);
+    Ennemi e[MAX_ENNEMIS];
+    for (int r = 0; r < MAX_ENNEMIS; r++) {
+      placerEnnemi(e[r], t, r);
+      TEST_ASSERT_FALSE(t.touche(e[r].x, e[r].y, RAYON_ENNEMI));  // centre d'une case : jamais dans un mur
+      const int ex = t.caseDe(e[r].x), ey = t.caseDe(e[r].y);
+      const int ecart = std::abs(ex - t.lab.sortieX()) + std::abs(ey - t.lab.sortieY());
+      TEST_ASSERT_TRUE(ecart >= 1 && ecart <= 2);  // près de la sortie, jamais dessus
+      for (int a = 0; a < r; a++) TEST_ASSERT_FALSE(e[a].x == e[r].x && e[a].y == e[r].y);  // places différentes
+    }
+  }
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_terrain_ouvert_et_sortie_atteignable);
@@ -225,5 +241,6 @@ int main() {
   RUN_TEST(test_ennemi_immobile_sans_bruit);
   RUN_TEST(test_ennemi_contourne_les_murs_et_attrape);
   RUN_TEST(test_ennemi_a_cote_de_la_sortie);
+  RUN_TEST(test_plusieurs_ennemis_pres_de_la_sortie);
   return UNITY_END();
 }

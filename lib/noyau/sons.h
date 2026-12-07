@@ -1,0 +1,23 @@
+#pragma once
+// Sons communs à tous les jeux (dossier /sons de la carte SD, liste dans PLAN.md § 2) et
+// petites aides pour les jouer depuis la mémoire.
+// Un seul son à la fois : jouer un son remplace le précédent ; les micros (écoute) se
+// taisent pendant un son et reprennent seuls après.
+#include "audio.h"
+
+namespace noyau {
+namespace sons {
+
+constexpr const char* FLECHE = "/sons/laser1.wav";      // flèches dans les menus et écrans de choix
+constexpr const char* DE = "/sons/dice1.wav";           // lancer de dé (début seulement)
+constexpr const char* VICTOIRE = "/sons/applause.wav";  // joueur arrivé, partie gagnée
+constexpr uint32_t DUREE_DE_MS = 1500;                  // dice1.wav dure 4,1 s : on n'en joue que le début
+
+// Charge un son dans l'arène si la carte SD est montée (sinon le son reste vide)
+bool charger(const Stockage& stockage, Arene& arene, const char* chemin, Son& son);
+
+// Joue un son chargé (rien s'il est vide) ; dureeMs > 0 : seulement le début
+bool jouer(Audio& audio, const Son& son, uint32_t dureeMs = 0);
+
+}  // namespace sons
+}  // namespace noyau

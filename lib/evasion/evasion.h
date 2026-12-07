@@ -59,7 +59,11 @@ struct Ennemi {
   float dirX = 1, dirY = 0;  // dernière direction (pour tourner la bouche)
 };
 
-void placerEnnemi(Ennemi& e, const Terrain& t);  // case voisine de la sortie, le long du bord
+constexpr int MAX_ENNEMIS = 4;
+// Ennemi numéro rang (0 à 3) au centre d'une case près de la sortie : 0 = voisine le long du
+// bord, 1 = voisine de l'autre côté, 2 = juste devant la sortie (vers l'intérieur), 3 = la
+// suivante le long du bord (près d'un coin : la place libre suivante)
+void placerEnnemi(Ennemi& e, const Terrain& t, int rang = 0);
 
 // Vitesse selon le bruit (dBFS) : 0 sous le seuil, puis proportionnelle jusqu'à seuil + 30 dB
 float vitesseEnnemi(float niveauDb, float seuilDb);

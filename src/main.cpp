@@ -19,6 +19,7 @@
 #include "memoire_reglages.h"
 #include "menu.h"
 #include "reseau.h"
+#include "sons.h"
 #include "stockage.h"
 
 constexpr size_t TAILLE_ARENE = 8 * 1024 * 1024;  // 8 Mo de PSRAM pour les jeux
@@ -36,6 +37,7 @@ reglages::Reglages reglagesGeneraux;  // lus dans la NVS au démarrage, modifié
 noyau::Contexte contexte{&ecran, &entrees, &audio, &stockage, &arene, &reseau, &reglagesGeneraux};
 
 noyau::Jeu* jeu = nullptr;  // nullptr = menu affiché
+noyau::Son sonFlecheMenu;   // laser1.wav, chargé dans l'arène à chaque retour au menu
 int indiceJeu = -1;
 
 void afficherMemoire() {
@@ -51,6 +53,7 @@ void entrerMenu() {
   stockage.dossierJeu("");
   arene.vider();  // noms et icônes du menu rechargés dans l'arène
   menu.preparer(JEUX, NB_JEUX, stockage, arene, reseau);
+  noyau::sons::charger(stockage, arene, noyau::sons::FLECHE, sonFlecheMenu);
   Serial.println("Menu");
 }
 
@@ -62,6 +65,7 @@ void lancerJeu(int indice) {
   char texte[64];
   snprintf(texte, sizeof(texte), "Jeu : %s", menu.nom(indice));
 
+  audio.arreter();  // le son du menu est dans l'arène, qui va être réutilisée
   arene.vider();  // le jeu remplace le menu dans l'arène
   stockage.dossierJeu(dossier);
   jeu = description.fabriquer(arene);
@@ -154,6 +158,10 @@ void loop() {
       jeu->evenement(e);
     } else {
       const int choix = menu.evenement(e);
+      if (e.type == noyau::TypeEvenement::Gauche || e.type == noyau::TypeEvenement::Droite ||
+          e.type == noyau::TypeEvenement::Haut || e.type == noyau::TypeEvenement::Bas) {
+        noyau::sons::jouer(audio, sonFlecheMenu);
+      }
       if (choix >= 0) lancerJeu(choix);
     }
   }

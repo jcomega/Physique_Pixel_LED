@@ -1,9 +1,9 @@
 #include "jeu_reglages.h"
 
 #include "memoire_reglages.h"
+#include "sons.h"
 
 namespace {
-const char* const SON_ESSAI = "/sons/correct_answer1.wav";  // joué quand le volume change
 constexpr uint32_t DUREE_SECOUSSE_MS = 600;                 // affichage de « SECOUSSE ! »
 constexpr int16_t Y_PREMIERE = 20, HAUTEUR_LIGNE = 18;       // lignes à l'écran
 }  // namespace
@@ -18,6 +18,7 @@ void JeuReglages::init(noyau::Contexte& contexte) {
   rouge_ = g.color565(255, 50, 50);
   ligne_ = 0;
   modifie_ = false;
+  noyau::sons::charger(*c_->stockage, *c_->arene, noyau::sons::FLECHE, sonFleche_);
   annoncer();
 }
 
@@ -45,8 +46,7 @@ void JeuReglages::appliquer(reglages::Champ champ) {
   switch (champ) {
     case reglages::LUMINOSITE: c_->ecran->luminosite(r.luminosite()); break;
     case reglages::VOLUME:
-      c_->audio->volume(r.volume());
-      if (c_->stockage->estMontee()) c_->audio->jouer(SON_ESSAI);  // pour entendre le niveau
+      c_->audio->volume(r.volume());  // le laser de la flèche fait entendre le niveau
       break;
     case reglages::SECOUSSE: c_->entrees->seuilSecousse(r.seuilSecousse()); break;
     default: break;  // sensibilité : lue par les jeux à chaque image
@@ -55,6 +55,8 @@ void JeuReglages::appliquer(reglages::Champ champ) {
 
 void JeuReglages::evenement(const noyau::Evenement& e) {
   using noyau::TypeEvenement;
+  const bool fleche = e.type == TypeEvenement::Haut || e.type == TypeEvenement::Bas ||
+                      e.type == TypeEvenement::Gauche || e.type == TypeEvenement::Droite;
   switch (e.type) {
     case TypeEvenement::Haut:
       ligne_ = (ligne_ + NB_LIGNES - 1) % NB_LIGNES;
@@ -87,6 +89,7 @@ void JeuReglages::evenement(const noyau::Evenement& e) {
     default:
       break;
   }
+  if (fleche) noyau::sons::jouer(*c_->audio, sonFleche_);  // après un changement de volume : au nouveau niveau
 }
 
 void JeuReglages::dessiner() {

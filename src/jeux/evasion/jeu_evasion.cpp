@@ -1,9 +1,20 @@
 #include "jeu_evasion.h"
 
 #include "calculs.h"
+#include "sons.h"
 
 namespace {
-const char* const SON_VICTOIRE = "/sons/correct_answer1.wav";
+const char* const SON_ATTRAPE = "/sons/hungry.wav";
+const char* const SON_RONFLE = "/sons/snoring.wav";
+const char* const SONS_COEUR[3] = {"/sons/heartbeats1.wav", "/sons/heartbeats2.wav", "/sons/heartbeats3.wav"};
+// Battement de cœur : un seul coup (le début du fichier), de plus en plus souvent quand
+// l'ennemi accélère ; les micros écoutent entre deux coups
+constexpr uint32_t DUREE_BATTEMENT_MS = 350;
+const uint32_t PERIODES_BATTEMENT_MS[3] = {1500, 900, 500};  // lent, moyen, rapide
+const char* const NOMS_VITESSE[3] = {"lent", "moyen", "rapide"};
+// Ronflement (ennemi tout près) : 1 s de son, puis 1 s d'écoute
+constexpr uint32_t DUREE_RONFLE_MS = 1000, ECOUTE_RONFLE_MS = 1000;
+constexpr float DISTANCE_RONFLE = 30.0f;        // ennemi « tout près » de la bille (px entre les centres)
 constexpr uint32_t DUREE_MAX_MS = 120000;    // 2 min par tour, sinon abandon
 constexpr uint32_t DUREE_ARRIVEE_MS = 2500;  // résultat affiché avant le joueur suivant
 // Bille : mêmes réglages que le labyrinthe
@@ -38,7 +49,12 @@ void JeuEvasion::init(noyau::Contexte& contexte) {
   jaune_ = g.color565(255, 200, 0);
   vert_ = g.color565(0, 200, 60);
   rouge_ = g.color565(255, 40, 40);
-  if (c_->stockage->estMontee()) noyau::Audio::chargerSon(*c_->stockage, *c_->arene, SON_VICTOIRE, sonVictoire_);
+  noyau::sons::charger(*c_->stockage, *c_->arene, noyau::sons::VICTOIRE, sonVictoire_);
+  noyau::sons::charger(*c_->stockage, *c_->arene, noyau::sons::FLECHE, sonFleche_);
+  noyau::sons::charger(*c_->stockage, *c_->arene, noyau::sons::DE, sonDe_);
+  noyau::sons::charger(*c_->stockage, *c_->arene, SON_ATTRAPE, sonAttrape_);
+  noyau::sons::charger(*c_->stockage, *c_->arene, SON_RONFLE, sonRonfle_);
+  for (int i = 0; i < 3; i++) noyau::sons::charger(*c_->stockage, *c_->arene, SONS_COEUR[i], sonsCoeur_[i]);
   c_->audio->ecouter(true);  // micros mesurés dès qu'aucun son ne joue
   etat_ = Etat::ChoixSeuil;
   annoncerChoix();
@@ -66,10 +82,43 @@ void JeuEvasion::formaterTemps(uint32_t ms, char* sortie, size_t taille) {
 
 // Bruit de la pièce : le plus fort des deux micros, lissé (pas de mesure pendant un son)
 void JeuEvasion::mesurerBruit() {
-  float gauche = calculs::DBFS_MIN, droite = calculs::DBFS_MIN;
-  if (c_->audio->enEcoute()) c_->audio->niveaux(gauche, droite);
+  // Pendant un son les micros se taisent : on garde la dernière mesure (l'ennemi garde sa vitesse)
+  if (!c_->audio->enEcoute() || c_->audio->enLecture()) return;
+  float gauche, droite;
+  c_->audio->niveaux(gauche, droite);
   const float niveau = gauche > droite ? gauche : droite;
   bruitDb_ += (niveau - bruitDb_) * LISSAGE_BRUIT;
+}
+
+// Sons de la course. Ennemi tout près : ronflement (1 s, puis 1 s d'écoute). Sinon, s'il
+// bouge : un coup de cœur (fichier lent, moyen ou rapide selon sa vitesse), répété d'autant
+// plus souvent qu'il va vite. Une ligne sur le port série par son joué (suivi des réglages).
+void JeuEvasion::sonDeCourse(uint32_t maintenant) {
+  if ((int32_t)(maintenant - prochainSon_) < 0) return;
+  float distance = 1e9f;  // ennemi le plus proche
+  for (int i = 0; i < nbEnnemis_; i++) {
+    const float dx = ennemis_[i].x - bille_.x, dy = ennemis_[i].y - bille_.y;
+    const float d = sqrtf(dx * dx + dy * dy);
+    if (d < distance) distance = d;
+  }
+  const float f = vitesseEnnemi_ / evasion::VITESSE_MAX_ENNEMI;
+  if (distance < DISTANCE_RONFLE) {
+    if (noyau::sons::jouer(*c_->audio, sonRonfle_, DUREE_RONFLE_MS)) {
+      prochainSon_ = maintenant + DUREE_RONFLE_MS + ECOUTE_RONFLE_MS;
+      Serial.printf("[evasion] ronflement : distance %.0f px, vitesse %.0f %%, bruit %.1f dB, seuil %d dB\n", distance,
+                    f * 100, bruitDb_, seuilDb_);
+      return;
+    }
+  } else if (vitesseEnnemi_ > 0) {
+    const int i = f < 1.0f / 3 ? 0 : (f < 2.0f / 3 ? 1 : 2);
+    if (noyau::sons::jouer(*c_->audio, sonsCoeur_[i], DUREE_BATTEMENT_MS)) {
+      prochainSon_ = maintenant + PERIODES_BATTEMENT_MS[i];
+      Serial.printf("[evasion] coeur %s : vitesse %.0f %%, bruit %.1f dB, seuil %d dB, distance %.0f px\n",
+                    NOMS_VITESSE[i], f * 100, bruitDb_, seuilDb_, distance);
+      return;
+    }
+  }
+  prochainSon_ = maintenant + 100;  // rien à jouer : on regarde de nouveau bientôt
 }
 
 // ---------- Déroulement ----------
@@ -95,13 +144,26 @@ void JeuEvasion::nouvelleManche() {
 void JeuEvasion::commencerTour() {
   etat_ = Etat::Attente;
   evasion::placerBille(bille_);
-  evasion::placerEnnemi(ennemi_, terrain_);
+  nbEnnemis_ = 1;  // chaque tour repart avec un seul ennemi
+  evasion::placerEnnemi(ennemis_[0], terrain_, 0);
   vitesseEnnemi_ = 0;
+  prochainSon_ = 0;
   const uint8_t j = joueurDuTour();
   char texte[64];
   snprintf(texte, sizeof(texte), "Tour de J%u (%d/%d)", j, tour_ + 1, nbParticipants_);
   c_->reseau->texteTous(texte);
   if (j) c_->reseau->texte(j, "À toi ! Valider pour partir, puis penche la table. Silence !");
+}
+
+// Bouton dé : un ennemi de plus près de la sortie (4 au plus), avec le son du dé
+void JeuEvasion::ajouterEnnemi(uint8_t joueur) {
+  if (nbEnnemis_ >= evasion::MAX_ENNEMIS) return;
+  evasion::placerEnnemi(ennemis_[nbEnnemis_], terrain_, nbEnnemis_);
+  nbEnnemis_++;
+  noyau::sons::jouer(*c_->audio, sonDe_, noyau::sons::DUREE_DE_MS);
+  char texte[48];
+  snprintf(texte, sizeof(texte), "J%u ajoute un ennemi (%d/%d)", joueur, nbEnnemis_, evasion::MAX_ENNEMIS);
+  c_->reseau->texteTous(texte);
 }
 
 void JeuEvasion::terminerTour(uint32_t temps) {
@@ -112,7 +174,11 @@ void JeuEvasion::terminerTour(uint32_t temps) {
   formaterTemps(temps, duree, sizeof(duree));
   snprintf(texte, sizeof(texte), "J%u : %s", joueurDuTour(), duree);
   c_->reseau->texteTous(texte);
-  if (temps != ABANDON && temps != ATTRAPE && sonVictoire_.donnees) c_->audio->jouer(sonVictoire_);
+  if (temps == ATTRAPE) {
+    noyau::sons::jouer(*c_->audio, sonAttrape_);
+  } else if (temps != ABANDON) {
+    noyau::sons::jouer(*c_->audio, sonVictoire_);
+  }
 }
 
 // Ordre des temps (tri par insertion : 4 joueurs au plus) ; attrapé et abandon en dernier
@@ -150,6 +216,7 @@ void JeuEvasion::evenement(const noyau::Evenement& e) {
       if (e.type == TypeEvenement::Haut || e.type == TypeEvenement::Bas) {
         ligneChoix_ = 1 - ligneChoix_;
         annoncerChoix();
+        noyau::sons::jouer(*c_->audio, sonFleche_);
       } else if (e.type == TypeEvenement::Gauche || e.type == TypeEvenement::Droite) {
         const int sens = e.type == TypeEvenement::Droite ? 1 : -1;
         if (ligneChoix_ == 0) {
@@ -159,6 +226,7 @@ void JeuEvasion::evenement(const noyau::Evenement& e) {
           densite_ = (evasion::Densite)((densite_ + evasion::NB_DENSITES + sens) % evasion::NB_DENSITES);
         }
         annoncerChoix();
+        noyau::sons::jouer(*c_->audio, sonFleche_);
       } else if (valider) {
         nouvelleManche();
       }
@@ -169,6 +237,8 @@ void JeuEvasion::evenement(const noyau::Evenement& e) {
         etat_ = Etat::Course;
         debutCourse_ = millis();
         secondesAnnoncees_ = 0;
+      } else if (e.type == TypeEvenement::De) {
+        ajouterEnnemi(e.joueur);
       }
       break;
     case Etat::Arrivee:
@@ -183,6 +253,7 @@ void JeuEvasion::evenement(const noyau::Evenement& e) {
       }
       break;
     case Etat::Course:
+      if (e.type == TypeEvenement::De) ajouterEnnemi(e.joueur);
       break;
   }
 }
@@ -209,10 +280,15 @@ void JeuEvasion::actualiser(uint32_t dtMs) {
       evasion::avancerBille(bille_, terrain_, k);
       // Ennemi : vitesse selon le bruit de la pièce
       vitesseEnnemi_ = evasion::vitesseEnnemi(bruitDb_, (float)seuilDb_);
-      evasion::avancerEnnemi(ennemi_, terrain_, bille_, vitesseEnnemi_, k);
+      bool attrapee = false;
+      for (int i = 0; i < nbEnnemis_; i++) {  // tous à la même vitesse ; ils ne se gênent pas
+        evasion::avancerEnnemi(ennemis_[i], terrain_, bille_, vitesseEnnemi_, k);
+        attrapee |= evasion::attrape(bille_, ennemis_[i]);
+      }
+      sonDeCourse(maintenant);
       if (bille_.sortie) {
         terminerTour(ecoule);
-      } else if (evasion::attrape(bille_, ennemi_)) {
+      } else if (attrapee) {
         terminerTour(ATTRAPE);
       } else if (ecoule >= DUREE_MAX_MS) {
         terminerTour(ABANDON);
@@ -272,16 +348,16 @@ void JeuEvasion::dessinerTerrain() {
   if (!bille_.sortie) {
     g.fillCircle((int16_t)floorf(bille_.x), (int16_t)floorf(bille_.y), 3, couleurJoueur(joueurDuTour()));
   }
-  dessinerEnnemi();
+  for (int i = 0; i < nbEnnemis_; i++) dessinerEnnemi(ennemis_[i]);
 }
 
 // Ennemi : boule violette (rouge quand il va vite), un gros œil, une bouche tournée vers la
 // bille qui s'ouvre et se ferme quand il avance
-void JeuEvasion::dessinerEnnemi() {
+void JeuEvasion::dessinerEnnemi(const evasion::Ennemi& ennemi) {
   auto& g = c_->ecran->gfx();
   const float f = vitesseEnnemi_ / evasion::VITESSE_MAX_ENNEMI;  // 0 = immobile, 1 = au plus vite
   const uint16_t corps = g.color565(150 + (int)(105 * f), 50 - (int)(20 * f), 220 - (int)(180 * f));
-  const float cx = ennemi_.x, cy = ennemi_.y, dx = ennemi_.dirX, dy = ennemi_.dirY;
+  const float cx = ennemi.x, cy = ennemi.y, dx = ennemi.dirX, dy = ennemi.dirY;
   const int16_t x = (int16_t)floorf(cx), y = (int16_t)floorf(cy);
   g.fillCircle(x, y, (int16_t)evasion::RAYON_ENNEMI, corps);
   // Bouche : triangle noir vers la bille, ouverture qui varie avec le temps quand il bouge

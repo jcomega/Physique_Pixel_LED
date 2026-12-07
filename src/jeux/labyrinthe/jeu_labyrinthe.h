@@ -45,6 +45,6 @@ class JeuLabyrinthe : public noyau::Jeu {
   int nbParticipants_ = 0, tour_ = 0;
   uint32_t debutCourse_ = 0, finArrivee_ = 0, secondesAnnoncees_ = 0;
 
-  noyau::Son sonVictoire_;
+  noyau::Son sonVictoire_, sonFleche_;
   uint16_t murs_ = 0, sortie_ = 0, blanc_ = 0, gris_ = 0, jaune_ = 0, noir_ = 0;
 };

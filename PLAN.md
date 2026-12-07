@@ -154,10 +154,7 @@ de secours (police, icône d'erreur).
 Formatée en FAT32.
 
 ```
-/config.ini                  luminosité max, volume, jeu par défaut
-/commun/
-  sons/clic.wav  erreur.wav  de.wav  ...
-  police/                    (optionnel)
+/sons/*.wav                  sons communs à tous les jeux (liste ci-dessous)
 /jeux/<id>/                  un dossier par jeu, <id> = nom court sans espace
   jeu.ini                    nom=Labyrinthe  version=1  icone=icone.raw
   icone.raw                  32x32, RGB565 brut + en-tête de 4 octets (2052 octets)
@@ -167,13 +164,36 @@ Formatée en FAT32.
   scores.txt                 meilleurs scores (écrit par le jeu)
 ```
 
+Réglages généraux (luminosité, volume…) : dans la mémoire NVS de la carte, pas sur la SD
+(écran Réglages, étape 9). Dernier jeu lancé : NVS aussi.
+
+#### Sons communs (`/sons`, inventaire du 2026-12-07)
+
+Tous en WAV PCM 16 bits mono 22 050 Hz. Chemins des sons partagés dans `lib/noyau/sons.h`.
+Un seul son à la fois ; les micros se taisent pendant un son et reprennent après.
+
+| Fichier | Durée | Usage |
+|---|---|---|
+| `laser1.wav` | 0,4 s | flèches ◀ ▶ ▲ ▼ : menu principal, écrans de choix des jeux, Réglages (essai du volume) |
+| `dice1.wav` | 4,1 s | lancer de dé (Plateau, Test) et ennemi ajouté (Evasion) : seulement le début (1,5 s) |
+| `applause.wav` | 4,9 s | victoire : joueur arrivé (Labyrinthe, Evasion), partie gagnée (Plateau) |
+| `heartbeats1.wav` | 8,2 s | Evasion : ennemi lent, un coup (0,35 s) toutes les 1,5 s, écoute entre deux |
+| `heartbeats2.wav` | 7,1 s | Evasion : ennemi à vitesse moyenne, un coup toutes les 0,9 s |
+| `heartbeats3.wav` | 4,0 s | Evasion : ennemi rapide, un coup toutes les 0,5 s |
+| `snoring.wav` | 3,7 s | Evasion : ennemi à moins de 30 px de la bille, à la place du battement (1 s, puis 1 s d'écoute) |
+| `hungry.wav` | 1,3 s | Evasion : bille attrapée |
+| `correct_answer1.wav` | 1,5 s | libre (ancien son de victoire) ; jeu Test (Valider = son suivant) |
+| `correct_answer3.wav` | 2,5 s | libre ; jeu Test |
+| `blip01.wav` | 0,5 s | libre ; jeu Test |
+| `coin01.wav` | 0,4 s | libre ; jeu Test |
+
 Formats volontairement simples, lisibles sans bibliothèque supplémentaire :
 
 | Contenu | Format | Détail |
 |---|---|---|
 | Réglages (`.ini`) | texte `clé=valeur`, une par ligne, `#` = commentaire | analyseur maison dans `lib/formats` |
 | Niveaux / plateaux | grille ASCII, un caractère = une case | légende définie en tête de fichier ; modifiable dans n'importe quel éditeur de texte |
-| Sons | WAV PCM 16 bits mono 16 kHz (réglable dans `config.ini`) | depuis la PSRAM ou en flux depuis la SD, vers l'ES8311 |
+| Sons | WAV PCM 16 bits, mono ou stéréo, 8 à 48 kHz (convertis en 48 kHz stéréo) | depuis l'arène en PSRAM (`chargerSon`) ou en flux depuis la SD, vers l'ES8311 |
 | Images | RGB565 brut (`.raw`) avec 4 octets d'en-tête largeur/hauteur (16 bits petit-boutistes) | décidé le 2026-12-06 : `.raw` seul, pas de BMP |
 
 Exemple de niveau (`niveaux/01.txt`) :
@@ -332,6 +352,17 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
      20, 35 ou 50 % des murs intérieurs (Peu, Moyen, Beaucoup), donc sortie toujours
      atteignable ; centre dégagé. Physique libre par rectangles de 1 px (bille et ennemi) ;
      ennemi par le plus court chemin de case en case. 10 tests native. Validé sur la carte.
+   - ✅ 2026-12-07 : **sons** (inventaire de `/sons` au § 2) : laser sur les flèches partout,
+     début de `dice1.wav` aux lancers de dé, applaudissements à la victoire dans tous les
+     jeux ; Evasion : battements de cœur de plus en plus rapprochés quand l'ennemi accélère
+     (un coup de 0,35 s toutes les 1,5 / 0,9 / 0,5 s, écoute entre deux) ou ronflement s'il
+     est à moins de 30 px (pendant un son, l'ennemi garde la vitesse mesurée avant) ;
+     « hungry » quand la bille est attrapée.
+   - ✅ 2026-12-07 : **ennemis ajoutés avec le dé** dans Evasion : n'importe quel joueur,
+     avant le départ ou pendant la course, 4 ennemis au plus (son du dé), placés autour de la
+     sortie (`placerEnnemi(rang)`) ; tous à la même vitesse, ils ne se gênent pas ; chaque
+     tour repart avec un seul ennemi. Validé sur la carte avec les sons (~67 images/s, arène
+     1,5 Mo avec tous les sons).
 
 ### Configuration de l'écran (décidée le 2026-12-06)
 

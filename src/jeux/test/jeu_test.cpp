@@ -1,6 +1,7 @@
 #include "jeu_test.h"
 
 #include "calculs.h"
+#include "sons.h"
 
 namespace {
 const char* const DOSSIER_SONS = "/sons";
@@ -24,6 +25,7 @@ void JeuTest::init(noyau::Contexte& contexte) {
   Serial.printf("Test : sons de %s :\n", DOSSIER_SONS);
   if (c_->stockage->lister(DOSSIER_SONS, ajouterSon, this) < 0) Serial.printf("  (dossier absent)\n");
   preparerSonSecousse();
+  noyau::sons::charger(*c_->stockage, *c_->arene, noyau::sons::DE, sonDe_);
   c_->audio->ecouter(true);  // micros mesurés dès qu'aucun son ne joue
   c_->reseau->texteTous("Test : Valider = son suivant, secouer la table = bip, dé");
 }
@@ -79,6 +81,7 @@ void JeuTest::evenement(const noyau::Evenement& e) {
       valeurDe_ = 1 + esp_random() % 6;
       joueurDe_ = e.joueur;
       c_->reseau->deTous(valeurDe_);  // tous les téléphones animent le dé
+      noyau::sons::jouer(*c_->audio, sonDe_, noyau::sons::DUREE_DE_MS);
       snprintf(texte, sizeof(texte), "Joueur %u a fait %u", e.joueur, valeurDe_);
     } else {
       snprintf(texte, sizeof(texte), "Joueur %u : %s", e.joueur, noyau::Entrees::nom(e.type));

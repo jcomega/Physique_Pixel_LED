@@ -40,6 +40,6 @@ class JeuPlateau : public noyau::Jeu {
   int nbParticipants_ = 0, tour_ = 0;
   int valeurDe_ = 0, cible_ = 0;
 
-  noyau::Son sonVictoire_;
+  noyau::Son sonVictoire_, sonFleche_, sonDe_;
   uint16_t depart_ = 0, arrivee_ = 0, blanc_ = 0, gris_ = 0, jaune_ = 0;
 };

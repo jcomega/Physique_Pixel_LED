@@ -1,0 +1,58 @@
+#pragma once
+// Jeu « Evasion » (étape 9) : faire sortir sa bille du terrain malgré un ennemi qui réagit
+// au bruit de la pièce (micros). Même déroulement que le Labyrinthe :
+//   1. Choix du seuil de bruit avant chaque partie (◀ ▶, vu-mètre en direct), puis Valider.
+//   2. Sortie au hasard sur un bord ; l'ennemi apparaît à côté, contre le bord.
+//   3. Chaque joueur connecté (J1 -> J4) à son tour : Valider sur SON téléphone lance le
+//      chrono, il penche la table pour amener sa bille à la sortie (2 min au plus).
+//      Sous le seuil l'ennemi ne bouge plus ; au-dessus il fonce vers la bille, d'autant
+//      plus vite que le bruit est fort. Bille attrapée = partie perdue pour ce joueur.
+//   4. Classement ; Valider = nouvelle manche (nouvelle sortie), dé = rechoisir le seuil.
+// Sans téléphone : un seul tour, lancé par BOOT ou n'importe quel Valider.
+#include "evasion.h"
+#include "jeu.h"
+
+class JeuEvasion : public noyau::Jeu {
+ public:
+  void init(noyau::Contexte& contexte) override;
+  void evenement(const noyau::Evenement& evenement) override;
+  void actualiser(uint32_t dtMs) override;
+  void dessiner() override;
+  void fin() override;
+
+ private:
+  enum class Etat : uint8_t { ChoixSeuil, Attente, Course, Arrivee, Classement };
+  static constexpr uint32_t ABANDON = 0xFFFFFFFF;
+  static constexpr uint32_t ATTRAPE = 0xFFFFFFFE;
+
+  void annoncerSeuil();
+  void nouvelleManche();
+  void commencerTour();
+  void terminerTour(uint32_t temps);
+  void annoncerClassement();
+  void trierClassement(int ordre[]) const;
+  void mesurerBruit();
+  uint8_t joueurDuTour() const { return participants_[tour_]; }
+  uint16_t couleurJoueur(uint8_t joueur) const;
+  void dessinerTerrain();
+  void dessinerEnnemi();
+  void cadreTexte(int16_t y, uint16_t couleur, const char* texte);
+  static void formaterTemps(uint32_t ms, char* sortie, size_t taille);
+
+  noyau::Contexte* c_ = nullptr;
+  Etat etat_ = Etat::ChoixSeuil;
+  int seuilDb_ = -50;
+  float bruitDb_ = -96.0f;  // niveau lissé des micros (le plus fort des deux)
+  float vitesseEnnemi_ = 0;
+  evasion::Terrain terrain_;
+  evasion::Bille bille_;
+  evasion::Ennemi ennemi_;
+
+  uint8_t participants_[noyau::Reseau::MAX_JOUEURS] = {};  // numéros des joueurs (0 = sans téléphone)
+  uint32_t temps_[noyau::Reseau::MAX_JOUEURS] = {};        // ms, ATTRAPE ou ABANDON si pas sorti
+  int nbParticipants_ = 0, tour_ = 0;
+  uint32_t debutCourse_ = 0, finArrivee_ = 0, secondesAnnoncees_ = 0;
+
+  noyau::Son sonVictoire_;
+  uint16_t murs_ = 0, sortie_ = 0, blanc_ = 0, gris_ = 0, jaune_ = 0, vert_ = 0, rouge_ = 0;
+};

@@ -3,6 +3,7 @@
 #include "registre.h"
 
 #include "balles/jeu_balles.h"
+#include "evasion/jeu_evasion.h"
 #include "labyrinthe/jeu_labyrinthe.h"
 #include "plateau/jeu_plateau.h"
 #include "reglages/jeu_reglages.h"
@@ -11,6 +12,7 @@
 const noyau::DescriptionJeu JEUX[] = {
     {"labyrinthe", "Labyrinthe", noyau::fabriquer<JeuLabyrinthe>},
     {"plateau", "Plateau", noyau::fabriquer<JeuPlateau>},
+    {"evasion", "Evasion", noyau::fabriquer<JeuEvasion>},
     {"balles", "Balles", noyau::fabriquer<JeuBalles>},
     {"test", "Test", noyau::fabriquer<JeuTest>},
     {"reglages", "Reglages", noyau::fabriquer<JeuReglages>},

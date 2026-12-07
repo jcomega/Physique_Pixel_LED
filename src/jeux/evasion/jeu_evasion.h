@@ -1,13 +1,14 @@
 #pragma once
 // Jeu « Evasion » (étape 9) : faire sortir sa bille du terrain malgré un ennemi qui réagit
 // au bruit de la pièce (micros). Même déroulement que le Labyrinthe :
-//   1. Choix du seuil de bruit avant chaque partie (◀ ▶, vu-mètre en direct), puis Valider.
-//   2. Sortie au hasard sur un bord ; l'ennemi apparaît à côté, contre le bord.
+//   1. Avant chaque partie : seuil de bruit (vu-mètre en direct) et quantité de murs
+//      (peu, moyen, beaucoup) ; ▲ ▼ choisir la ligne, ◀ ▶ changer, puis Valider.
+//   2. Terrain : quelques murs, sortie au hasard sur un bord ; l'ennemi apparaît à côté.
 //   3. Chaque joueur connecté (J1 -> J4) à son tour : Valider sur SON téléphone lance le
 //      chrono, il penche la table pour amener sa bille à la sortie (2 min au plus).
-//      Sous le seuil l'ennemi ne bouge plus ; au-dessus il fonce vers la bille, d'autant
-//      plus vite que le bruit est fort. Bille attrapée = partie perdue pour ce joueur.
-//   4. Classement ; Valider = nouvelle manche (nouvelle sortie), dé = rechoisir le seuil.
+//      Sous le seuil l'ennemi ne bouge plus ; au-dessus il rejoint la bille en contournant
+//      les murs, d'autant plus vite que le bruit est fort. Bille attrapée = partie perdue pour ce joueur.
+//   4. Classement ; Valider = nouvelle manche (nouveau terrain), dé = rechoisir les réglages.
 // Sans téléphone : un seul tour, lancé par BOOT ou n'importe quel Valider.
 #include "evasion.h"
 #include "jeu.h"
@@ -25,7 +26,7 @@ class JeuEvasion : public noyau::Jeu {
   static constexpr uint32_t ABANDON = 0xFFFFFFFF;
   static constexpr uint32_t ATTRAPE = 0xFFFFFFFE;
 
-  void annoncerSeuil();
+  void annoncerChoix();
   void nouvelleManche();
   void commencerTour();
   void terminerTour(uint32_t temps);
@@ -42,6 +43,8 @@ class JeuEvasion : public noyau::Jeu {
   noyau::Contexte* c_ = nullptr;
   Etat etat_ = Etat::ChoixSeuil;
   int seuilDb_ = -50;
+  evasion::Densite densite_ = evasion::MOYEN;
+  int ligneChoix_ = 0;  // 0 = seuil de bruit, 1 = murs
   float bruitDb_ = -96.0f;  // niveau lissé des micros (le plus fort des deux)
   float vitesseEnnemi_ = 0;
   evasion::Terrain terrain_;

@@ -94,11 +94,15 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   (cases de 8/9/10 px) ; parcours en serpentin (case 0 en bas à gauche), avancer() bornée à la dernière case,
   caseSousPixel(). Dessin pour tous les jeux de plateau : lib/noyau/dessin_plateau.h (dessinerGrille, remplirCase,
   clignoteAllume 2 fois par seconde). Les pions ne sont pas détectés : la case cible clignote, le joueur confirme
-- Evasion (étape 9) : logique pure dans lib/evasion (namespace evasion, testée en native), réutilise labyrinthe::Bille :
-  terrain = cadre de 1 px, sortie de 12 px sur un bord au hasard ; ennemi contre le bord à côté de la sortie, avance
-  droit vers la bille à vitesseEnnemi(bruit, seuil) : 0 sous le seuil, puis jusqu'à 1,6 px/image à seuil + 30 dB.
-  Jeu src/jeux/evasion/ : seuil -70 à -20 dBFS choisi avant chaque partie (vu-mètre), bruit = le plus fort des 2 micros,
-  lissé ; ecouter(true) à l'init, ecouter(false) en quittant. Même déroulement que le labyrinthe (attrapé = perdu)
+- Evasion (étape 9) : logique pure dans lib/evasion (namespace evasion, testée en native), réutilise lib/labyrinthe :
+  terrain = 8 x 8 cases de 16 px, labyrinthe généré dont on garde 20/35/50 % des murs intérieurs (Densite PEU, MOYEN,
+  BEAUCOUP : sortie toujours atteignable), centre dégagé, sortie = ouverture d'une case du bord. Murs = rectangles de
+  1 px (Terrain::murs, touche()) : physique libre (bille et ennemi glissent, coup de pouce au bout des murs), pas la
+  physique « dans l'axe du couloir » du labyrinthe. Ennemi : case voisine de la sortie, plus court chemin de case en
+  case (s'aligne sur le passage avant de le franchir), ne sort jamais ; vitesseEnnemi(bruit, seuil) : 0 sous le seuil,
+  puis jusqu'à 1,6 px/image à seuil + 30 dB. Jeu src/jeux/evasion/ : avant chaque partie seuil -70 à -20 dBFS
+  (vu-mètre) et murs ; bruit = le plus fort des 2 micros, lissé ; ecouter(true) à l'init, ecouter(false) en quittant.
+  Même déroulement que le labyrinthe (attrapé = perdu), même terrain pour tous les joueurs d'une manche
 - Réglages (étape 9) : logique pure dans lib/reglages (namespace reglages, testée en native) : luminosité 16-255
   (pas 16, défaut 200), volume 40-90 % (pas 5, défaut 70), sensibilité 50-200 % (défaut 100), secousse 0,15-0,60 g
   (défaut 0,30) ; valeur hors bornes -> défaut. Gardés dans la NVS (lib/noyau/memoire_reglages.h, espace « pixel »,

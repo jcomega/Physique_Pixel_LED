@@ -41,7 +41,7 @@ void JeuEvasion::init(noyau::Contexte& contexte) {
   if (c_->stockage->estMontee()) noyau::Audio::chargerSon(*c_->stockage, *c_->arene, SON_VICTOIRE, sonVictoire_);
   c_->audio->ecouter(true);  // micros mesurés dès qu'aucun son ne joue
   etat_ = Etat::ChoixSeuil;
-  annoncerSeuil();
+  annoncerChoix();
 }
 
 void JeuEvasion::fin() {
@@ -73,14 +73,15 @@ void JeuEvasion::mesurerBruit() {
 }
 
 // ---------- Déroulement ----------
-void JeuEvasion::annoncerSeuil() {
-  char texte[96];
-  snprintf(texte, sizeof(texte), "Evasion : seuil de bruit %d dB — ◀ ▶ puis Valider", seuilDb_);
+void JeuEvasion::annoncerChoix() {
+  char texte[112];
+  snprintf(texte, sizeof(texte), "Evasion : %sseuil %d dB, %smurs %s — ▲ ▼ choisir, ◀ ▶ changer, Valider",
+           ligneChoix_ == 0 ? "► " : "", seuilDb_, ligneChoix_ == 1 ? "► " : "", evasion::nomDensite(densite_));
   c_->reseau->texteTous(texte);
 }
 
 void JeuEvasion::nouvelleManche() {
-  terrain_ = evasion::creerTerrain(esp_random());
+  terrain_.creer(esp_random(), densite_);  // même terrain pour tous les joueurs de la manche
   // Participants : les téléphones connectés maintenant, dans l'ordre J1 -> J4
   nbParticipants_ = 0;
   for (uint8_t j = 1; j <= noyau::Reseau::MAX_JOUEURS; j++)
@@ -137,7 +138,7 @@ void JeuEvasion::annoncerClassement() {
     snprintf(ligne, sizeof(ligne), " %d. J%u %s ;", r + 1, participants_[ordre[r]], duree);
     strlcat(texte, ligne, sizeof(texte));
   }
-  strlcat(texte, " Valider = rejouer, dé = seuil", sizeof(texte));
+  strlcat(texte, " Valider = rejouer, dé = réglages", sizeof(texte));
   c_->reseau->texteTous(texte);
 }
 
@@ -146,12 +147,18 @@ void JeuEvasion::evenement(const noyau::Evenement& e) {
   const bool valider = e.type == TypeEvenement::Valider || e.type == TypeEvenement::Bouton;
   switch (etat_) {
     case Etat::ChoixSeuil:
-      if (e.type == TypeEvenement::Gauche || e.type == TypeEvenement::Bas) {
-        if (seuilDb_ > SEUIL_MIN) seuilDb_ -= SEUIL_PAS;
-        annoncerSeuil();
-      } else if (e.type == TypeEvenement::Droite || e.type == TypeEvenement::Haut) {
-        if (seuilDb_ < SEUIL_MAX) seuilDb_ += SEUIL_PAS;
-        annoncerSeuil();
+      if (e.type == TypeEvenement::Haut || e.type == TypeEvenement::Bas) {
+        ligneChoix_ = 1 - ligneChoix_;
+        annoncerChoix();
+      } else if (e.type == TypeEvenement::Gauche || e.type == TypeEvenement::Droite) {
+        const int sens = e.type == TypeEvenement::Droite ? 1 : -1;
+        if (ligneChoix_ == 0) {
+          seuilDb_ += sens * SEUIL_PAS;
+          seuilDb_ = seuilDb_ < SEUIL_MIN ? SEUIL_MIN : (seuilDb_ > SEUIL_MAX ? SEUIL_MAX : seuilDb_);
+        } else {
+          densite_ = (evasion::Densite)((densite_ + evasion::NB_DENSITES + sens) % evasion::NB_DENSITES);
+        }
+        annoncerChoix();
       } else if (valider) {
         nouvelleManche();
       }
@@ -172,7 +179,7 @@ void JeuEvasion::evenement(const noyau::Evenement& e) {
         nouvelleManche();
       } else if (e.type == TypeEvenement::De) {
         etat_ = Etat::ChoixSeuil;
-        annoncerSeuil();
+        annoncerChoix();
       }
       break;
     case Etat::Course:
@@ -202,7 +209,7 @@ void JeuEvasion::actualiser(uint32_t dtMs) {
       evasion::avancerBille(bille_, terrain_, k);
       // Ennemi : vitesse selon le bruit de la pièce
       vitesseEnnemi_ = evasion::vitesseEnnemi(bruitDb_, (float)seuilDb_);
-      evasion::avancerEnnemi(ennemi_, bille_.x, bille_.y, vitesseEnnemi_, k);
+      evasion::avancerEnnemi(ennemi_, terrain_, bille_, vitesseEnnemi_, k);
       if (bille_.sortie) {
         terminerTour(ecoule);
       } else if (evasion::attrape(bille_, ennemi_)) {
@@ -245,7 +252,15 @@ void JeuEvasion::cadreTexte(int16_t y, uint16_t couleur, const char* texte) {
 
 void JeuEvasion::dessinerTerrain() {
   auto& g = c_->ecran->gfx();
-  g.drawRect(0, 0, evasion::PIXELS, evasion::PIXELS, murs_);
+  // Murs (cadre compris) : rectangles de 1 px de large
+  for (int i = 0; i < terrain_.nbMurs; i++) {
+    const evasion::Mur& m = terrain_.murs[i];
+    if (m.x0 == m.x1) {
+      g.drawFastVLine(m.x0, m.y0, m.y1 - m.y0 + 1, murs_);
+    } else {
+      g.drawFastHLine(m.x0, m.y0, m.x1 - m.x0 + 1, murs_);
+    }
+  }
   // Ouverture de sortie en vert
   const int16_t d = terrain_.debut, n = terrain_.fin - terrain_.debut + 1;
   switch (terrain_.cote) {
@@ -288,31 +303,45 @@ void JeuEvasion::dessiner() {
   switch (etat_) {
     case Etat::ChoixSeuil: {
       g.setTextColor(jaune_);
-      g.setCursor(43, 8);
+      g.setCursor(43, 4);
       g.print("EVASION");
-      g.setTextColor(gris_);
-      g.setCursor(22, 28);
-      g.print("SEUIL DE BRUIT");
-      g.fillTriangle(8, 52, 16, 44, 16, 60, blanc_);  // ◀ -50 DB ▶
-      g.fillTriangle(119, 52, 111, 44, 111, 60, blanc_);
-      g.setTextSize(2);
-      g.setTextColor(blanc_);
-      snprintf(texte, sizeof(texte), "%d DB", seuilDb_);
-      g.setCursor((noyau::Ecran::LARGEUR - (int16_t)strlen(texte) * 12) / 2, 45);
-      g.print(texte);
+      // Deux lignes : seuil de bruit, puis murs ; la ligne choisie en jaune avec ◀ ▶
+      const char* titres[2] = {"SEUIL DE BRUIT", "MURS"};
+      const int16_t yTitre[2] = {20, 82};
+      for (int i = 0; i < 2; i++) {
+        const bool choisie = i == ligneChoix_;
+        g.setTextSize(1);
+        g.setTextColor(choisie ? jaune_ : gris_);
+        g.setCursor((noyau::Ecran::LARGEUR - (int16_t)strlen(titres[i]) * 6) / 2, yTitre[i]);
+        g.print(titres[i]);
+        const int16_t y = yTitre[i] + 11;
+        if (choisie) {
+          g.fillTriangle(6, y + 7, 13, y, 13, y + 14, blanc_);
+          g.fillTriangle(121, y + 7, 114, y, 114, y + 14, blanc_);
+        }
+        if (i == 0) {
+          snprintf(texte, sizeof(texte), "%d DB", seuilDb_);
+        } else {
+          snprintf(texte, sizeof(texte), "%s", evasion::nomDensite(densite_));
+        }
+        g.setTextSize(2);
+        g.setTextColor(choisie ? blanc_ : gris_);
+        g.setCursor((noyau::Ecran::LARGEUR - (int16_t)strlen(texte) * 12) / 2, y);
+        g.print(texte);
+      }
       g.setTextSize(1);
       // Vu-mètre : bruit actuel (vert sous le seuil, rouge au-dessus) et repère du seuil
       const bool fort = bruitDb_ > seuilDb_;
-      g.drawRect(VU_X - 1, 70, VU_LARGEUR + 2, 10, gris_);
+      g.drawRect(VU_X - 1, 52, VU_LARGEUR + 2, 10, gris_);
       const int16_t largeur = xVu(bruitDb_) - VU_X;
-      if (largeur > 0) g.fillRect(VU_X, 71, largeur, 8, fort ? rouge_ : vert_);
-      g.drawFastVLine(xVu((float)seuilDb_), 67, 16, blanc_);
+      if (largeur > 0) g.fillRect(VU_X, 53, largeur, 8, fort ? rouge_ : vert_);
+      g.drawFastVLine(xVu((float)seuilDb_), 49, 16, blanc_);
       g.setTextColor(fort ? rouge_ : vert_);
       const char* etat = fort ? "L'ENNEMI BOUGE" : "L'ENNEMI DORT";
-      g.setCursor((noyau::Ecran::LARGEUR - (int16_t)strlen(etat) * 6) / 2, 88);
+      g.setCursor((noyau::Ecran::LARGEUR - (int16_t)strlen(etat) * 6) / 2, 67);
       g.print(etat);
       g.setTextColor(gris_);
-      g.setCursor(10, 112);
+      g.setCursor(10, 117);
       g.print("VALIDER POUR JOUER");
       break;
     }
@@ -355,7 +384,7 @@ void JeuEvasion::dessiner() {
       g.setCursor(10, 100);
       g.print("VALIDER : REJOUER");
       g.setCursor(10, 112);
-      g.print("DE : SEUIL");
+      g.print("DE : REGLAGES");
       break;
     }
   }

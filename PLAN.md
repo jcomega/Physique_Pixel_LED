@@ -326,6 +326,12 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
      (vu-mètre des micros pour régler le seuil, ennemi violet qui rougit en accélérant).
      Validé sur la carte : ~68 images/s, arène 68 Ko (son compris), ~190 Ko de mémoire
      interne libre.
+   - ✅ 2026-12-07 : **murs dans Evasion** (décidé : labyrinthe allégé, quantité choisie
+     avant chaque partie, l'ennemi contourne les murs, nouveau terrain à chaque manche,
+     murs fins bleus). Grille de 8 × 8 cases de 16 px : un vrai labyrinthe dont on garde
+     20, 35 ou 50 % des murs intérieurs (Peu, Moyen, Beaucoup), donc sortie toujours
+     atteignable ; centre dégagé. Physique libre par rectangles de 1 px (bille et ennemi) ;
+     ennemi par le plus court chemin de case en case. 10 tests native. Validé sur la carte.
 
 ### Configuration de l'écran (décidée le 2026-12-06)
 

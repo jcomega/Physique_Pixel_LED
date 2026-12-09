@@ -171,7 +171,7 @@ void loop() {
   }
 
   const uint32_t t0 = micros();
-  ecran.effacer();
+  if (!jeu || !jeu->pleinEcran()) ecran.effacer();  // inutile si le jeu redessine tout
   if (jeu) {
     jeu->dessiner();
   } else {

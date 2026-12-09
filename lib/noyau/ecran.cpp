@@ -28,7 +28,55 @@ bool Ecran::demarrer(const HUB75_I2S_CFG::i2s_pins& broches, uint8_t luminosite)
   }
   dma_->setBrightness8(luminosite);
   panneau_ = new Panneau(*dma_, cfg);
+
+  // Chaque ligne de l'écran virtuel doit remplir, droite, un bloc de 128 colonnes physiques ;
+  // chaque bloc de chaque ligne de balayage doit recevoir une ligne en haut et une en bas
+  parBlocs_ = LARGEUR == 128 && dma_->height() == 2 * BALAYAGE && dma_->width() == 128 * BLOCS;
+  for (int16_t y = 0; y < HAUTEUR && parBlocs_; y++) {
+    const VirtualCoords debut = panneau_->getCoords(0, y);
+    const int pas = panneau_->getCoords(1, y).x - debut.x;
+    parBlocs_ = debut.x >= 0 && debut.y >= 0 && (pas == 1 || pas == -1);
+    for (int16_t x = 2; x < LARGEUR && parBlocs_; x++) {
+      const VirtualCoords c = panneau_->getCoords(x, y);
+      parBlocs_ = c.y == debut.y && c.x == debut.x + pas * x;
+    }
+    if (!parBlocs_) break;
+    const int xMin = pas > 0 ? debut.x : debut.x - (LARGEUR - 1);
+    parBlocs_ = xMin % 128 == 0;
+    if (!parBlocs_) break;
+    Bloc& bloc = blocs_[debut.y % BALAYAGE][xMin / 128];
+    bloc.x = xMin;
+    if (debut.y < BALAYAGE) {
+      parBlocs_ = bloc.yHaut < 0;
+      bloc.yHaut = y;
+      bloc.pasHaut = pas;
+    } else {
+      parBlocs_ = bloc.yBas < 0;
+      bloc.yBas = y;
+      bloc.pasBas = pas;
+    }
+  }
+  for (int l = 0; l < BALAYAGE && parBlocs_; l++) {
+    for (int b = 0; b < BLOCS; b++) parBlocs_ = parBlocs_ && blocs_[l][b].yHaut >= 0 && blocs_[l][b].yBas >= 0;
+  }
+  if (!parBlocs_) Serial.println("[ecran] correspondance inattendue : envoyerImage() pixel par pixel");
   return true;
+}
+
+void Ecran::envoyerImage(const uint16_t* image) {
+  if (parBlocs_) {
+    for (int l = 0; l < BALAYAGE; l++) {
+      for (int b = 0; b < BLOCS; b++) {
+        const Bloc& bloc = blocs_[l][b];
+        dma_->writeRowPair565(l, bloc.x, LARGEUR, image + bloc.yHaut * LARGEUR, bloc.pasHaut,
+                              image + bloc.yBas * LARGEUR, bloc.pasBas);
+      }
+    }
+    return;
+  }
+  for (int16_t y = 0; y < HAUTEUR; y++) {
+    for (int16_t x = 0; x < LARGEUR; x++) panneau_->drawPixel(x, y, image[y * LARGEUR + x]);
+  }
 }
 
 }  // namespace noyau

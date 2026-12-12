@@ -221,6 +221,11 @@ choix multiples).
 Décision (2026-12-06) : **B**, avec le bouton BOOT (et éventuellement 2 boutons sur IO45 / IO46,
 câblés vers la masse) comme secours sans téléphone. Validé par `diag_wifi` (étape 1).
 
+Flèches gardées enfoncées (2026-12-12, pour conduire dans Pixel Road) : la page envoie la
+flèche dès l'appui (`H`, `B`, `G`, `D` : événement habituel) puis `H-`… au relâchement ; le jeu
+lit `Entrees::maintenus(joueur)`. Tout est relâché si le téléphone se déconnecte, se tait 6 s
+ou passe en arrière-plan.
+
 ## 4. Étapes d'implémentation
 
 Chaque étape se termine par un programme qui compile (`pio run -e …`) et qu'on valide sur
@@ -372,6 +377,15 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
     3) mélangeur audio dans le noyau (plusieurs voix, boucles, vitesse de lecture pour le
     moteur) ; 4) nuit, police et sirène. Questions en attente : nom, commandes, joueurs,
     échelle, activation de la nuit, sons, graphismes.
+    - Décidé le 2026-12-12 : nom **Pixel Road** dans le menu ; commandes au choix sur l'écran
+      avant la manche (inclinaison : gauche / droite tournent la voiture par rapport à sa
+      direction, avant / arrière accélèrent et freinent ; ou flèches du téléphone gardées
+      enfoncées) ; chacun son tour avec classement au nombre de pièces (égalité : distance),
+      même carte pour tous les joueurs d'une manche, nouvelle carte à la manche suivante ;
+      1 unité du jeu d'origine = 1 pixel ; dé = nuit (étape 4), sans effet avant ; sons pour
+      l'instant `coin01` (pièce) et `applause` (fin) ; transparences et dégradés remplacés par
+      des couleurs pleines. Étape 1 découpée : 1a boutons maintenus, 1b logique du jeu dans
+      `lib/pixelroad` (testée en native), 1c le jeu à l'écran.
     - ✅ 2026-12-12 : **étape 0, affichage plein écran rapide**. Mesures avec un jeu
       temporaire de défilement plein écran (retiré ensuite, dans l'historique git) :
       pixel par pixel 18,5 images/s (envoi 35,7 ms) → ligne par ligne 22,6 → paires de
@@ -383,6 +397,10 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
       copiée dans `lib/` (retirée de `lib_deps`) avec `writeRowPair565()` ;
       `noyau::Ecran::envoyerImage()` (tâche d'aide sur le cœur 0, priorité 1) ;
       `Jeu::pleinEcran()` (pas d'effacement) ; durée de la bascule dans le journal série.
+    - ✅ 2026-12-12 : **étape 1a, flèches gardées enfoncées** sur les téléphones (§ 3) :
+      `Entrees::maintenus()`, page web mise à jour. Validé sur la carte : 85 appuis, 85
+      relâchements, appuis longs suivis, rien de bloqué après un verrouillage du téléphone ;
+      les flèches réagissent maintenant dès l'appui dans tous les jeux.
 
 ### Configuration de l'écran (décidée le 2026-12-06)
 

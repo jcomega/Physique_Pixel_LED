@@ -74,15 +74,25 @@ void Reseau::surMessage(uint32_t client, const char* message) {
   struct Correspondance {
     const char* commande;
     TypeEvenement type;
+    uint8_t maintenu;  // bit de Entrees::maintenus() (0 : bouton sans état maintenu)
   };
   static const Correspondance commandes[] = {
-      {"H", TypeEvenement::Haut},       {"B", TypeEvenement::Bas},         {"G", TypeEvenement::Gauche},
-      {"D", TypeEvenement::Droite},     {"V", TypeEvenement::Valider},     {"DE", TypeEvenement::De},
-      {"MENU", TypeEvenement::Menu},
+      {"H", TypeEvenement::Haut, Entrees::MAINTENU_HAUT},     {"B", TypeEvenement::Bas, Entrees::MAINTENU_BAS},
+      {"G", TypeEvenement::Gauche, Entrees::MAINTENU_GAUCHE}, {"D", TypeEvenement::Droite, Entrees::MAINTENU_DROITE},
+      {"V", TypeEvenement::Valider, 0},                       {"DE", TypeEvenement::De, 0},
+      {"MENU", TypeEvenement::Menu, 0},
   };
   for (const auto& c : commandes) {
     if (strcmp(message, c.commande) == 0) {
+      if (c.maintenu) entrees_->maintenir(joueur, c.maintenu, true);
       entrees_->envoyer({c.type, joueur});
+      return;
+    }
+    // Flèche relâchée : « H- », « B- »… (pas d'événement, seulement l'état maintenu)
+    const size_t n = strlen(c.commande);
+    if (c.maintenu && strncmp(message, c.commande, n) == 0 && strcmp(message + n, "-") == 0) {
+      entrees_->maintenir(joueur, c.maintenu, false);
+      Serial.printf("Relache : %s (joueur %u)\n", c.commande, joueur);
       return;
     }
   }
@@ -122,6 +132,7 @@ void Reseau::identifier(uint32_t client, const char* jeton) {
   char numero[4];
   snprintf(numero, sizeof(numero), "%u", joueur);
   envoyer(client, "id", numero);
+  entrees_->relacherTout(joueur);  // nouvelle page : rien d'enfoncé
   if (ancienClient != client) entrees_->envoyer({TypeEvenement::Connexion, joueur});
 }
 
@@ -135,7 +146,10 @@ void Reseau::surDeconnexion(uint32_t client) {
     }
   }
   portEXIT_CRITICAL(&verrou_);
-  if (joueur) entrees_->envoyer({TypeEvenement::Deconnexion, joueur});
+  if (joueur) {
+    entrees_->relacherTout(joueur);
+    entrees_->envoyer({TypeEvenement::Deconnexion, joueur});
+  }
 }
 
 uint8_t Reseau::joueurDuClient(uint32_t client) {
@@ -209,6 +223,7 @@ void Reseau::entretien() {
   portEXIT_CRITICAL(&verrou_);
   for (uint8_t i = 0; i < MAX_JOUEURS; i++) {
     if (!aFermer[i]) continue;
+    entrees_->relacherTout(i + 1);
     entrees_->envoyer({TypeEvenement::Deconnexion, (uint8_t)(i + 1)});
     ws.close(aFermer[i]);
   }

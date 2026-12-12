@@ -49,6 +49,28 @@ bool Entrees::prochain(Evenement& evenement) {
   return file_ && xQueueReceive(static_cast<QueueHandle_t>(file_), &evenement, 0) == pdTRUE;
 }
 
+uint8_t Entrees::maintenus(uint8_t joueur) const {
+  if (joueur < 1 || joueur > MAX_JOUEURS) return 0;
+  portENTER_CRITICAL(&verrou_);
+  const uint8_t bits = maintenus_[joueur];
+  portEXIT_CRITICAL(&verrou_);
+  return bits;
+}
+
+void Entrees::maintenir(uint8_t joueur, uint8_t bits, bool appuye) {
+  if (joueur < 1 || joueur > MAX_JOUEURS) return;
+  portENTER_CRITICAL(&verrou_);
+  maintenus_[joueur] = appuye ? (maintenus_[joueur] | bits) : (maintenus_[joueur] & ~bits);
+  portEXIT_CRITICAL(&verrou_);
+}
+
+void Entrees::relacherTout(uint8_t joueur) {
+  if (joueur < 1 || joueur > MAX_JOUEURS) return;
+  portENTER_CRITICAL(&verrou_);
+  maintenus_[joueur] = 0;
+  portEXIT_CRITICAL(&verrou_);
+}
+
 bool Entrees::envoyer(const Evenement& evenement) {
   if (file_ && xQueueSend(static_cast<QueueHandle_t>(file_), &evenement, 0) == pdTRUE) return true;
   perdus_ = perdus_ + 1;

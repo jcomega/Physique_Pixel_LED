@@ -471,7 +471,9 @@ public:
     // avec le DMA : c'est le débit mémoire qui limite). Pas de vidage du cache ici en double
     // tampon (fait par flipDMABuffer()). Pas de vérification de bornes : à l'appelant de rester
     // dans la ligne.
-    // Couleur 8 bits au plus (sinon rien n'est écrit).
+    // Couleur 8 bits au plus (sinon rien n'est écrit). Appeler preparerTablesLignes() une fois
+    // avant d'appeler writeRowPair565() depuis plusieurs tâches à la fois.
+    void preparerTablesLignes();
     void writeRowPair565(uint16_t y, uint16_t x, uint16_t n, const uint16_t* haut, int8_t pasHaut,
                          const uint16_t* bas, int8_t pasBas);
 
@@ -629,11 +631,11 @@ private:
     uint16_t lumConvTab[256] = {};
 #endif
 
-    // --- Ajout PixelLED : tables de writeRowPair565() (construites au premier appel) ---
+    // --- Ajout PixelLED : tables de writeRowPair565() (construites au premier appel ou par
+    //     preparerTablesLignes()) ---
     // Pour chaque valeur d'une composante RGB565 (32 rouges, 64 verts, 32 bleus), ses bits
     // après correction de luminosité, rangés un octet par plan de couleur : plans 0 à 3 dans
     // lo, 4 à 7 dans hi ; rouge au bit 0 de l'octet, vert au bit 1, bleu au bit 2.
-    void preparerTablesLignes();
     bool tablesLignesPretes_ = false;
     uint32_t tableLo_[128] = {}, tableHi_[128] = {};  // 0-31 rouge, 32-95 vert, 96-127 bleu
 };

@@ -6,7 +6,7 @@
 // Menu : un jeu à la fois (icône + nom lus sur la SD dans /jeux/<id>/), ◀ ▶ et Valider sur
 // les téléphones. Retour au menu : bouton « Menu » d'un téléphone (avec confirmation).
 // Les jeux sont dans src/jeux/ (registre.cpp = liste du menu).
-// Port série : événements, jeu lancé / quitté ; toutes les 2 s images/s, dessin, mémoire.
+// Port série : événements, jeu lancé / quitté ; toutes les 2 s images/s, dessin, bascule, mémoire.
 #include <Arduino.h>
 
 #include "arene.h"
@@ -144,7 +144,7 @@ void setup() {
 
 // ----- Boucle : événements, logique, dessin -----
 void loop() {
-  static uint32_t precedent = millis(), debutMesure = 0, nbImages = 0, dureeDessin = 0;
+  static uint32_t precedent = millis(), debutMesure = 0, nbImages = 0, dureeDessin = 0, dureeBascule = 0;
   const uint32_t maintenant = millis();
   const uint32_t dt = maintenant - precedent;
   precedent = maintenant;
@@ -177,19 +177,23 @@ void loop() {
   } else {
     menu.dessiner(ecran);
   }
-  dureeDessin += micros() - t0;
+  const uint32_t t1 = micros();
+  dureeDessin += t1 - t0;
   ecran.afficher();
+  dureeBascule += micros() - t1;
 
   nbImages++;
   if (maintenant - debutMesure >= 2000) {
     const noyau::Inclinaison incl = entrees.inclinaison();
-    Serial.printf("[%s] %.1f images/s, dessin %.1f ms | roulis %.1f, tangage %.1f | %u joueur(s) | ",
+    Serial.printf("[%s] %.1f images/s, dessin %.1f ms, bascule %.1f ms | roulis %.1f, tangage %.1f | %u joueur(s) | ",
                   jeu ? JEUX[indiceJeu].id : "menu", nbImages * 1000.0f / (maintenant - debutMesure),
-                  dureeDessin / 1000.0f / nbImages, incl.roulis, incl.tangage, reseau.nombreConnectes());
+                  dureeDessin / 1000.0f / nbImages, dureeBascule / 1000.0f / nbImages, incl.roulis,
+                  incl.tangage, reseau.nombreConnectes());
     afficherMemoire();
     reseau.entretien();
     debutMesure = maintenant;
     nbImages = 0;
     dureeDessin = 0;
+    dureeBascule = 0;
   }
 }

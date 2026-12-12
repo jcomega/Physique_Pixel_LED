@@ -16,7 +16,10 @@
 // Dessin : passer par gfx() (fonctions Adafruit GFX). Le dessin pixel par pixel est lent
 // (~2,3 µs/pixel en PSRAM 8 bits, rectangles pleins compris) ; effacer() est rapide.
 // Ne redessiner que ce qui change. Pour un écran entièrement redessiné à chaque image (jeu à
-// défilement) : préparer une image 128 x 128 en mémoire et la passer à envoyerImage().
+// défilement) : préparer une image 128 x 128 en mémoire, la passer à envoyerImage() (~7 ms,
+// partagé sur les 2 cœurs) et répondre true à Jeu::pleinEcran() ; mesuré à ~50 images/s en
+// plein écran (2026-12-12). afficher() prend ~7 ms : vidage du cache (~1 ms) et surtout
+// attente de la fin de l'image en cours d'affichage (évite de dessiner dans l'image lue).
 #include <ESP32-HUB75-MatrixPanel-I2S-DMA.h>
 
 #include <ESP32-HUB75-VirtualMatrixPanel_T.hpp>
@@ -63,8 +66,9 @@ class Ecran {
   void luminosite(uint8_t valeur) { dma_->setBrightness8(valeur); }
 
   // Recopie une image entière (LARGEUR x HAUTEUR pixels RGB565, ligne après ligne) dans le
-  // tampon de dessin, ligne par ligne (bien plus rapide que gfx().drawPixel()). On peut encore
-  // dessiner par-dessus avec gfx() avant afficher().
+  // tampon de dessin, ligne par ligne (bien plus rapide que gfx().drawPixel()). Le travail est
+  // partagé avec une tâche d'aide sur le cœur 0 (moitié des lignes chacun) ; retour quand tout
+  // est écrit : on peut encore dessiner par-dessus avec gfx() avant afficher().
   void envoyerImage(const uint16_t* image);
 
  private:
@@ -84,6 +88,14 @@ class Ecran {
   Panneau* panneau_ = nullptr;
   Bloc blocs_[BALAYAGE][BLOCS];
   bool parBlocs_ = false;  // false : correspondance inattendue -> repli pixel par pixel
+
+  // Écrit les lignes de balayage debut .. fin - 1 (les 2 blocs de chacune)
+  void envoyerLignes(const uint16_t* image, int debut, int fin);
+  static void tacheAide(void* ecran);  // cœur 0 : la 2e moitié des lignes, à la demande
+
+  TaskHandle_t aide_ = nullptr;        // tâche d'aide (nullptr : pas de partage)
+  TaskHandle_t demandeur_ = nullptr;   // tâche à prévenir quand l'aide a fini
+  const uint16_t* imageAide_ = nullptr;
 };
 
 }  // namespace noyau

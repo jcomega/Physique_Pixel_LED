@@ -60,17 +60,47 @@ bool Ecran::demarrer(const HUB75_I2S_CFG::i2s_pins& broches, uint8_t luminosite)
     for (int b = 0; b < BLOCS; b++) parBlocs_ = parBlocs_ && blocs_[l][b].yHaut >= 0 && blocs_[l][b].yBas >= 0;
   }
   if (!parBlocs_) Serial.println("[ecran] correspondance inattendue : envoyerImage() pixel par pixel");
+
+  // Aide sur le cœur 0, priorité 1 : sous les entrées (2) et l'audio (3), qui passent avant
+  if (parBlocs_) {
+    dma_->preparerTablesLignes();  // avant tout appel depuis 2 tâches
+    if (xTaskCreatePinnedToCore(tacheAide, "ecran_aide", 4096, this, 1, &aide_, 0) != pdPASS) {
+      aide_ = nullptr;
+      Serial.println("[ecran] tache d'aide impossible : envoyerImage() sur un seul coeur");
+    }
+  }
   return true;
+}
+
+void Ecran::tacheAide(void* ecran) {
+  Ecran* e = static_cast<Ecran*>(ecran);
+  for (;;) {
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);  // attend une demande
+    e->envoyerLignes(e->imageAide_, BALAYAGE / 2, BALAYAGE);
+    xTaskNotifyGive(e->demandeur_);           // prévient que c'est fini
+  }
+}
+
+void Ecran::envoyerLignes(const uint16_t* image, int debut, int fin) {
+  for (int l = debut; l < fin; l++) {
+    for (int b = 0; b < BLOCS; b++) {
+      const Bloc& bloc = blocs_[l][b];
+      dma_->writeRowPair565(l, bloc.x, LARGEUR, image + bloc.yHaut * LARGEUR, bloc.pasHaut,
+                            image + bloc.yBas * LARGEUR, bloc.pasBas);
+    }
+  }
 }
 
 void Ecran::envoyerImage(const uint16_t* image) {
   if (parBlocs_) {
-    for (int l = 0; l < BALAYAGE; l++) {
-      for (int b = 0; b < BLOCS; b++) {
-        const Bloc& bloc = blocs_[l][b];
-        dma_->writeRowPair565(l, bloc.x, LARGEUR, image + bloc.yHaut * LARGEUR, bloc.pasHaut,
-                              image + bloc.yBas * LARGEUR, bloc.pasBas);
-      }
+    if (aide_) {
+      imageAide_ = image;
+      demandeur_ = xTaskGetCurrentTaskHandle();
+      xTaskNotifyGive(aide_);                       // l'aide écrit la 2e moitié…
+      envoyerLignes(image, 0, BALAYAGE / 2);        // … pendant qu'on écrit la 1re
+      ulTaskNotifyTake(pdTRUE, portMAX_DELAY);      // attend la fin de l'aide
+    } else {
+      envoyerLignes(image, 0, BALAYAGE);
     }
     return;
   }

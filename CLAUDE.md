@@ -126,6 +126,10 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   seulement le début). Un seul son à la fois et micros muets pendant un son : Evasion écoute entre deux sons (coups de
   cœur de 0,35 s plus ou moins rapprochés, ronflement de 1 s) et garde la dernière mesure de bruit pendant un son. Le menu joue le laser depuis l'arène :
   audio.arreter() avant de vider l'arène au lancement d'un jeu
+- Pixel Road (étape 10, en cours) : logique pure dans lib/pixelroad (namespace pixelroad, testée en native) :
+  monde.h (Monde : régions, sol, routes sur cases de 64 px, ronds-points, eau/ponts, objets(i,j), pieces(i,j) ;
+  même graine = même monde ; un Monde par tâche, cache interne), voiture.h (conduire() à pas fixe de 1/120 s,
+  adhérence selon le sol), tour.h (Tour : chrono 60 s dès la première accélération, pièces, combo, collisions)
 - Formats (lib/formats, namespace formats, C++ pur sans allocation, testé en native) : wav.h, ini.h (LecteurIni,
   clé=valeur), niveau.h (Niveau : commentaires, en-tête largeur=… hauteur=…, puis grille texte), raw.h (images RGB565
   avec en-tête de 4 octets largeur/hauteur). Les textes sont découpés sur place : les lire avec un '\0' final

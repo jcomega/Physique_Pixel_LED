@@ -401,6 +401,21 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
       `Entrees::maintenus()`, page web mise à jour. Validé sur la carte : 85 appuis, 85
       relâchements, appuis longs suivis, rien de bloqué après un verrouillage du téléphone ;
       les flèches réagissent maintenant dès l'appui dans tous les jeux.
+    - Décidé le 2026-12-12 pour la suite : pas de copie fidèle, un monde procédural qui
+      se construit quand la voiture avance, avec de gros ajouts : 6 régions (campagne,
+      forêt, ville, lacs et rivières, désert, neige), bonus +10 s et pièce triple, combo,
+      flèche vers la pièce la plus proche, conduite selon le sol, ronds-points, ponts,
+      faux relief ; chrono lancé à la première accélération ; tour de 60 s. Découpage :
+      1b logique, 1c jeu jouable sur la carte, 1d effets (relief, ombres, eau animée,
+      traces de pneus, poussière, caméra en avance, secousses, affichage des bonus).
+    - ✅ 2026-12-12 : **étape 1b, logique du monde** dans `lib/pixelroad` (namespace
+      `pixelroad`, 15 tests en native) : bruit déterministe (même graine = même monde),
+      régions, routes sur une grille de cases de 64 px (grandes routes ondulées, routes et
+      chemins en S, rues droites en ville, ronds-points), rivières, lacs, ponts, glace et
+      oasis, décor par case (jamais sur la route ni dans l'eau), pièces sur les routes ;
+      voiture (vitesse et accroche selon le sol, la glace glisse, l'eau bloque) ; règles
+      d'un tour (`Tour` : pièces, combo ×2 / ×3, bonus, collisions -2 s). Sur le Mac : sol
+      d'une case 64×64 en 4 ms, décor 0,12 ms (à mesurer sur l'ESP32 en 1c).
 
 ### Configuration de l'écran (décidée le 2026-12-06)
 

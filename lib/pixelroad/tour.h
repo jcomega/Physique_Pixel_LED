@@ -1,0 +1,92 @@
+#pragma once
+// Pixel Road : règles d'un tour de jeu d'un joueur (C++ pur, sans allocation, testé en native).
+//   ATTENTE : voiture au départ, chrono arrêté ; il part à la première accélération.
+//   COURSE  : 60 s au départ ; pièce +1 point et +3 s, pièce triple 3 points et +3 s, pièce
+//             chrono +10 s ; enchaîner les pièces (moins de COMBO_S entre deux) multiplie les
+//             points (x2 à la 3e, x3 à la 5e) ; collision -2 s (puis délai avant la suivante) ;
+//             l'eau et les objets bloquent la voiture.
+//   FINI    : chrono à zéro.
+// La distance parcourue départage les égalités ; le meilleur combo sert au résumé.
+#include "monde.h"
+#include "voiture.h"
+
+namespace pixelroad {
+
+constexpr float DUREE_TOUR_S = 60;
+constexpr float BONUS_PIECE_S = 3;
+constexpr float BONUS_CHRONO_S = 10;
+constexpr float PENALITE_S = 2;
+constexpr float COMBO_S = 3;
+constexpr float RAYON_PIECE = 5;     // la voiture ramasse une pièce à moins de 5 px
+constexpr int MAX_PRISES = 256;      // pièces ramassées par tour
+
+enum class Etat : uint8_t { ATTENTE, COURSE, FINI };
+
+// Ce qui s'est passé pendant le dernier actualiser() (sons, affichage)
+enum Evenement : uint8_t {
+  EVT_PIECE = 1, EVT_TRIPLE = 2, EVT_CHRONO = 4, EVT_COLLISION = 8, EVT_DEPART = 16, EVT_FIN = 32
+};
+
+class Tour {
+ public:
+  // Nouveau tour au départ du monde (le monde doit rester valable pendant tout le tour)
+  void commencer(const Monde& monde);
+  // Avance de dt secondes (par pas fixes de PAS_S)
+  void actualiser(float dt, const Commande& commande);
+
+  Etat etat() const { return etat_; }
+  const Voiture& voiture() const { return voiture_; }
+  float temps() const { return temps_; }          // secondes restantes
+  int points() const { return points_; }
+  int pieces() const { return pieces_; }          // pièces ramassées
+  int combo() const { return combo_; }            // pièces enchaînées en cours
+  int multiplicateur() const;
+  int meilleurCombo() const { return meilleurCombo_; }
+  float distance() const { return distance_; }    // px parcourus
+  uint8_t evenements() const { return evenements_; }
+  Sol sol() const { return sol_; }                // sol sous la voiture
+  TypeObjet dernierObstacle() const { return dernierObstacle_; }  // TypeObjet::NB : l'eau
+  float tempsDepuisChoc() const { return tempsDepuisChoc_; }
+
+  bool prise(uint32_t cle) const;  // pièce déjà ramassée pendant ce tour ?
+
+  // Règles, publiques pour les tests (appelées par actualiser())
+  void ramasser(const Piece& p);
+  void heurter(uint32_t cleObstacle);
+  // Collision de la voiture placée en (x, y, angle) : 0 si rien, sinon une clé (eau ou objet)
+  uint32_t collision(float x, float y, float angle);
+
+ private:
+  void pas(const Commande& c);
+  void chargerVoisinage(int32_t ci, int32_t cj);
+
+  const Monde* monde_ = nullptr;
+  Etat etat_ = Etat::ATTENTE;
+  Voiture voiture_;
+  Sol sol_ = Sol::ROUTE;
+  float temps_ = DUREE_TOUR_S, ecoule_ = 0, reste_ = 0;
+  int points_ = 0, pieces_ = 0, combo_ = 0, meilleurCombo_ = 0;
+  float dernierePiece_ = -100;
+  float distance_ = 0;
+  uint8_t evenements_ = 0;
+  uint32_t contact_ = 0;        // obstacle touché en ce moment (même choc = une seule pénalité)
+  float delaiChoc_ = 0;         // pas de nouvelle pénalité avant la fin de ce délai
+  float tempsDepuisChoc_ = 100;
+  TypeObjet dernierObstacle_ = TypeObjet::NB;
+
+  uint32_t prises_[MAX_PRISES];
+  int nbPrises_ = 0;
+
+  // Décor et pièces des 3 x 3 cases autour de la voiture (rechargés quand elle change de case)
+  struct Voisine {
+    int32_t i = 0, j = 0;
+    bool valide = false;
+    Objet objets[MAX_OBJETS];
+    int nbObjets = 0;
+    Piece pieces[2];
+    int nbPieces = 0;
+  };
+  Voisine voisines_[9];
+};
+
+}  // namespace pixelroad

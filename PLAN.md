@@ -416,6 +416,23 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
       voiture (vitesse et accroche selon le sol, la glace glisse, l'eau bloque) ; règles
       d'un tour (`Tour` : pièces, combo ×2 / ×3, bonus, collisions -2 s). Sur le Mac : sol
       d'une case 64×64 en 4 ms, décor 0,12 ms (à mesurer sur l'ESP32 en 1c).
+    - ✅ 2026-12-12 : **étape 1c-1, le monde qui défile et la voiture qu'on conduit** :
+      jeu `src/jeux/pixelroad/` (caméra centrée, carte fixe nord en haut, pièces qui
+      tournent, voiture avec pare-brise et phares, chrono et points écrits avec contour
+      noir via `noyau::Toile`), tuiles de 64 × 64 px peintes (sol, bords des routes et de
+      l'eau, planches des ponts, sillons, décor vu de dessus) et préparées en avance
+      (`lib/pixelroad/tuiles.h`). Une tuile prenait **240 ms** sur l'ESP32 (60 fois le
+      Mac) : freezes jusqu'à 0,9 s et 2 s au lancement d'un monde. Optimisations
+      mesurées : bruits sur une maille de 8 px en cache, courbes sans `sinf`, rejet des
+      routes lointaines, -O2 → 65 ms ; sol calculé par tuile (`ZoneSol`, identique à
+      `sol()`) → **~35 ms**. Résultat : aucune tuile en urgence même à 75 px/s, lancement
+      0,3 s, 40 à 49 images/s en roulant (4 ms de préparation par image), 50,9 à l'arrêt.
+      Blocages trouvés en jouant (voiture immobile 10 à 20 s) : reproduits sur le Mac
+      avec la graine du journal série, c'était l'eau au bord des ponts et des lacs. La
+      voiture glisse maintenant le long des obstacles et pivote sur place si bloquée ;
+      reste un cas rare (en travers d'un pont étroit) : Valider = dépannage (route la plus
+      proche, -2 s), validé sur la carte. Reste pour 1c-2 : écran de choix des commandes
+      (inclinaison pas encore essayée), tour de chaque joueur, classement, sons.
 
 ### Configuration de l'écran (décidée le 2026-12-06)
 

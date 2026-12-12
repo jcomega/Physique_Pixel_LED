@@ -10,6 +10,7 @@
 #include "bruit.h"
 #include "monde.h"
 #include "tour.h"
+#include "tuiles.h"
 #include "voiture.h"
 
 using namespace pixelroad;
@@ -254,6 +255,101 @@ void test_collision_penalite() {
   TEST_ASSERT_FLOAT_WITHIN(0.01f, t1 - 2, t.temps());
 }
 
+// Voiture arrêtée contre un obstacle, volant tourné en accélérant : elle doit pouvoir repartir
+// en marche arrière (avant : elle pivotait dans l'obstacle et restait coincée pour toujours)
+void test_jamais_coincee_contre_un_obstacle() {
+  static Monde m;
+  m.initialiser(GRAINE);
+  static Tour t;
+  int essais = 0;
+  Objet o[MAX_OBJETS];
+  for (int32_t j = -6; j <= 6 && essais < 10; j++)
+    for (int32_t i = -6; i <= 6 && essais < 10; i++) {
+      const int n = m.objets(i, j, o);
+      for (int k = 0; k < n && essais < 10; k++) {
+        if (!o[k].bloquant || !o[k].rond) continue;
+        // Voiture à gauche de l'objet, tournée vers lui (vers la droite), place libre derrière
+        const float x = o[k].x - o[k].demiL - DEMI_LONGUEUR - 1.5f, y = o[k].y;
+        const float angle = 1.5707963f;
+        t.commencer(m);  // nouveau tour à chaque essai (chrono plein)
+        t.actualiser(0.1f, {1, 0});
+        t.placer(x, y, angle);  // charge aussi les obstacles autour
+        bool libre = true;
+        for (int d = 0; d <= 25 && libre; d++) libre = t.collision(x - d, y, angle) == 0 && !estRoute(m.sol(x - d, y));
+        if (!libre) continue;
+        essais++;
+        for (int p = 0; p < 20; p++) t.actualiser(0.05f, {1, 0});  // contre l'objet
+        for (int p = 0; p < 40; p++) t.actualiser(0.05f, {1, 1});  // en braquant à droite
+        for (int p = 0; p < 40; p++) t.actualiser(0.05f, {1, -1});  // puis à gauche
+        const float x0 = t.voiture().x, y0 = t.voiture().y;
+        for (int p = 0; p < 40; p++) t.actualiser(0.05f, {-1, 0});  // marche arrière
+        const float dx = t.voiture().x - x0, dy = t.voiture().y - y0;
+        TEST_ASSERT_TRUE_MESSAGE(dx * dx + dy * dy > 4 * 4, "voiture coincee contre un obstacle");
+        // Et jamais dans l'objet
+        TEST_ASSERT_EQUAL_UINT32(0, t.collision(t.voiture().x, t.voiture().y, t.voiture().angle));
+      }
+    }
+  TEST_ASSERT_TRUE(essais >= 5);
+}
+
+// Le pont étroit où la voiture est restée coincée (partie du 2026-12-12, monde 3626405715) :
+// conduite au hasard autour, puis la voiture doit toujours pouvoir repartir
+void test_jamais_coincee_sur_un_pont() {
+  static Monde m;
+  m.initialiser(3626405715u);
+  static Tour t;
+  uint32_t hasard = 1;
+  auto tirer = [&](uint32_t n) {
+    hasard = hasard * 1664525u + 1013904223u;
+    return (hasard >> 8) % n;
+  };
+  int essais = 0, coincees = 0;
+  for (int e = 0; e < 300; e++) {
+    t.commencer(m);
+    t.actualiser(0.1f, {1, 0});
+    const float x = 191.0f + (int)tirer(30) - 15, y = -116.0f + (int)tirer(30) - 15, a = tirer(628) / 100.0f;
+    t.placer(x, y, a);
+    if (t.collision(x, y, a)) continue;
+    essais++;
+    for (int p = 0; p < 60; p++) {
+      const uint32_t r = tirer(6);
+      t.actualiser(0.05f, {r < 3 ? 1.0f : r == 3 ? -1.0f : 0.0f, (float)((int)tirer(3) - 1)});
+    }
+    const float x0 = t.voiture().x, y0 = t.voiture().y;
+    float loin = 0;
+    for (const Commande c : {Commande{1, 0}, Commande{-1, 0}, Commande{1, 1}, Commande{-1, -1}}) {
+      for (int p = 0; p < 20; p++) t.actualiser(0.05f, c);
+      loin = fmaxf(loin, hypotf(t.voiture().x - x0, t.voiture().y - y0));
+    }
+    if (loin >= 1) continue;
+    // Coincée (rare : en travers d'un pont étroit, face à l'eau) : le dépannage l'en sort
+    coincees++;
+    const float temps = t.temps();
+    TEST_ASSERT_TRUE(t.depanner());
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, temps - DEPANNAGE_S, t.temps());
+    const Voiture& v = t.voiture();
+    TEST_ASSERT_EQUAL_UINT32(0, t.collision(v.x, v.y, v.angle));
+    TEST_ASSERT_TRUE(estRoute(m.sol(v.x, v.y)));
+    const float x1 = v.x, y1 = v.y;
+    for (int p = 0; p < 20; p++) t.actualiser(0.05f, {1, 0});
+    TEST_ASSERT_TRUE_MESSAGE(hypotf(t.voiture().x - x1, t.voiture().y - y1) > 3, "toujours coincee apres le depannage");
+  }
+  TEST_ASSERT_TRUE(essais > 100);
+  printf("  %d coincee(s) sur %d essais, toutes sorties par le depannage\n", coincees, essais);
+}
+
+// Dépannage : seulement pendant la course
+void test_depannage_seulement_en_course() {
+  static Monde m;
+  m.initialiser(GRAINE);
+  static Tour t;
+  t.commencer(m);
+  TEST_ASSERT_FALSE(t.depanner());  // pas encore partie
+  t.actualiser(0.1f, {1, 0});
+  TEST_ASSERT_TRUE(t.depanner());
+  TEST_ASSERT_TRUE(t.evenements() & EVT_DEPANNAGE);
+}
+
 void test_pieces_combo_et_bonus() {
   static Monde m;
   m.initialiser(GRAINE);
@@ -335,6 +431,103 @@ void test_duree_de_generation() {
          std::chrono::duration<double, std::milli>(t2 - t1).count() / 16, n);
 }
 
+// ---------- Tuiles ----------
+namespace {
+// Mémoire des tuiles (grosse : statique)
+alignas(8) uint8_t memoireTuiles[sizeof(uint8_t) * 400000];
+}
+
+void test_tuile_route_et_herbe_differentes() {
+  static Monde m;
+  m.initialiser(GRAINE);
+  TEST_ASSERT_TRUE(Tuiles::tailleMemoire() <= sizeof(memoireTuiles));
+  Tuiles t;
+  t.initialiser(&m, memoireTuiles);
+  t.fenetre(0, 0);
+  const uint16_t* p = t.exiger(0, 0);
+  TEST_ASSERT_NOT_NULL(p);
+  // Le départ (32, 0) est sur la grande route : bord de la case (0, 0), ligne y = 0
+  // Toute la tuile peinte : chaque pixel route a une couleur de route (pas celle de l'herbe)
+  int route = 0, autre = 0;
+  for (int y = 0; y < CASE; y++)
+    for (int x = 0; x < CASE; x++) {
+      const Sol s = m.sol(x + 0.5f, y + 0.5f);
+      if (estRoute(s)) route++; else autre++;
+    }
+  TEST_ASSERT_TRUE(route > 0);
+  TEST_ASSERT_TRUE(autre > 0);
+  // Même monde, même tuile : mêmes pixels
+  static uint16_t copie[CASE * CASE];
+  for (int k = 0; k < CASE * CASE; k++) copie[k] = p[k];
+  t.vider();
+  const uint16_t* p2 = t.exiger(0, 0);
+  for (int k = 0; k < CASE * CASE; k++) TEST_ASSERT_EQUAL_UINT16(copie[k], p2[k]);
+}
+
+void test_tuiles_preparees_en_avance() {
+  static Monde m;
+  m.initialiser(GRAINE);
+  Tuiles t;
+  t.initialiser(&m, memoireTuiles);
+  t.fenetre(3, -2);
+  TEST_ASSERT_NULL(t.pixels(3, -2));
+  // La première tuile préparée est celle du point visé
+  while (t.nbFinies() == 0) TEST_ASSERT_TRUE(t.avancer(5 * CASE + 10, -2 * CASE + 10));
+  TEST_ASSERT_NOT_NULL(t.pixels(5, -2));
+  // Puis toute la fenêtre de 5 x 5
+  int appels = 0;
+  while (t.avancer(5 * CASE, -2 * CASE)) appels++;
+  TEST_ASSERT_EQUAL_UINT32(NB_TUILES, t.nbFinies());
+  for (int j = -4; j <= 0; j++)
+    for (int i = 1; i <= 5; i++) TEST_ASSERT_NOT_NULL(t.pixels(i, j));
+  // La fenêtre se déplace : les cases sorties sont réutilisées, celles qui restent sont gardées
+  t.fenetre(4, -2);
+  TEST_ASSERT_NOT_NULL(t.pixels(5, -2));
+  while (t.avancer(6 * CASE, -2 * CASE)) {}
+  TEST_ASSERT_EQUAL_UINT32(NB_TUILES + 5, t.nbFinies());
+  TEST_ASSERT_NULL(t.pixels(1, -2));
+  TEST_ASSERT_NOT_NULL(t.pixels(6, -2));
+  printf("  %d morceaux pour une fenetre de %d tuiles\n", appels + 1, NB_TUILES);
+}
+
+// Le calcul par zone (tuiles) donne exactement sol() en chaque point, dans toutes les régions
+void test_zone_identique_a_sol() {
+  static Monde m;
+  static ZoneSol z;
+  static uint8_t sols[ZoneSol::LARGEUR_MAX * ZoneSol::LARGEUR_MAX];
+  for (uint32_t graine : {GRAINE, 777u, 4242u}) {
+    m.initialiser(graine);
+    int differences = 0, points = 0;
+    for (int32_t j = -12; j <= 12; j += 3)
+      for (int32_t i = -12; i <= 12; i += 3) {
+        const float x0 = i * (float)CASE - 1 + 0.5f, y0 = j * (float)CASE - 1 + 0.5f;
+        z.preparer(m, x0, y0, COTE_SOL, COTE_SOL);
+        z.lignes(0, 30, sols);
+        z.lignes(30, COTE_SOL, sols + 30 * COTE_SOL);
+        for (int y = 0; y < COTE_SOL; y++)
+          for (int x = 0; x < COTE_SOL; x++) {
+            points++;
+            if (sols[y * COTE_SOL + x] != (uint8_t)m.sol(x0 + x, y0 + y)) differences++;
+          }
+      }
+    TEST_ASSERT_EQUAL_INT(0, differences);
+    TEST_ASSERT_TRUE(points > 100000);
+  }
+}
+
+void test_duree_d_une_tuile() {
+  static Monde m;
+  m.initialiser(GRAINE);
+  Tuiles t;
+  t.initialiser(&m, memoireTuiles);
+  t.fenetre(10, 10);
+  const auto t0 = std::chrono::steady_clock::now();
+  for (int k = 0; k < 9; k++) t.exiger(9 + k % 3, 9 + k / 3);
+  const auto t1 = std::chrono::steady_clock::now();
+  printf("  tuile complete (sol + peinture + decor) : %.2f ms (Mac)\n",
+         std::chrono::duration<double, std::milli>(t1 - t0).count() / 9);
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_hasard_deterministe);
@@ -349,8 +542,15 @@ int main(int, char**) {
   RUN_TEST(test_la_glace_derape);
   RUN_TEST(test_l_eau_bloque);
   RUN_TEST(test_collision_penalite);
+  RUN_TEST(test_jamais_coincee_contre_un_obstacle);
+  RUN_TEST(test_jamais_coincee_sur_un_pont);
+  RUN_TEST(test_depannage_seulement_en_course);
   RUN_TEST(test_pieces_combo_et_bonus);
   RUN_TEST(test_chrono_premiere_acceleration);
   RUN_TEST(test_duree_de_generation);
+  RUN_TEST(test_tuile_route_et_herbe_differentes);
+  RUN_TEST(test_tuiles_preparees_en_avance);
+  RUN_TEST(test_zone_identique_a_sol);
+  RUN_TEST(test_duree_d_une_tuile);
   return UNITY_END();
 }

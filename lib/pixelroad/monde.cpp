@@ -1,3 +1,8 @@
+// Calculs lourds (sol pixel par pixel) : optimisés pour la vitesse sur l'ESP32 (le projet
+// est compilé en -Os)
+#if defined(ESP_PLATFORM)
+#pragma GCC optimize("O2")
+#endif
 #include "monde.h"
 
 #include <cmath>
@@ -22,30 +27,59 @@ constexpr float LARGEUR_TROTTOIR = 5;  // béton le long des routes en ville
 constexpr float DEPART_X = 32;         // milieu du bord (0, 0) -> (1, 0)
 constexpr float ZONE_DEPART = 24;      // pas de décor si près du départ
 
+// sin(pi u) et cos(pi u) pour u autour de [0, 1], par polynômes (sinf est lent sur l'ESP32) :
+// écart < 0,001 avec les vraies valeurs
+inline void sinCosPi(float u, float& s, float& c) {
+  const float a = PI_F * (u - 0.5f), a2 = a * a;
+  s = 1 - a2 * (0.5f - a2 * (1.0f / 24 - a2 * (1.0f / 720 - a2 * (1.0f / 40320))));  // cos(a)
+  c = -a * (1 - a2 * (1.0f / 6 - a2 * (1.0f / 120 - a2 * (1.0f / 5040))));       // -sin(a)
+}
+
 // Profil de la route entre ses deux nœuds (0 aux deux bouts)
 float profil(Forme forme, float u) {
-  const float s = sinf(PI_F * u);
+  float s, c;
+  sinCosPi(u, s, c);
   switch (forme) {
     case Forme::DOUCE: return s * s;
-    case Forme::EN_S: return s * s * sinf(2 * PI_F * u) * 1.5f;
+    case Forme::EN_S: return s * s * (2 * s * c) * 1.5f;  // sin(2 pi u) = 2 sin cos
     case Forme::SERREE: { const float s2 = s * s; return s2 * s2 * s2; }
     default: return 0;
   }
 }
 
-// Distance d'un point à une route (approchée : écart au profil corrigé par la pente)
-float distanceRoute(const Route& r, float x, float y) {
-  const float ox = r.i * (float)CASE, oy = r.j * (float)CASE;
-  const float le = r.axe == HORIZONTALE ? x - ox : y - oy;   // le long de la route
-  const float tr = r.axe == HORIZONTALE ? y - oy : x - ox;   // en travers
+// Coupe d'une route courbe à la fraction u (0 < u < 1)
+Coupe coupe(const Route& r, float u) {
+  Coupe c;
+  c.decalage = r.courbure * profil(r.forme, u);
+  const float e = 0.01f;
+  const float pente = r.courbure * (profil(r.forme, u + e) - profil(r.forme, u - e)) / (2 * e) / CASE;
+  c.facteur = sqrtf(1 + pente * pente);
+  return c;
+}
+
+// Coupe utile en le (position le long de la route) : seulement à l'intérieur d'une route courbe
+bool coupeUtile(const Route& r, float le) {
+  const float u = le / CASE;
+  return u > 0 && u < 1 && r.forme != Forme::DROITE;
+}
+
+// Distance d'un point à une route (approchée : écart au profil corrigé par la pente), le et tr
+// comptés depuis le nœud de départ (le long, en travers) ; c : coupe en le si coupeUtile()
+float distanceDepuis(const Route& r, float le, float tr, const Coupe& c) {
   const float u = le / CASE;
   if (u <= 0) return sqrtf(le * le + tr * tr);                // bout arrondi (nœud de départ)
   if (u >= 1) { const float d = le - CASE; return sqrtf(d * d + tr * tr); }
   if (r.forme == Forme::DROITE) return fabsf(tr);
-  const float decalage = r.courbure * profil(r.forme, u);
-  const float e = 0.01f;
-  const float pente = r.courbure * (profil(r.forme, u + e) - profil(r.forme, u - e)) / (2 * e) / CASE;
-  return fabsf(tr - decalage) / sqrtf(1 + pente * pente);
+  return fabsf(tr - c.decalage) / c.facteur;
+}
+
+// Rejets : trop loin en travers pour toute route, puis pour cette route (ni sur elle ni sur son
+// trottoir ; 1,6 : la distance réelle est au moins l'écart en travers divisé par 1,6 dans les
+// virages les plus serrés)
+constexpr float TRAVERS_MAX = 16 + LARGEUR_GRANDE / 2 + LARGEUR_TROTTOIR;
+inline bool loinDeTouteRoute(float travers) { return fabsf(travers) > TRAVERS_MAX; }
+inline bool loinDeLaRoute(const Route& r, float travers) {
+  return fabsf(travers) > 1.6f * (fabsf(r.courbure) + r.largeur / 2 + LARGEUR_TROTTOIR);
 }
 
 int priorite(TypeRoute t) { return t == TypeRoute::GRANDE ? 3 : t == TypeRoute::ROUTE ? 2 : 1; }
@@ -59,22 +93,80 @@ int32_t caseDe(float v) { return (int32_t)floorf(v / CASE); }
 void Monde::initialiser(uint32_t graine) {
   graine_ = graine;
   for (auto& e : cache_) e.valide = false;
+  for (auto& e : cacheChamps_) e.valide = false;
 }
 
-Region Monde::region(float x, float y) const {
-  // Frontières déformées (±12 px) : les régions s'emboîtent au lieu de se couper net
+// Champs exacts en un nœud de la maille (12 calculs de bruit)
+Monde::Champs Monde::champsCalcules(int32_t gx, int32_t gy) const {
+  const float x = gx * (float)MAILLE, y = gy * (float)MAILLE;
+  Champs c;
+  // Frontières des régions déformées (±12 px) : les régions s'emboîtent au lieu de se couper net
   const float wx = x + 24 * (bruitValeur(graine_, x, y, 60, SEL_DEFORME_X) - 0.5f);
   const float wy = y + 24 * (bruitValeur(graine_, x, y, 60, SEL_DEFORME_Y) - 0.5f);
-  const float urbain = bruitDouble(graine_, wx, wy, 380, SEL_URBAIN);
-  const float temperature = bruitDouble(graine_, wx, wy, 520, SEL_TEMPERATURE);
-  const float humidite = bruitDouble(graine_, wx, wy, 440, SEL_HUMIDITE);
-  if (urbain > 0.64f) return Region::VILLE;
-  if (temperature > 0.62f && humidite < 0.48f) return Region::DESERT;
-  if (temperature < 0.36f) return Region::NEIGE;
-  if (humidite > 0.62f) return Region::LACS;
-  if (humidite > 0.52f) return Region::FORET;
+  c.urbain = bruitDouble(graine_, wx, wy, 380, SEL_URBAIN);
+  c.temperature = bruitDouble(graine_, wx, wy, 520, SEL_TEMPERATURE);
+  c.humidite = bruitDouble(graine_, wx, wy, 440, SEL_HUMIDITE);
+  c.riviere = (bruitValeur(graine_, x, y, 260, SEL_RIVIERE) * 3 + bruitValeur(graine_, x, y, 70, SEL_RIVIERE_DETAIL)) / 4;
+  c.lac = bruitDouble(graine_, x, y, 150, SEL_LAC);
+  c.champ = bruitValeur(graine_, x, y, 90, SEL_CHAMP);
+  c.terreForet = bruitValeur(graine_, x, y, 40, SEL_TERRE);
+  c.terreDesert = bruitValeur(graine_, x, y, 50, SEL_TERRE);
+  return c;
+}
+
+const Monde::Champs& Monde::champsMaille(int32_t gx, int32_t gy) const {
+  const uint32_t h = (uint32_t)(gx * 73856093) ^ (uint32_t)(gy * 19349663);
+  EntreeChamps& e = cacheChamps_[(h ^ (h >> 11)) % TAILLE_CACHE_CHAMPS];
+  if (!e.valide || e.gx != gx || e.gy != gy) {
+    e.gx = gx;
+    e.gy = gy;
+    e.c = champsCalcules(gx, gy);
+    e.valide = true;
+  }
+  return e.c;
+}
+
+// Champs en (x, y) : interpolés entre les 4 nœuds de la maille qui l'entourent. Les champs
+// varient sur 50 à 500 px : la différence avec le calcul exact ne se voit pas, et c'est
+// bien plus rapide (les nœuds sont gardés en cache)
+Monde::Champs Monde::champs(float x, float y) const {
+  const float fx = x / MAILLE, fy = y / MAILLE;
+  const float x0 = floorf(fx), y0 = floorf(fy);
+  const int32_t gx = (int32_t)x0, gy = (int32_t)y0;
+  const Champs n[4] = {champsMaille(gx, gy), champsMaille(gx + 1, gy), champsMaille(gx, gy + 1),
+                       champsMaille(gx + 1, gy + 1)};
+  return interpoler(n, fx - x0, fy - y0);
+}
+
+Monde::Champs Monde::interpoler(const Champs* n, float tx, float ty) {
+  auto melange = [&](float va, float vb, float vc, float vd) {
+    const float haut = va + (vb - va) * tx, bas = vc + (vd - vc) * tx;
+    return haut + (bas - haut) * ty;
+  };
+  Champs r;
+#define PIXELROAD_MELANGE(champ) r.champ = melange(n[0].champ, n[1].champ, n[2].champ, n[3].champ)
+  PIXELROAD_MELANGE(urbain);
+  PIXELROAD_MELANGE(temperature);
+  PIXELROAD_MELANGE(humidite);
+  PIXELROAD_MELANGE(riviere);
+  PIXELROAD_MELANGE(lac);
+  PIXELROAD_MELANGE(champ);
+  PIXELROAD_MELANGE(terreForet);
+  PIXELROAD_MELANGE(terreDesert);
+#undef PIXELROAD_MELANGE
+  return r;
+}
+
+Region Monde::regionDe(const Champs& c) {
+  if (c.urbain > 0.64f) return Region::VILLE;
+  if (c.temperature > 0.62f && c.humidite < 0.48f) return Region::DESERT;
+  if (c.temperature < 0.36f) return Region::NEIGE;
+  if (c.humidite > 0.62f) return Region::LACS;
+  if (c.humidite > 0.52f) return Region::FORET;
   return Region::CAMPAGNE;
 }
+
+Region Monde::region(float x, float y) const { return regionDe(champs(x, y)); }
 
 bool Monde::routeCalculee(int32_t i, int32_t j, Axe axe, Route& r) const {
   r.i = i;
@@ -156,54 +248,67 @@ bool Monde::rondPoint(int32_t i, int32_t j) const {
   return hasard01(graine_, i, j, SEL_ROND_POINT) < 0.3f && region(i * (float)CASE, j * (float)CASE) != Region::DESERT;
 }
 
+namespace {
+// Prise en compte d'une route (bord : distance au bord, négative dessus)
+inline void examiner(float bord, const Route& r, bool& surRoute, TypeRoute& type, float& bordMin) {
+  if (bord < bordMin) bordMin = bord;
+  if (bord <= 0 && (!surRoute || priorite(r.type) > priorite(type))) {
+    surRoute = true;
+    type = r.type;
+  }
+}
+// Nœud le plus proche du point et distance à ce nœud
+inline float noeudProche(float x, float y, int32_t& ni, int32_t& nj) {
+  ni = (int32_t)lroundf(x / CASE);
+  nj = (int32_t)lroundf(y / CASE);
+  const float dnx = x - ni * (float)CASE, dny = y - nj * (float)CASE;
+  return sqrtf(dnx * dnx + dny * dny);
+}
+}  // namespace
+
 Sol Monde::sol(float x, float y) const {
-  const Region reg = region(x, y);
-  const bool froid = reg == Region::NEIGE;
+  const Champs ch = champs(x, y);
+  const Region reg = regionDe(ch);
 
   // 1) Routes : la plus importante sous le point, et la distance au bord le plus proche
-  bool surRoute = false;
-  TypeRoute typeRoute = TypeRoute::CHEMIN;
-  float bordMin = 1e9f;
-  const int32_t ci = caseDe(x), cj = caseDe(y);
-  const int32_t ni = (int32_t)lroundf(x / CASE), nj = (int32_t)lroundf(y / CASE);
-  const float dnx = x - ni * (float)CASE, dny = y - nj * (float)CASE;
-  const float dNoeud = sqrtf(dnx * dnx + dny * dny);
+  Examen ex;
+  int32_t ni, nj;
+  const float dNoeud = noeudProche(x, y, ni, nj);
   if (dNoeud < RAYON_ROND_POINT && rondPoint(ni, nj)) {
-    if (dNoeud < RAYON_ILOT) return froid ? Sol::NEIGE : Sol::HERBE;  // îlot central
-    surRoute = true;
-    typeRoute = TypeRoute::ROUTE;
-    bordMin = 0;
+    if (dNoeud < RAYON_ILOT) return reg == Region::NEIGE ? Sol::NEIGE : Sol::HERBE;  // îlot central
+    ex.surRoute = true;
+    ex.type = TypeRoute::ROUTE;
+    ex.bordMin = 0;
   }
+  const int32_t ci = caseDe(x), cj = caseDe(y);
   for (int axe = 0; axe < 2; axe++) {
     for (int a = 0; a < 2; a++) {       // les 2 lignes (ou colonnes) de nœuds voisines
       for (int b = -1; b <= 1; b++) {   // les 3 bords le long
         const int32_t i = axe == HORIZONTALE ? ci + b : ci + a;
         const int32_t j = axe == HORIZONTALE ? cj + a : cj + b;
-        // Rejet rapide : trop loin en travers pour toute route
         const float travers = axe == HORIZONTALE ? y - j * (float)CASE : x - i * (float)CASE;
-        if (fabsf(travers) > 16 + LARGEUR_GRANDE / 2 + LARGEUR_TROTTOIR) continue;
+        if (loinDeTouteRoute(travers)) continue;
         Route r;
-        if (!route(i, j, (Axe)axe, r)) continue;
-        const float bord = distanceRoute(r, x, y) - r.largeur / 2;
-        if (bord < bordMin) bordMin = bord;
-        if (bord <= 0 && (!surRoute || priorite(r.type) > priorite(typeRoute))) {
-          surRoute = true;
-          typeRoute = r.type;
-        }
+        if (!route(i, j, (Axe)axe, r) || loinDeLaRoute(r, travers)) continue;
+        const float le = axe == HORIZONTALE ? x - i * (float)CASE : y - j * (float)CASE;
+        const Coupe c = coupeUtile(r, le) ? coupe(r, le / CASE) : Coupe();
+        examiner(distanceDepuis(r, le, travers, c) - r.largeur / 2, r, ex.surRoute, ex.type, ex.bordMin);
       }
     }
   }
+  return solFinal(ch, reg, ex);
+}
 
+Sol Monde::solFinal(const Champs& ch, Region reg, const Examen& ex) {
+  const bool froid = reg == Region::NEIGE;
   // 2) Eau : rivières et lacs (gelés au froid, à sec dans le désert)
   bool eau = false, berge = false, litSec = false;
   {
-    const float riviere = (bruitValeur(graine_, x, y, 260, SEL_RIVIERE) * 3 +
-                           bruitValeur(graine_, x, y, 70, SEL_RIVIERE_DETAIL)) / 4;
-    const float ecart = fabsf(riviere - 0.5f);
+    const float ecart = fabsf(ch.riviere - 0.5f);
     if (ecart < 0.012f) eau = true;
     else if (ecart < 0.018f) berge = true;
     static const float SEUIL_LAC[] = {0.70f, 0.70f, 0.74f, 0.60f, 0.78f, 0.66f};  // ordre de Region
-    const float lac = bruitDouble(graine_, x, y, 150, SEL_LAC);
+    const float lac = ch.lac;
     const float seuil = SEUIL_LAC[(int)reg];
     if (lac > seuil) eau = true;
     else if (lac > seuil - 0.025f) berge = true;
@@ -213,19 +318,124 @@ Sol Monde::sol(float x, float y) const {
     }
   }
 
-  if (surRoute) return eau ? Sol::PONT : solRoute(typeRoute);
+  if (ex.surRoute) return eau ? Sol::PONT : solRoute(ex.type);
   if (eau) return froid ? Sol::GLACE : Sol::EAU;
   if (litSec) return Sol::TERRE;
   if (berge) return froid ? Sol::NEIGE : reg == Region::VILLE ? Sol::BETON : Sol::SABLE;
 
   // 3) Sol de la région
   switch (reg) {
-    case Region::VILLE: return bordMin < LARGEUR_TROTTOIR ? Sol::BETON : Sol::HERBE;
-    case Region::CAMPAGNE: return bruitValeur(graine_, x, y, 90, SEL_CHAMP) > 0.55f ? Sol::CHAMP : Sol::HERBE;
-    case Region::FORET: return bruitValeur(graine_, x, y, 40, SEL_TERRE) > 0.7f ? Sol::TERRE : Sol::HERBE;
-    case Region::DESERT: return bruitValeur(graine_, x, y, 50, SEL_TERRE) > 0.68f ? Sol::TERRE : Sol::SABLE;
+    case Region::VILLE: return ex.bordMin < LARGEUR_TROTTOIR ? Sol::BETON : Sol::HERBE;
+    case Region::CAMPAGNE: return ch.champ > 0.55f ? Sol::CHAMP : Sol::HERBE;
+    case Region::FORET: return ch.terreForet > 0.7f ? Sol::TERRE : Sol::HERBE;
+    case Region::DESERT: return ch.terreDesert > 0.68f ? Sol::TERRE : Sol::SABLE;
     case Region::NEIGE: return Sol::NEIGE;
     default: return Sol::HERBE;
+  }
+}
+
+// ---------- ZoneSol ----------
+void ZoneSol::preparer(const Monde& monde, float x0, float y0, int largeur, int hauteur) {
+  monde_ = &monde;
+  graine_ = monde.graine();
+  x0_ = x0;
+  y0_ = y0;
+  largeur_ = largeur < LARGEUR_MAX ? largeur : LARGEUR_MAX;
+  hauteur_ = hauteur;
+  const float x1 = x0 + largeur_ - 1, y1 = y0 + hauteur_ - 1;
+  // Routes qui peuvent compter pour un point de la zone : pas rejetées en travers
+  // (loinDeTouteRoute) pour au moins un point, et à moins de 32 px le long (plus loin, le
+  // bout arrondi est à plus de 32 px : ni dessus ni sur le trottoir). Les autres routes que
+  // regarde sol() sont rejetées ou trop loin : même résultat.
+  nbRoutes_ = 0;
+  for (int axe = 0; axe < 2; axe++) {
+    const float tMin = axe == HORIZONTALE ? y0 : x0, tMax = axe == HORIZONTALE ? y1 : x1;  // en travers
+    const float lMin = axe == HORIZONTALE ? x0 : y0, lMax = axe == HORIZONTALE ? x1 : y1;  // le long
+    const int32_t t0 = (int32_t)ceilf((tMin - TRAVERS_MAX) / CASE), t1 = (int32_t)floorf((tMax + TRAVERS_MAX) / CASE);
+    const int32_t l0 = (int32_t)ceilf((lMin - 32) / CASE) - 1, l1 = (int32_t)floorf((lMax + 32) / CASE);
+    for (int32_t t = t0; t <= t1; t++)
+      for (int32_t l = l0; l <= l1; l++) {
+        const int32_t i = axe == HORIZONTALE ? l : t, j = axe == HORIZONTALE ? t : l;
+        Route r;
+        if (nbRoutes_ < MAX_ROUTES && monde.route(i, j, (Axe)axe, r)) routes_[nbRoutes_++] = r;
+      }
+  }
+  // Routes horizontales : coupe à chaque colonne (mêmes calculs que sol())
+  for (int k = 0; k < nbRoutes_; k++) {
+    const Route& r = routes_[k];
+    if (r.axe != HORIZONTALE) continue;
+    for (int c = 0; c < largeur_; c++) {
+      const float le = (x0_ + c) - r.i * (float)CASE;
+      colonnes_[k][c] = coupeUtile(r, le) ? coupe(r, le / CASE) : Coupe();
+    }
+  }
+  // Ronds-points des nœuds proches de la zone
+  ni0_ = (int32_t)lroundf(x0 / CASE);
+  nj0_ = (int32_t)lroundf(y0 / CASE);
+  for (int b = 0; b < 4; b++)
+    for (int a = 0; a < 4; a++) rond_[b][a] = monde.rondPoint(ni0_ + a, nj0_ + b);
+}
+
+void ZoneSol::lignes(int debut, int fin, uint8_t* sortie) const {
+  const Monde& m = *monde_;
+  for (int l = debut; l < fin; l++) {
+    const float y = y0_ + l;
+    // Routes verticales : coupe de la ligne
+    Coupe coupesLigne[MAX_ROUTES];
+    for (int k = 0; k < nbRoutes_; k++) {
+      const Route& r = routes_[k];
+      if (r.axe != VERTICALE) continue;
+      const float le = y - r.j * (float)CASE;
+      coupesLigne[k] = coupeUtile(r, le) ? coupe(r, le / CASE) : Coupe();
+    }
+    const float fy = y / Monde::MAILLE;
+    const float my0 = floorf(fy);
+    const int32_t gy = (int32_t)my0;
+    int32_t gx = INT32_MIN;
+    Monde::Champs n[4];
+    for (int c = 0; c < largeur_; c++) {
+      const float x = x0_ + c;
+      // Champs : mêmes calculs que Monde::champs(), nœuds repris tant qu'on reste dans la maille
+      const float fx = x / Monde::MAILLE;
+      const float mx0 = floorf(fx);
+      if ((int32_t)mx0 != gx) {
+        gx = (int32_t)mx0;
+        n[0] = m.champsMaille(gx, gy);
+        n[1] = m.champsMaille(gx + 1, gy);
+        n[2] = m.champsMaille(gx, gy + 1);
+        n[3] = m.champsMaille(gx + 1, gy + 1);
+      }
+      const Monde::Champs ch = Monde::interpoler(n, fx - mx0, fy - my0);
+      const Region reg = Monde::regionDe(ch);
+      uint8_t& s = sortie[(l - debut) * largeur_ + c];
+
+      Monde::Examen ex;
+      int32_t ni, nj;
+      const float dNoeud = noeudProche(x, y, ni, nj);
+      if (dNoeud < RAYON_ROND_POINT) {
+        const int32_t a = ni - ni0_, b = nj - nj0_;
+        const bool rond = a >= 0 && a < 4 && b >= 0 && b < 4 ? rond_[b][a] : m.rondPoint(ni, nj);
+        if (rond) {
+          if (dNoeud < RAYON_ILOT) {
+            s = (uint8_t)(reg == Region::NEIGE ? Sol::NEIGE : Sol::HERBE);
+            continue;
+          }
+          ex.surRoute = true;
+          ex.type = TypeRoute::ROUTE;
+          ex.bordMin = 0;
+        }
+      }
+      for (int k = 0; k < nbRoutes_; k++) {
+        const Route& r = routes_[k];
+        const bool h = r.axe == HORIZONTALE;
+        const float travers = h ? y - r.j * (float)CASE : x - r.i * (float)CASE;
+        if (loinDeTouteRoute(travers) || loinDeLaRoute(r, travers)) continue;
+        const float le = h ? x - r.i * (float)CASE : y - r.j * (float)CASE;
+        const Coupe& cp = h ? colonnes_[k][c] : coupesLigne[k];
+        examiner(distanceDepuis(r, le, travers, cp) - r.largeur / 2, r, ex.surRoute, ex.type, ex.bordMin);
+      }
+      s = (uint8_t)Monde::solFinal(ch, reg, ex);
+    }
   }
 }
 

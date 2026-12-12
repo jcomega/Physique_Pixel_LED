@@ -1,3 +1,7 @@
+// Optimisé pour la vitesse sur l'ESP32 (le projet est compilé en -Os)
+#if defined(ESP_PLATFORM)
+#pragma GCC optimize("O2")
+#endif
 #include "voiture.h"
 
 #include <cmath>

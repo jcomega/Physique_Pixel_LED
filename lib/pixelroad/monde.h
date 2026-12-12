@@ -15,7 +15,7 @@
 // Décor : liste d'objets par case (arbres, sapins, cactus, maisons…), jamais sur une route ni
 // dans l'eau, toujours entièrement dans sa case. Pièces : au plus une par bord de case.
 //
-// Un objet Monde garde un petit cache de routes : utiliser un Monde par tâche (cœur).
+// Un objet Monde garde de petits caches (routes, champs de bruit) : utiliser un Monde par tâche (cœur).
 #include <cstdint>
 
 namespace pixelroad {
@@ -71,6 +71,11 @@ struct Piece {
   float x = 0, y = 0;
 };
 
+// Forme d'une route courbe à une fraction u : décalage du milieu et sqrt(1 + pente²)
+struct Coupe {
+  float decalage = 0, facteur = 1;
+};
+
 struct Depart {
   float x, y, angle;  // angle : 0 = vers le haut, pi/2 = vers la droite
 };
@@ -98,6 +103,35 @@ class Monde {
   Depart depart() const;
 
  private:
+  friend class ZoneSol;
+  // Champs de bruit lents à calculer (régions, rivières, lacs, champs cultivés, terre) :
+  // calculés aux nœuds d'une maille de MAILLE px (gardés en cache) puis interpolés
+  static constexpr int MAILLE = 8;
+  struct Champs {
+    float urbain, temperature, humidite, riviere, lac, champ, terreForet, terreDesert;
+  };
+  struct EntreeChamps {
+    int32_t gx, gy;
+    bool valide = false;
+    Champs c;
+  };
+  static constexpr int TAILLE_CACHE_CHAMPS = 512;
+  Champs champsCalcules(int32_t gx, int32_t gy) const;
+  const Champs& champsMaille(int32_t gx, int32_t gy) const;
+  Champs champs(float x, float y) const;
+  // Interpolation entre les 4 nœuds n (haut gauche, haut droit, bas gauche, bas droit)
+  static Champs interpoler(const Champs* n, float tx, float ty);
+  static Region regionDe(const Champs& c);
+
+  // Routes sous un point : la plus importante, et la distance au bord le plus proche
+  struct Examen {
+    bool surRoute = false;
+    TypeRoute type = TypeRoute::CHEMIN;
+    float bordMin = 1e9f;
+  };
+  // Fin du calcul du sol (eau, sol de la région), commune à sol() et ZoneSol
+  static Sol solFinal(const Champs& ch, Region reg, const Examen& ex);
+
   struct EntreeCache {
     int32_t i, j;
     uint8_t axe;
@@ -111,6 +145,35 @@ class Monde {
 
   uint32_t graine_ = 0;
   mutable EntreeCache cache_[TAILLE_CACHE];
+  mutable EntreeChamps cacheChamps_[TAILLE_CACHE_CHAMPS];
+};
+
+// Sol d'une zone rectangulaire (une tuile, marge comprise), ligne par ligne : exactement le
+// résultat de sol() aux points (x0 + k, y0 + l), mais bien plus vite (routes proches, ronds-points
+// et courbes calculés une fois pour la zone, nœuds de la maille repris d'un pixel à l'autre).
+// Le monde doit rester le même entre preparer() et lignes().
+class ZoneSol {
+ public:
+  static constexpr int LARGEUR_MAX = CASE + 2;
+  static constexpr int MAX_ROUTES = 32;
+
+  void preparer(const Monde& monde, float x0, float y0, int largeur, int hauteur);
+  bool prete(const Monde& monde, float x0, float y0) const {
+    return monde_ == &monde && x0_ == x0 && y0_ == y0 && graine_ == monde.graine();
+  }
+  // Lignes [debut, fin[ : sortie reçoit (fin - debut) x largeur valeurs de Sol
+  void lignes(int debut, int fin, uint8_t* sortie) const;
+
+ private:
+  const Monde* monde_ = nullptr;
+  uint32_t graine_ = 0;
+  float x0_ = 0, y0_ = 0;
+  int largeur_ = 0, hauteur_ = 0;
+  Route routes_[MAX_ROUTES];
+  int nbRoutes_ = 0;
+  Coupe colonnes_[MAX_ROUTES][LARGEUR_MAX];  // routes horizontales : coupe à chaque colonne
+  int32_t ni0_ = 0, nj0_ = 0;                // ronds-points des nœuds de la zone
+  bool rond_[4][4] = {};
 };
 
 }  // namespace pixelroad

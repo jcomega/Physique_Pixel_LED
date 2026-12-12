@@ -1,0 +1,77 @@
+#pragma once
+// Pixel Road : tuiles du décor (C++ pur, sans allocation, testé en native).
+// Une tuile = l'image RGB565 d'une case du monde (CASE x CASE px) : sol et décor vus de
+// dessus, en couleurs pleines. Calculer le sol pixel par pixel est long : on garde NB_TUILES
+// tuiles autour de la caméra (fenêtre de 5 x 5 cases) et on les prépare par petits morceaux
+// (quelques lignes à la fois), en commençant par celles vers lesquelles roule la voiture.
+// Une tuile qu'il faut afficher tout de suite et qui n'est pas prête est finie d'un coup
+// (exiger()). Le jeu alloue la mémoire (tailleMemoire()) une fois, dans l'arène.
+//
+// Étapes d'une tuile : lignes de sol 0 à COTE_SOL - 1 (une marge de 1 px autour de la case,
+// pour voir les bords des routes et de l'eau), puis peinture (couleurs, bords, décor).
+#include <cstddef>
+#include <cstdint>
+
+#include "monde.h"
+
+namespace pixelroad {
+
+constexpr int RAYON_FENETRE = 2;                         // fenêtre de 5 x 5 cases
+constexpr int NB_TUILES = (2 * RAYON_FENETRE + 1) * (2 * RAYON_FENETRE + 1);
+constexpr int COTE_SOL = CASE + 2;                       // sol calculé avec 1 px de marge
+constexpr int LIGNES_PAR_MORCEAU = 2;                    // lignes de sol par appel à avancer()
+
+// Couleur RGB565
+constexpr uint16_t rgb565(uint8_t r, uint8_t g, uint8_t b) {
+  return (uint16_t)(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
+}
+
+// Peint la case (i, j) dans pixels (CASE x CASE) à partir de son sol (COTE_SOL x COTE_SOL,
+// marge comprise, valeurs de Sol) : couleurs du sol, bords, puis décor
+void peindreTuile(const Monde& monde, int32_t i, int32_t j, const uint8_t* sols, uint16_t* pixels);
+
+class Tuiles {
+ public:
+  static size_t tailleMemoire();  // octets à fournir à initialiser()
+
+  // memoire : tailleMemoire() octets alignés sur 4 (dans l'arène)
+  void initialiser(const Monde* monde, void* memoire);
+  void vider();  // nouveau monde : toutes les tuiles à refaire
+
+  // Centre de la fenêtre (case de la caméra) : à donner à chaque image avant le reste
+  void fenetre(int32_t ci, int32_t cj);
+
+  // Image de la case (i, j) si elle est prête, sinon nullptr
+  const uint16_t* pixels(int32_t i, int32_t j) const;
+  // Image de la case (i, j), finie tout de suite si besoin (nullptr seulement sans mémoire)
+  const uint16_t* exiger(int32_t i, int32_t j);
+
+  // Prépare un petit morceau de la tuile la plus utile de la fenêtre (la plus proche du point
+  // visé (vx, vy), en px du monde). false : toute la fenêtre est déjà prête
+  bool avancer(float vx, float vy);
+
+  uint32_t nbFinies() const { return nbFinies_; }  // tuiles terminées depuis initialiser()
+
+ private:
+  static constexpr int16_t LIBRE = -1;
+  static constexpr int16_t PRETE = COTE_SOL + 1;  // etape : 0..COTE_SOL-1 lignes, COTE_SOL peinture
+  struct Tuile {
+    int32_t i, j;
+    int16_t etape;
+    uint8_t sols[COTE_SOL * COTE_SOL];
+    uint16_t pixels[CASE * CASE];
+  };
+
+  Tuile* trouver(int32_t i, int32_t j) const;
+  Tuile* place(int32_t i, int32_t j);  // emplacement pour (i, j) : libre ou hors de la fenêtre
+  bool dansFenetre(int32_t i, int32_t j) const;
+  void morceau(Tuile& t);              // une étape (quelques lignes de sol ou la peinture)
+
+  const Monde* monde_ = nullptr;
+  ZoneSol zone_;  // sol de la tuile en cours (préparé une fois pour toute la tuile)
+  Tuile* tuiles_ = nullptr;
+  int32_t ci_ = 0, cj_ = 0;
+  uint32_t nbFinies_ = 0;
+};
+
+}  // namespace pixelroad

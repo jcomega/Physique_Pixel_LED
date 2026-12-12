@@ -94,7 +94,7 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   et après ; destructeur appelé à la main). Registre src/jeux/registre.cpp, un dossier par jeu src/jeux/<id>/. Le
   programme principal lit les événements et les passe au jeu (Menu = retour au menu, intercepté). Menu (lib/noyau/menu.h) :
   un jeu à la fois, nom/icône lus dans /jeux/<id>/jeu.ini et icone.raw, dernier jeu en NVS ; tous les joueurs commandent.
-  Jeux actuels : Labyrinthe, Plateau, Evasion, Balles, Test (ancienne démo), Reglages (écran de réglages rangé comme un jeu). Modèle de la SD dans sdcard/, icônes PNG -> .raw avec tools/png2raw.py
+  Jeux actuels : Labyrinthe, Plateau, Evasion, Pixel Road (en cours), Balles, Test (ancienne démo), Reglages (écran de réglages rangé comme un jeu). Modèle de la SD dans sdcard/, icônes PNG -> .raw avec tools/png2raw.py
 - BOOT est difficile d'accès : toute commande utile doit passer par les téléphones (BOOT seulement en secours)
 - Labyrinthe : logique pure dans lib/labyrinthe (namespace labyrinthe, testée en native) : génération (parcours en
   profondeur, graine), géométrie (cases de 8/9/10 px -> 16/14/12 cases, murs fins de 1 px aux positions bord(k)), bille
@@ -129,7 +129,16 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
 - Pixel Road (étape 10, en cours) : logique pure dans lib/pixelroad (namespace pixelroad, testée en native) :
   monde.h (Monde : régions, sol, routes sur cases de 64 px, ronds-points, eau/ponts, objets(i,j), pieces(i,j) ;
   même graine = même monde ; un Monde par tâche, cache interne), voiture.h (conduire() à pas fixe de 1/120 s,
-  adhérence selon le sol), tour.h (Tour : chrono 60 s dès la première accélération, pièces, combo, collisions)
+  adhérence selon le sol), tour.h (Tour : chrono 60 s dès la première accélération, pièces, combo, collisions ;
+  la voiture glisse le long de l'eau et des objets, pivote sur place si bloquée ; depanner() = route la plus proche, -2 s).
+  Champs de bruit calculés sur une maille de 8 px puis interpolés (cache) ; ZoneSol = sol d'une tuile d'un coup,
+  identique à sol() (test). Sur l'ESP32 : sol() ≈ 14 µs, tuile 64 x 64 ≈ 35 ms (2026-12-12). tuiles.h : 25 tuiles
+  RGB565 (sol + décor peints) autour de la caméra, préparées 2 lignes à la fois (4 ms par image, vers où roule la
+  voiture) ; exiger() finit d'un coup une tuile visible pas prête (« urgence »). Bibliothèque compilée en -O2
+  (#pragma, seulement sur l'ESP32). Jeu src/jeux/pixelroad/ (1c-1 : un tour, flèches de tous les téléphones,
+  COMMANDE_INCLINAISON dans le .cpp ; Valider = dépannage en course, nouveau monde à la fin)
+- Toile (lib/noyau/toile.h) : Adafruit GFX sur une image RGB565 en mémoire (texte, formes) pour les jeux plein
+  écran avant envoyerImage() ; texteContour() = texte lisible sur n'importe quel fond
 - Formats (lib/formats, namespace formats, C++ pur sans allocation, testé en native) : wav.h, ini.h (LecteurIni,
   clé=valeur), niveau.h (Niveau : commentaires, en-tête largeur=… hauteur=…, puis grille texte), raw.h (images RGB565
   avec en-tête de 4 octets largeur/hauteur). Les textes sont découpés sur place : les lire avec un '\0' final

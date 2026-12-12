@@ -1,3 +1,7 @@
+// Optimisé pour la vitesse sur l'ESP32 (le projet est compilé en -Os)
+#if defined(ESP_PLATFORM)
+#pragma GCC optimize("O2")
+#endif
 #include "tour.h"
 
 #include <cmath>
@@ -36,6 +40,7 @@ void Tour::commencer(const Monde& monde) {
   for (auto& v : voisines_) v.valide = false;
   chargerVoisinage(caseDe(voiture_.x), caseDe(voiture_.y));
   sol_ = monde.sol(voiture_.x, voiture_.y);
+  poseLibre_ = collision(voiture_.x, voiture_.y, voiture_.angle) == 0;
 }
 
 int Tour::multiplicateur() const { return combo_ >= 5 ? 3 : combo_ >= 3 ? 2 : 1; }
@@ -74,6 +79,56 @@ void Tour::heurter(uint32_t cleObstacle) {
   delaiChoc_ = DELAI_CHOC_S;
   tempsDepuisChoc_ = 0;
   evenements_ |= EVT_COLLISION;
+}
+
+bool Tour::depanner() {
+  if (etat_ != Etat::COURSE) return false;
+  const Voiture v = voiture_;
+  // Cercles de plus en plus grands autour de la voiture (points espacés d'environ 2 px) : le
+  // premier point de route (pas un pont) où la voiture tient, dans son sens si possible
+  float px = 0, py = 0, pa = 0;
+  bool trouve = false;
+  for (float r = 0; r <= RAYON_DEPANNAGE && !trouve; r += 2) {
+    const int n = r < 1 ? 1 : (int)(2 * 3.14159265f * r / 2);
+    for (int k = 0; k < n && !trouve; k++) {
+      const float a = k * 2 * 3.14159265f / n;
+      const float x = v.x + r * cosf(a), y = v.y + r * sinf(a);
+      const Sol s = monde_->sol(x, y);
+      if (!estRoute(s) || s == Sol::PONT) continue;
+      for (int o = 0; o < 9 && !trouve; o++) {  // son sens, puis 8 directions
+        const float angle = o == 0 ? v.angle : (o - 1) * 3.14159265f / 4;
+        if (!collision(x, y, angle)) {
+          px = x;
+          py = y;
+          pa = angle;
+          trouve = true;
+        }
+      }
+    }
+  }
+  if (!trouve) {
+    const Depart d = monde_->depart();
+    px = d.x;
+    py = d.y;
+    pa = d.angle;
+  }
+  placer(px, py, pa);
+  contact_ = 0;
+  temps_ -= DEPANNAGE_S;
+  if (temps_ < 0) temps_ = 0;
+  evenements_ |= EVT_DEPANNAGE;
+  return true;
+}
+
+void Tour::placer(float x, float y, float angle) {
+  voiture_ = Voiture();
+  voiture_.x = x;
+  voiture_.y = y;
+  voiture_.angle = angle;
+  for (auto& v : voisines_) v.valide = false;
+  chargerVoisinage(caseDe(x), caseDe(y));
+  sol_ = monde_->sol(x, y);
+  poseLibre_ = collision(x, y, angle) == 0;
 }
 
 void Tour::chargerVoisinage(int32_t ci, int32_t cj) {
@@ -146,18 +201,41 @@ void Tour::pas(const Commande& c) {
   tempsDepuisChoc_ += PAS_S;
 
   sol_ = monde_->sol(voiture_.x, voiture_.y);
+  const float angleAvant = voiture_.angle;
   conduire(voiture_, c, sol_, PAS_S);
-  const float nx = voiture_.x + voiture_.vx * PAS_S, ny = voiture_.y + voiture_.vy * PAS_S;
+  // Tourner est aussi un déplacement : refusé s'il fait entrer la voiture dans un obstacle
+  // (sinon, collée à lui, elle pivotait dedans et ne pouvait plus jamais repartir)
+  if (poseLibre_ && voiture_.angle != angleAvant && collision(voiture_.x, voiture_.y, voiture_.angle))
+    voiture_.angle = angleAvant;
+  float nx = voiture_.x + voiture_.vx * PAS_S, ny = voiture_.y + voiture_.vy * PAS_S;
+  const uint32_t cle = collision(nx, ny, voiture_.angle);
+  if (cle && poseLibre_) {
+    // Contre un obstacle : la voiture glisse le long (seulement en x, sinon seulement en y) ;
+    // si rien ne passe, elle s'arrête là
+    heurter(cle);
+    if (!collision(nx, voiture_.y, voiture_.angle)) {
+      ny = voiture_.y;
+      voiture_.vy = 0;
+    } else if (!collision(voiture_.x, ny, voiture_.angle)) {
+      nx = voiture_.x;
+      voiture_.vx = 0;
+    } else {
+      // Bloquée : en accélérant (ou reculant) volant tourné, elle pivote lentement sur place si
+      // la place le permet (sinon, en travers d'un pont étroit, elle restait coincée)
+      voiture_.vx = voiture_.vy = 0;
+      if (c.volant != 0 && c.gaz != 0) {
+        const float angle = voiture_.angle + c.volant * PIVOT_BLOQUEE * PAS_S * (c.gaz > 0 ? 1 : -1);
+        if (!collision(voiture_.x, voiture_.y, angle)) voiture_.angle = angle;
+      }
+      return;
+    }
+  }
   const float dx = nx - voiture_.x, dy = ny - voiture_.y;
   const float d = sqrtf(dx * dx + dy * dy);
   if (d < 1e-4f) return;
-  const uint32_t cle = collision(nx, ny, voiture_.angle);
-  if (cle) {  // bloquée : la voiture s'arrête là
-    heurter(cle);
-    voiture_.vx = voiture_.vy = 0;
-    return;
-  }
-  if (d > 0.025f) contact_ = 0;
+  // Déjà dans un obstacle (ne devrait plus arriver) : elle a le droit d'en sortir, sans pénalité
+  if (!poseLibre_) poseLibre_ = collision(nx, ny, voiture_.angle) == 0;
+  if (d > 0.025f && !cle) contact_ = 0;  // vraiment dégagée (glisser le long = même contact)
   const int32_t ancienI = caseDe(voiture_.x), ancienJ = caseDe(voiture_.y);
   voiture_.x = nx;
   voiture_.y = ny;

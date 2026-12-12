@@ -5,6 +5,8 @@
 //             chrono +10 s ; enchaîner les pièces (moins de COMBO_S entre deux) multiplie les
 //             points (x2 à la 3e, x3 à la 5e) ; collision -2 s (puis délai avant la suivante) ;
 //             l'eau et les objets bloquent la voiture.
+//             Dépannage (bouton Valider) : la voiture repart à l'arrêt sur la route la plus
+//             proche, à une place libre, contre DEPANNAGE_S secondes.
 //   FINI    : chrono à zéro.
 // La distance parcourue départage les égalités ; le meilleur combo sert au résumé.
 #include "monde.h"
@@ -19,12 +21,15 @@ constexpr float PENALITE_S = 2;
 constexpr float COMBO_S = 3;
 constexpr float RAYON_PIECE = 5;     // la voiture ramasse une pièce à moins de 5 px
 constexpr int MAX_PRISES = 256;      // pièces ramassées par tour
+constexpr float DEPANNAGE_S = 2;     // coût d'un dépannage
+constexpr float RAYON_DEPANNAGE = 56;  // px : route cherchée autour de la voiture, sinon retour au départ
+constexpr float PIVOT_BLOQUEE = 1.2f;  // rad/s : voiture bloquée qui braque (manœuvre sur place)
 
 enum class Etat : uint8_t { ATTENTE, COURSE, FINI };
 
 // Ce qui s'est passé pendant le dernier actualiser() (sons, affichage)
 enum Evenement : uint8_t {
-  EVT_PIECE = 1, EVT_TRIPLE = 2, EVT_CHRONO = 4, EVT_COLLISION = 8, EVT_DEPART = 16, EVT_FIN = 32
+  EVT_PIECE = 1, EVT_TRIPLE = 2, EVT_CHRONO = 4, EVT_COLLISION = 8, EVT_DEPART = 16, EVT_FIN = 32, EVT_DEPANNAGE = 64
 };
 
 class Tour {
@@ -50,6 +55,13 @@ class Tour {
 
   bool prise(uint32_t cle) const;  // pièce déjà ramassée pendant ce tour ?
 
+  // Dépannage (pendant la course seulement) : voiture à l'arrêt sur la route la plus proche
+  // (hors pont), là où elle tient sans toucher d'obstacle ; au départ si rien autour. false hors course
+  bool depanner();
+
+  // Pose la voiture à l'arrêt en (x, y, angle), sans rien changer d'autre (tests, dépannage)
+  void placer(float x, float y, float angle);
+
   // Règles, publiques pour les tests (appelées par actualiser())
   void ramasser(const Piece& p);
   void heurter(uint32_t cleObstacle);
@@ -69,6 +81,7 @@ class Tour {
   float dernierePiece_ = -100;
   float distance_ = 0;
   uint8_t evenements_ = 0;
+  bool poseLibre_ = true;       // la voiture ne touche aucun obstacle là où elle est
   uint32_t contact_ = 0;        // obstacle touché en ce moment (même choc = une seule pénalité)
   float delaiChoc_ = 0;         // pas de nouvelle pénalité avant la fin de ce délai
   float tempsDepuisChoc_ = 100;

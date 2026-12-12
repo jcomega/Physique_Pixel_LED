@@ -84,7 +84,10 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   convertis en 48 kHz stéréo. Pas de MP3. Les WAV exportés sur Mac ont un bloc de remplissage (FLLR) de ~4 Ko : géré
 - Réseau : noyau::Reseau (lib/noyau/reseau.h), démarré après l'écran et Entrees. Point d'accès PixelLED / pixelled123,
   page data/index.html servie depuis LittleFS, WebSocket /ws. 4 joueurs ; jeton gardé dans le navigateur = même numéro
-  après reconnexion. Commandes -> événements Entrees (joueur 1 à 4), CAL -> recalibrer(). Vers les téléphones : texte(),
+  après reconnexion. Commandes -> événements Entrees (joueur 1 à 4), CAL -> recalibrer(). Flèches envoyées dès l'appui
+  (H, B, G, D -> événement) puis au relâchement (H-…) : flèches gardées enfoncées lues par Entrees::maintenus(joueur)
+  (bits MAINTENU_*), tout relâché à la connexion, à la déconnexion, après 6 s sans nouvelles et quand la page passe en
+  arrière-plan (validé 2026-12-12, téléphone verrouillé compris). Vers les téléphones : texte(),
   texteTous(), deTous(). Présence « P » toutes les 2 s ; muet 6 s -> déconnecté (téléphone verrouillé). Couleurs des
   joueurs identiques dans data/index.html et src/main.cpp. Appeler entretien() environ 1 fois par seconde
 - Jeux : interface noyau::Jeu + Contexte (lib/noyau/jeu.h), jeu construit DANS l'arène par sa fabrique (arène vidée avant

@@ -8,6 +8,8 @@
 // un téléphone qui se reconnecte (mise en veille, page rechargée) retrouve son numéro.
 // Commandes du téléphone -> événements de Entrees (Haut, Bas, Gauche, Droite, Valider, De,
 // Connexion, Deconnexion, Menu) avec le numéro du joueur ; « Recalibrer » -> Entrees::recalibrer().
+// Les flèches partent à l'appui (H, B, G, D) et envoient au relâchement H-, B-, G-, D- : état
+// tenu dans Entrees::maintenus(), tout relâché à la déconnexion ou après DELAI_ABSENCE_MS.
 // Le jeu lit donc les téléphones comme le reste, avec Entrees::prochain().
 //
 // Messages carte -> téléphone (texte du protocole, « type:valeur ») :

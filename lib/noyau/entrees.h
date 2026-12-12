@@ -63,6 +63,16 @@ class Entrees {
 
   Inclinaison inclinaison() const;  // dernière mesure (copie protégée)
 
+  // Flèches des téléphones gardées enfoncées (conduite…) : masque des bits MAINTENU_* du joueur
+  // (1 à MAX_JOUEURS ; 0 pour un autre numéro). Mis à jour par le module Reseau à l'appui et au
+  // relâchement ; tout est relâché quand le téléphone se déconnecte ou se tait (verrouillé).
+  // Chaque appui donne aussi l'événement habituel (Haut, Bas, Gauche, Droite).
+  static constexpr uint8_t MAX_JOUEURS = 4;
+  static constexpr uint8_t MAINTENU_HAUT = 1, MAINTENU_BAS = 2, MAINTENU_GAUCHE = 4, MAINTENU_DROITE = 8;
+  uint8_t maintenus(uint8_t joueur) const;
+  void maintenir(uint8_t joueur, uint8_t bits, bool appuye);  // depuis n'importe quelle tâche
+  void relacherTout(uint8_t joueur);
+
   // Reprend la position « à plat » (carte posée et immobile) sans redémarrer : depuis
   // n'importe quelle tâche. L'inclinaison est invalide (valide = false) jusqu'à ce que
   // 0,5 s de mesures stables soient réunies.
@@ -84,6 +94,7 @@ class Entrees {
   volatile bool recalibrage_ = false;
   volatile float seuilSecousse_ = 0.3f;  // écart à 1 g (0,6 g ne détectait pas assez)
   Inclinaison inclinaison_;
+  uint8_t maintenus_[MAX_JOUEURS + 1] = {};  // indice = numéro du joueur (0 inutilisé)
   mutable portMUX_TYPE verrou_ = portMUX_INITIALIZER_UNLOCKED;
 };
 

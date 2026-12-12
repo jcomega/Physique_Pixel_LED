@@ -13,7 +13,8 @@ h1{font-size:1.3em;margin:.5em}
 .pad{display:grid;grid-template-columns:repeat(3,84px);grid-template-rows:repeat(3,84px);
  gap:8px;justify-content:center;margin:1em auto}
 button{font-size:2em;border:0;border-radius:12px;background:#335;color:#fff;touch-action:manipulation}
-button:active{background:#66c}
+button:active,button.appui{background:#66c}
+.pad button{touch-action:none;-webkit-touch-callout:none}
 .v{background:#383;font-size:1em}
 .large{display:block;width:268px;height:64px;margin:.5em auto;font-size:1.3em}
 .petit{display:block;width:268px;height:40px;margin:.8em auto;font-size:.9em;background:#333}
@@ -66,16 +67,37 @@ function animerDe(v){
   if(++n>8){clearInterval(t);de.textContent=faces[v-1]+' '+v;}
  },60);
 }
-document.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{
- // Retour au menu : quitte le jeu pour tout le monde, donc confirmation
- if(b.dataset.c==='MENU'&&!confirm('Quitter le jeu et revenir au menu pour tous les joueurs ?'))return;
- if(ws&&ws.readyState===1)ws.send(b.dataset.c);
-}));
+function envoyer(c){if(ws&&ws.readyState===1)ws.send(c);}
+// Flèches : message à l'appui (H, B, G, D), puis au relâchement (H-…) : la carte sait qu'elles
+// restent enfoncées (conduite). Pas de clic : l'appui suffit.
+const fleches=[...document.querySelectorAll('.pad button:not(.v)')];
+function relacher(b){
+ if(!b.classList.contains('appui'))return;
+ b.classList.remove('appui');envoyer(b.dataset.c+'-');
+}
+fleches.forEach(b=>{
+ b.addEventListener('pointerdown',e=>{
+  e.preventDefault();b.setPointerCapture(e.pointerId);
+  if(b.classList.contains('appui'))return;
+  b.classList.add('appui');envoyer(b.dataset.c);
+ });
+ for(const ev of ['pointerup','pointercancel','lostpointercapture'])b.addEventListener(ev,()=>relacher(b));
+ b.addEventListener('contextmenu',e=>e.preventDefault());  // appui long : pas de menu du navigateur
+});
+// Autres boutons : au clic
+document.querySelectorAll('button').forEach(b=>{
+ if(fleches.includes(b))return;
+ b.addEventListener('click',()=>{
+  // Retour au menu : quitte le jeu pour tout le monde, donc confirmation
+  if(b.dataset.c==='MENU'&&!confirm('Quitter le jeu et revenir au menu pour tous les joueurs ?'))return;
+  envoyer(b.dataset.c);
+ });
+});
 // Signal de présence : sans lui pendant 6 s (téléphone verrouillé), la carte libère la place
 setInterval(()=>{if(ws&&ws.readyState===1)ws.send('P');},2000);
 // Retour sur la page (déverrouillage) : reconnexion immédiate si la connexion est perdue
 document.addEventListener('visibilitychange',()=>{
- if(document.visibilityState!=='visible')return;
+ if(document.visibilityState!=='visible'){fleches.forEach(relacher);return;}  // arrière-plan : tout relâcher
  if(ws&&ws.readyState===1)ws.send('ID:'+jeton);else connecter();
 });
 connecter();

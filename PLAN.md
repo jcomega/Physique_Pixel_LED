@@ -363,6 +363,26 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
      sortie (`placerEnnemi(rang)`) ; tous à la même vitesse, ils ne se gênent pas ; chaque
      tour repart avec un seul ennemi. Validé sur la carte avec les sons (~67 images/s, arène
      1,5 Mo avec tous les sons).
+10. **Aventure** : portage de *Pixel Road 192*, jeu de voiture vue de dessus fait par
+    l'utilisateur avec Perplexity (carte procédurale infinie, routes, décor, pièces +3 s,
+    chrono de 60 s, collisions, trafic, nuit et police). Étapes envisagées, une PR chacune :
+    0) affichage plein écran rapide ; 1) carte procédurale en tuiles (décor cuit une fois en
+    PSRAM, générée en avance), voiture, pièces, chrono, collisions, puis bascule de l'écran
+    en tâche de fond si la mesure le justifie ; 2) trafic (voitures tournées précalculées) ;
+    3) mélangeur audio dans le noyau (plusieurs voix, boucles, vitesse de lecture pour le
+    moteur) ; 4) nuit, police et sirène. Questions en attente : nom, commandes, joueurs,
+    échelle, activation de la nuit, sons, graphismes.
+    - ✅ 2026-12-12 : **étape 0, affichage plein écran rapide**. Mesures avec un jeu
+      temporaire de défilement plein écran (retiré ensuite, dans l'historique git) :
+      pixel par pixel 18,5 images/s (envoi 35,7 ms) → ligne par ligne 22,6 → paires de
+      lignes (y et y + 32 partagent les mêmes cases du tampon) 25,4 → tables de couleurs
+      précalculées 40,7 (envoi 10,4 ms : c'était le calcul qui limitait, pas la PSRAM
+      octale à 80 MHz) → partage sur les 2 cœurs **50,8 images/s** (envoi 7,2 ms).
+      `afficher()` prend ~7 ms : vidage du cache 1,1 ms et attente de la fin de l'image
+      affichée (jusqu'à 8,3 ms à 120 Hz, impossible à supprimer). Bibliothèque HUB75
+      copiée dans `lib/` (retirée de `lib_deps`) avec `writeRowPair565()` ;
+      `noyau::Ecran::envoyerImage()` (tâche d'aide sur le cœur 0, priorité 1) ;
+      `Jeu::pleinEcran()` (pas d'effacement) ; durée de la bascule dans le journal série.
 
 ### Configuration de l'écran (décidée le 2026-12-06)
 
@@ -380,6 +400,8 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
   que les éléments qui bougent ; un écran entièrement redessiné à chaque image limite
   l'animation à ~26 images/s. Une méthode de dessin plus rapide (par lignes) pourra être
   étudiée dans le noyau, avec ces mesures comme référence.
+- ✅ 2026-12-12 : **envoi rapide d'une image entière** (`Ecran::envoyerImage()`, voir
+  l'étape 10) : ~50 images/s en plein écran au lieu de 18,5.
 
 ## 5. Questions ouvertes
 

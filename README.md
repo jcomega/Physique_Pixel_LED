@@ -86,8 +86,8 @@ Points à retenir :
 - Les exemples sont écrits pour des panneaux de 64 × 32 ou 64 × 64 et un seul panneau :
   il faut adapter les tailles (`128, 64, 2` ici).
 - Ils embarquent une **copie plus ancienne** de la bibliothèque HUB75. Ce projet utilise
-  la version 3.1.3 du registre PlatformIO : ne pas recopier leurs fichiers
-  `ESP32-HUB75-*.cpp/.h`.
+  sa propre copie de la version 3.1.3, légèrement modifiée, dans `lib/` : ne pas recopier
+  leurs fichiers `ESP32-HUB75-*.cpp/.h`.
 - La QMI8658 peut répondre en `0x6B` ou en `0x6A` : l'exemple 08 teste les deux
   adresses (registre WHO_AM_I = `0x05`).
 
@@ -102,8 +102,9 @@ Points à retenir :
    - `lewisxhe/SensorLib` (QMI8658)
    - `adafruit/Adafruit SHTC3 Library`
    - `adafruit/Adafruit GFX Library`
-   - `mrfaptastic/ESP32 HUB75 LED MATRIX PANEL DMA Display` (le dépôt GitHub s'appelle
-     maintenant `mrcodetastic`, mais le registre PlatformIO garde l'ancien nom)
+   - la bibliothèque d'affichage HUB75 n'est **pas** téléchargée : une copie modifiée
+     (v3.1.3 + écriture rapide d'une image entière) est dans `lib/ESP32-HUB75-MatrixPanel-DMA`
+     (voir son `LISEZMOI.md`)
 3. Brancher la carte en USB-C.
 
 ## Compiler et téléverser
@@ -301,7 +302,9 @@ PixelLED/
 - **Pas d'allocation dynamique dans la boucle de rendu** : tout allouer au démarrage.
 - Gros buffers en **PSRAM** : `ps_malloc()` ou `heap_caps_malloc(…, MALLOC_CAP_SPIRAM)`.
 - Répartition FreeRTOS : **rendu sur le cœur 1**, **capteurs et audio sur le cœur 0**.
-- Bibliothèque d'affichage : *ESP32 HUB75 LED MATRIX PANEL DMA Display*, avec
-  `clkphase = false`.
+- Bibliothèque d'affichage : *ESP32 HUB75 LED MATRIX PANEL DMA Display* (copie modifiée dans
+  `lib/ESP32-HUB75-MatrixPanel-DMA`), avec `clkphase = false`.
+- Écran redessiné en entier à chaque image (jeu à défilement) : préparer une image 128 × 128
+  en mémoire et l'envoyer avec `Ecran::envoyerImage()` (~50 images/s en plein écran).
 - Pour ajouter un diagnostic : créer `src/diagnostics/diag_xxx.cpp` et un environnement
   `[env:diag_xxx]` avec `extends = esp32` et `build_src_filter = -<*> +<diagnostics/diag_xxx.cpp>`.

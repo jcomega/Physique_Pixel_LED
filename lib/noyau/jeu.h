@@ -39,8 +39,11 @@ class Jeu {
   virtual void init(Contexte& contexte) = 0;          // charge ce qu'il faut (SD -> arène)
   virtual void evenement(const Evenement& evenement) { (void)evenement; }  // téléphones, bouton, secousse
   virtual void actualiser(uint32_t dtMs) { (void)dtMs; }  // logique, une fois par image
-  virtual void dessiner() = 0;  // l'écran est déjà effacé ; dessiner sans allocation
+  virtual void dessiner() = 0;  // l'écran est déjà effacé (sauf pleinEcran()) ; sans allocation
   virtual void fin() {}         // couper le son…
+  // true : le jeu redessine tout l'écran à chaque image (Ecran::envoyerImage()) ; le programme
+  // principal n'efface alors pas l'écran avant dessiner() (gain de quelques ms)
+  virtual bool pleinEcran() const { return false; }
 
   bool veutQuitter() const { return quitter_; }
 

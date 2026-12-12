@@ -37,6 +37,11 @@ Animations pilotées par accéléromètre, boutons, micros.
 - Le dessin pixel par pixel est lent dans toutes les configs (PSRAM 8 bits : 2,3 µs/pixel, écran complet 38 ms ;
   mémoire interne 6 bits : 1,6 µs/pixel), y compris fillRect via l'écran virtuel ; seuls clearScreen / fillScreen sont
   rapides (1 à 5 ms). Ne redessiner que ce qui change. Mesures : diag_couleurs / diag_couleurs_interne
+- Écran entièrement redessiné à chaque image (jeu à défilement) : image 128x128 RGB565 préparée en mémoire puis
+  Ecran::envoyerImage() (~7 ms, travail partagé avec une tâche d'aide sur le cœur 0, priorité 1) et Jeu::pleinEcran()
+  = true (pas d'effacement) ; mesuré le 2026-12-12 : ~50 images/s en plein écran (18,5 pixel par pixel). Ce qui limitait :
+  le calcul des bits de couleur, pas la PSRAM (octale 80 MHz). afficher() prend ~7 ms (vidage du cache ~1 ms + attente
+  de la fin de l'image affichée, jusqu'à 8,3 ms à 120 Hz : on ne peut pas la supprimer, seulement l'occuper)
 
 ## Build (PlatformIO + pioarduino 55.03.37 = Arduino core 3.3.7)
 - Environnements : diag_capteurs, diag_ecran, diag_ecran_128, diag_audio, diag_sd, diag_sd_debit, diag_sd_debit_psram, diag_wifi, diag_wifi_psram, diag_couleurs, diag_couleurs_interne, pixel (projet principal), native (tests unitaires sur le Mac)
@@ -52,7 +57,9 @@ Animations pilotées par accéléromètre, boutons, micros.
 - Pas d'allocation dynamique dans la boucle de rendu
 - Gros buffers en PSRAM (ps_malloc / heap_caps_malloc MALLOC_CAP_SPIRAM)
 - Rendu sur le cœur 1, capteurs/audio sur le cœur 0 (FreeRTOS)
-- Lib HUB75 : mrcodetastic/ESP32 HUB75 LED MATRIX PANEL DMA Display, clkphase = false
+- Lib HUB75 : mrcodetastic/ESP32 HUB75 LED MATRIX PANEL DMA Display v3.1.3, clkphase = false. COPIE MODIFIÉE dans
+  lib/ESP32-HUB75-MatrixPanel-DMA (retirée de lib_deps) : ajout de writeRowPair565() et preparerTablesLignes(), marqués
+  « Ajout PixelLED » (voir son LISEZMOI.md) ; à reporter si on change de version
 
 ## Multi-jeux
 Architecture, organisation de la microSD et étapes : voir PLAN.md

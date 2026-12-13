@@ -5,6 +5,7 @@
 #include "effets.h"
 
 #include <cmath>
+#include <cstring>
 
 namespace pixelroad {
 
@@ -127,6 +128,32 @@ void Poussiere::emettre(const Voiture& v, Sol sol, bool derapage, float dt) {
     const float vx = -v.vx * 0.15f + (hasard() - 0.5f) * 16, vy = -v.vy * 0.15f + (hasard() - 0.5f) * 16;
     ajouter(x, y, vx, vy, 0.35f + hasard() * 0.35f, couleurs[hasard() < 0.5f ? 0 : 1]);
   }
+}
+
+void Annonces::ajouter(float x, float y, const char* texte, uint16_t couleur) {
+  if (n_ == MAX) {  // la plus vieille (en tête) laisse sa place
+    for (int k = 1; k < MAX; k++) a_[k - 1] = a_[k];
+    n_--;
+  }
+  Annonce& a = a_[n_++];
+  a.x = x;
+  a.y = y;
+  a.age = 0;
+  a.couleur = couleur;
+  strncpy(a.texte, texte, sizeof(a.texte) - 1);
+  a.texte[sizeof(a.texte) - 1] = '\0';
+}
+
+void Annonces::actualiser(float dt) {
+  int garde = 0;  // dans l'ordre d'arrivée
+  for (int k = 0; k < n_; k++) {
+    Annonce a = a_[k];
+    a.age += dt;
+    if (a.age >= DUREE_ANNONCE_S) continue;
+    a.y -= MONTEE_ANNONCE / DUREE_ANNONCE_S * dt;
+    a_[garde++] = a;
+  }
+  n_ = garde;
 }
 
 void Poussiere::actualiser(float dt) {

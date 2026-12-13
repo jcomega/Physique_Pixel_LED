@@ -46,6 +46,32 @@ struct Particule {
   uint16_t couleur;
 };
 
+// Textes des bonus (« +3s +2 », « -2s ») : apparaissent à un endroit du monde, montent de
+// MONTEE_ANNONCE px et disparaissent après DUREE_ANNONCE_S
+constexpr float DUREE_ANNONCE_S = 0.8f;
+constexpr float MONTEE_ANNONCE = 12;
+
+struct Annonce {
+  float x, y;  // px du monde (y monte avec l'âge)
+  float age;   // s
+  uint16_t couleur;
+  char texte[12];
+};
+
+class Annonces {
+ public:
+  static constexpr int MAX = 6;
+  void vider() { n_ = 0; }
+  void ajouter(float x, float y, const char* texte, uint16_t couleur);  // plein : la plus vieille part
+  void actualiser(float dt);
+  int nombre() const { return n_; }
+  const Annonce& annonce(int k) const { return a_[k]; }
+
+ private:
+  Annonce a_[MAX];
+  int n_ = 0;
+};
+
 class Poussiere {
  public:
   static constexpr int MAX = 32;

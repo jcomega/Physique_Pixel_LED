@@ -57,6 +57,9 @@ class Tour {
   float tempsDepuisContact() const { return tempsDepuisContact_; }  // dernier obstacle touché (même sans pénalité)
 
   bool prise(uint32_t cle) const;  // pièce déjà ramassée pendant ce tour ?
+  // Pièce non ramassée la plus proche de la voiture, dans les cases à moins de rayonCases de la
+  // sienne (flèche vers la pièce) ; false si aucune
+  bool piecePlusProche(int rayonCases, Piece& sortie) const;
 
   // Dépannage (pendant la course, seulement si la voiture a touché un obstacle depuis moins de
   // DEPANNAGE_APRES_CONTACT_S, ou n'a pas quitté l'endroit de ce choc : bloquée, sans pousser) :
@@ -108,6 +111,25 @@ class Tour {
     int nbPieces = 0;
   };
   Voisine voisines_[9];
+};
+
+// Même recherche que Tour::piecePlusProche(), étalée : une rangée de cases par appel (sur
+// l'ESP32, les 81 cases d'un coup prennent ~8 ms : petite saccade). Position de la voiture prise
+// au début de chaque passage
+class RecherchePiece {
+ public:
+  // Une rangée ; true quand un passage complet vient de finir (trouvee() et piece() à jour)
+  bool avancer(const Tour& tour, const Monde& monde, int rayonCases);
+  bool trouvee() const { return trouvee_; }
+  const Piece& piece() const { return piece_; }
+
+ private:
+  int rangee_ = 0;  // 0 : nouveau passage
+  int32_t ci_ = 0, cj_ = 0;
+  float x_ = 0, y_ = 0, meilleure_ = -1;
+  Piece enCours_;
+  bool trouvee_ = false;
+  Piece piece_;
 };
 
 }  // namespace pixelroad

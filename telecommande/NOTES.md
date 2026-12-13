@@ -77,7 +77,7 @@ par entrée. Connecteurs SH1.0 3 broches : signal, 3,3 V, masse (ordre supposé)
 - `boot.py` : sur le shield émetteur, interrupteur de gauche **à gauche** à l'allumage (GPIO 0 < 500) = programme Bambu
   d'origine (lignes recopiées telles quelles) ; au centre ou à droite = `pixelled.py`. En cas de doute (carte seule,
   fichier absent, erreur) : Bambu. Revenir à l'origine : recopier le boot.py sauvegardé.
-- `pixelled.py` : LED bleue, mesure du repos des axes à l'allumage, trame de 17 octets diffusée en ESP-NOW 50 fois par
+- `pixelled.py` : LED bleue (blanc faible puis couleur du joueur depuis l'étape 4), mesure du repos des axes à l'allumage, trame de 17 octets diffusée en ESP-NOW 50 fois par
   seconde sur le canal 1 (format dans l'en-tête du fichier).
 - Copie sur la télécommande : `mpremote connect <port> resume fs cp pixelled.py :pixelled.py` puis idem pour boot.py.
   La télécommande et la table ont toutes deux un port `/dev/cu.usbmodem…` : vérifier lequel est la table (ESP32-S3)
@@ -95,7 +95,7 @@ par entrée. Connecteurs SH1.0 3 broches : signal, 3,3 V, masse (ordre supposé)
   poussée, trame en double ignorée, 0,5 s sans trame = tout relâché.
 - `noyau::Reseau` : point d'accès fixé sur le canal 1 (`Reseau::CANAL`), ESP-NOW démarré juste après (pas fatal s'il
   échoue), minuterie de 100 ms pour le silence. Événements avec le **joueur 0** (comme la table) : la télécommande
-  commande le menu et les écrans sans joueur ; elle n'a pas encore de place J1-J4 ni de flèches maintenues lisibles.
+  commande le menu et les écrans sans joueur (remplacé par une place de joueur à l'étape 4).
   Port série : « Telecommande : trames recues », trames reçues/perdues toutes les 2 s, « silence, tout relache ».
 - Essais avec le programme `pixel` (écran, SD, audio, Wi-Fi, un téléphone en même temps) : menu, Labyrinthe, Reglages,
   Test (Dé), appui long = Menu, télécommande éteinte puis rallumée : tout fonctionne ; ~50 trames/s, au plus 1 perdue
@@ -104,10 +104,24 @@ par entrée. Connecteurs SH1.0 3 broches : signal, 3,3 V, masse (ordre supposé)
 - Une fois, juste après un téléversement, la table est restée bloquée (rien sur le port série, injoignable par USB)
   jusqu'à une coupure d'alimentation ; pas reproduit depuis.
 
-## Prochaine étape : 4
-Place de joueur J1 à J4 pour chaque télécommande (comme un téléphone : connexion, déconnexion, flèches maintenues),
-NeoPixel à la couleur du joueur, 2 télécommandes. Puis 5 : commandes analogiques dans Pixel Road. Une étape à la fois,
-accord avant chaque étape.
+## Étape 4 (faite le 2026-12-13) : place de joueur et couleur
+- `noyau::Reseau` : chaque télécommande (`MAX_TELECOMMANDES` = 2) prend une place J1 à J4 avec les mêmes règles qu'un
+  téléphone (`prendrePlace()`, commune) : sa place si elle revient, sinon une jamais prise, sinon une libérée. Jeton =
+  « T » + adresse radio. Événements Connexion / Deconnexion avec son numéro, flèches maintenues lisibles
+  (`Entrees::maintenus`). 0,5 s sans trame : tout relâché ; 3 s (`DELAI_ABSENCE_TELECOMMANDE_MS`) : Deconnexion (abandon
+  dans Pixel Road ; un trou radio plus court ne fait rien perdre). Table pleine : commandes ignorées. Une 3e
+  télécommande est ignorée.
+- Retour vers la télécommande : la table lui envoie en ESP-NOW direct, une fois par seconde, la couleur de son joueur
+  (7 octets : « PL », version 1, joueur, rouge, vert, bleu ; mêmes couleurs que data/index.html).
+- `pixelled.py` : LED blanc faible (8, 8, 8) en attente de place, puis couleur du joueur ; retour au blanc si la table
+  se tait 3 s. Couleur : courbe au carré, au plus `LUMINOSITE_LED` = 80, et composantes sous le quart de la plus forte
+  mises à 0 : sur cette LED, même 5 de vert et de bleu à côté de 80 de rouge donnent du rose.
+- Essais (une seule télécommande, un téléphone) : télécommande J1, téléphone J2 ; Labyrinthe à deux ; Pixel Road conduit
+  au joystick gauche tenu (tour complet) ; éteinte plus de 3 s puis rallumée (deux fois) : Deconnexion puis retour en
+  J1 ; LED rouge franc. 2 télécommandes : prévues dans le code, pas essayées.
+
+## Prochaine étape : 5
+Commandes analogiques dans Pixel Road (joysticks et levier au lieu des flèches tout ou rien). Accord avant de commencer.
 
 ## Sources
 - [Forum Bambu : documentation pour développer](https://forum.bambulab.com/t/where-is-documentation-on-building-applications-for-cyberbrick/172330)

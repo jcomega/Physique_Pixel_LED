@@ -97,12 +97,15 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   programme principal lit les événements et les passe au jeu (Menu = retour au menu, intercepté). Menu (lib/noyau/menu.h) :
   un jeu à la fois, nom/icône lus dans /jeux/<id>/jeu.ini et icone.raw, dernier jeu en NVS ; tous les joueurs commandent.
   Jeux actuels : Labyrinthe, Plateau, Evasion, Pixel Road (en cours), Balles, Test (ancienne démo), Reglages (écran de réglages rangé comme un jeu). Modèle de la SD dans sdcard/, icônes PNG -> .raw avec tools/png2raw.py
-- Télécommande CyberBrick (telecommande/NOTES.md, étape 3 faite) : télécommande « bête » (telecommande/pixelled.py,
+- Télécommande CyberBrick (telecommande/NOTES.md, étapes 3 et 4 faites) : télécommande « bête » (telecommande/pixelled.py,
   MicroPython, état brut en ESP-NOW 50 fois/s, canal 1), interprétée dans lib/telecommande (namespace telecommande,
   testée en native : flèches du joystick gauche avec hystérésis 1200/600 et X retourné, bouton = Valider au relâchement,
   tenu 2 s = Menu, levier droit > 1500 = Dé, doublons ignorés, 0,5 s sans trame = tout relâché). Reçue dans Reseau
-  (point d'accès fixé sur Reseau::CANAL = 1, minuterie de 100 ms pour le silence) ; événements avec le joueur 0
-  (JOUEUR_TELECOMMANDE) en attendant les places J1-J4 (étape 4). Ne jamais ouvrir le port USB de la télécommande
+  (point d'accès fixé sur Reseau::CANAL = 1, minuterie de 100 ms pour le silence) ; étape 4 : chaque
+  télécommande (2 au plus) prend une place J1-J4 comme un téléphone (Reseau::prendrePlace commun, jeton « T » + adresse
+  radio : elle retrouve sa place), Connexion/Deconnexion, flèches maintenues ; 3 s sans trame = Deconnexion ; table
+  pleine = ignorée. La table lui envoie la couleur du joueur 1 fois/s (trame « PL ») : LED blanc faible en attente,
+  puis couleur du joueur (courbe au carré, composantes sous le quart de la plus forte à 0, sinon le rouge paraît rose). Ne jamais ouvrir le port USB de la télécommande
   pendant un essai (la redémarre) ni téléverser dessus (flash chiffrée) : vérifier le port de la table avant d'envoyer
 - BOOT est difficile d'accès : toute commande utile doit passer par les téléphones (BOOT seulement en secours)
 - Labyrinthe : logique pure dans lib/labyrinthe (namespace labyrinthe, testée en native) : génération (parcours en

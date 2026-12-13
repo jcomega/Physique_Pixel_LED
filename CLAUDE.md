@@ -79,8 +79,10 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   stables à 0,02 g près (calculs::MoyenneStable). recalibrer() la reprend sans redémarrer (bouton de la page web)
 - Audio : noyau::Audio (lib/noyau/audio.h), tâche sur le cœur 0, démarrée après Entrees (Wire). Le jeu envoie des ordres
   sans attente : jouer(chemin) en flux depuis la SD, jouer(son) depuis la mémoire (chargerSon() dans l'arène),
-  arreter(), volume(), ecouter() (niveaux des 2 micros, reprend seule après un son). Un seul son à la fois ;
-  HP et micros jamais en même temps. WAV PCM 16 bits, mono/stéréo, 8 à 48 kHz (lib/formats, testée en native),
+  arreter(), volume(), ecouter() (niveaux des 2 micros, reprend seule après un son). Mélangeur de 4 voix pour les
+  sons en mémoire (lib/formats/melangeur.h, testé en native) : jouer(son) = voix 0, jouer(son, voix, volume, boucle),
+  regler(voix, volume, vitesse) à chaque image (valeurs partagées, pas la file), arreterVoix() ; un fichier en flux
+  joue seul (arrête les voix, une voix l'arrête). HP et micros jamais en même temps. WAV PCM 16 bits, mono/stéréo, 8 à 48 kHz (lib/formats, testée en native),
   convertis en 48 kHz stéréo. Pas de MP3. Les WAV exportés sur Mac ont un bloc de remplissage (FLLR) de ~4 Ko : géré
 - Réseau : noyau::Reseau (lib/noyau/reseau.h), démarré après l'écran et Entrees. Point d'accès PixelLED / pixelled123,
   page data/index.html servie depuis LittleFS, WebSocket /ws. 4 joueurs ; jeton gardé dans le navigateur = même numéro
@@ -123,7 +125,7 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   Noms affichés à l'écran sans accent (la police n'en a pas)
 - Sons : liste et usage des fichiers de /sons dans PLAN.md § 2 ; chemins communs (laser, dé, victoire) et aides
   dans lib/noyau/sons.h : sons::charger() (dans l'arène, rien sans SD), sons::jouer(audio, son, dureeMs) (dureeMs > 0 :
-  seulement le début). Un seul son à la fois et micros muets pendant un son : Evasion écoute entre deux sons (coups de
+  seulement le début, voix 0). Micros muets pendant un son : Evasion écoute entre deux sons (coups de
   cœur de 0,35 s plus ou moins rapprochés, ronflement de 1 s) et garde la dernière mesure de bruit pendant un son. Le menu joue le laser depuis l'arène :
   audio.arreter() avant de vider l'arène au lancement d'un jeu
 - Pixel Road (étape 10, en cours) : logique pure dans lib/pixelroad (namespace pixelroad, testée en native) :
@@ -154,10 +156,11 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   d'autant plus vite que la table penche, demi-tour en avançant, pas de marche arrière. Dépannage : Valider du
   joueur du tour, BOOT ou une tape sur le plateau (secousse, flèches comme inclinaison). Voiture dessinée en 12 x 6
   (collision 10 x 5), contour sombre, vitres claires, ombre, à la couleur du joueur ; sons coin01 (pièce),
-  applaudissements (fin du tour et classement), laser (choix). Flèche au bord de l'écran vers la pièce
+  applaudissements (fin du tour et classement), laser (choix) sur la voix 0 ; moteur en boucle (voix 1, volume et
+  vitesse selon régime et gaz, coupé en fin de tour), collision aux chocs pénalisés et test.wav au dépannage (voix 2). Flèche au bord de l'écran vers la pièce
   la plus proche (à sa couleur) quand aucune pièce n'est visible ; « +3s +1 », « +10s +1 », « -2s »
 - Toile (lib/noyau/toile.h) : Adafruit GFX sur une image RGB565 en mémoire (texte, formes) pour les jeux plein
   écran avant envoyerImage() ; texteContour() = texte lisible sur n'importe quel fond
-- Formats (lib/formats, namespace formats, C++ pur sans allocation, testé en native) : wav.h, ini.h (LecteurIni,
+- Formats (lib/formats, namespace formats, C++ pur sans allocation, testé en native) : wav.h, melangeur.h, ini.h (LecteurIni,
   clé=valeur), niveau.h (Niveau : commentaires, en-tête largeur=… hauteur=…, puis grille texte), raw.h (images RGB565
   avec en-tête de 4 octets largeur/hauteur). Les textes sont découpés sur place : les lire avec un '\0' final

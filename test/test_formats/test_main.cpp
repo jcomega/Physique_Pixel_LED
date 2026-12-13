@@ -5,6 +5,7 @@
 #include <cstring>
 #include <vector>
 #include "ini.h"
+#include "melangeur.h"
 #include "niveau.h"
 #include "raw.h"
 #include "wav.h"
@@ -374,6 +375,77 @@ void test_raw_refuses() {
 }
 
 // ---------- Lancement ----------
+// ---------- Mélangeur ----------
+void test_melangeur_silence_et_son_simple() {
+  Melangeur m;
+  int16_t sortie[16];
+  memset(sortie, 0x55, sizeof(sortie));
+  m.remplir(sortie, 8);
+  for (int k = 0; k < 16; k++) TEST_ASSERT_EQUAL_INT16(0, sortie[k]);  // rien : silence
+  TEST_ASSERT_FALSE(m.actif());
+  const int16_t son[4] = {100, -200, 300, -400};  // mono 48 kHz : recopié sur les 2 canaux
+  m.jouer(0, son, 4, 48000, 1);
+  TEST_ASSERT_TRUE(m.actif());
+  m.remplir(sortie, 2);
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 0.5f, m.progression(0));
+  m.remplir(sortie + 4, 6);
+  const int16_t attendu[16] = {100, 100, -200, -200, 300, 300, -400, -400, 0, 0, 0, 0, 0, 0, 0, 0};
+  TEST_ASSERT_EQUAL_INT16_ARRAY(attendu, sortie, 16);
+  TEST_ASSERT_FALSE(m.actif());  // fini tout seul
+}
+
+void test_melangeur_frequence_et_vitesse() {
+  Melangeur m;
+  const int16_t son[4] = {0, 100, 200, 300};
+  int16_t sortie[16];
+  m.jouer(1, son, 4, 24000, 1);  // 24 kHz : 2 trames de sortie par trame, interpolées
+  m.remplir(sortie, 4);
+  TEST_ASSERT_EQUAL_INT16(0, sortie[0]);
+  TEST_ASSERT_EQUAL_INT16(50, sortie[2]);
+  TEST_ASSERT_EQUAL_INT16(100, sortie[4]);
+  TEST_ASSERT_EQUAL_INT16(150, sortie[6]);
+  m.jouer(1, son, 4, 48000, 1);
+  m.regler(1, 1, 2);  // vitesse 2 : une trame sur deux, fini en 2 trames
+  m.remplir(sortie, 3);
+  TEST_ASSERT_EQUAL_INT16(0, sortie[0]);
+  TEST_ASSERT_EQUAL_INT16(200, sortie[2]);
+  TEST_ASSERT_EQUAL_INT16(0, sortie[4]);
+  TEST_ASSERT_FALSE(m.active(1));
+}
+
+void test_melangeur_boucle_volume_stereo() {
+  Melangeur m;
+  const int16_t son[3] = {1000, 2000, 3000};
+  int16_t sortie[16];
+  m.jouer(2, son, 3, 48000, 1, 0.5f, true);  // en boucle, moitié du volume
+  m.remplir(sortie, 7);
+  const int16_t attendu[7] = {500, 1000, 1500, 500, 1000, 1500, 500};
+  for (int k = 0; k < 7; k++) TEST_ASSERT_EQUAL_INT16(attendu[k], sortie[k * 2]);
+  TEST_ASSERT_TRUE(m.active(2));  // une boucle ne s'arrête pas seule
+  m.arreter(2);
+  TEST_ASSERT_FALSE(m.actif());
+  const int16_t stereo[4] = {10, -10, 20, -20};  // 2 trames stéréo : canaux séparés
+  m.jouer(3, stereo, 2, 48000, 2);
+  m.remplir(sortie, 2);
+  const int16_t attenduStereo[4] = {10, -10, 20, -20};
+  TEST_ASSERT_EQUAL_INT16_ARRAY(attenduStereo, sortie, 4);
+}
+
+void test_melangeur_somme_bornee() {
+  Melangeur m;
+  const int16_t fort[2] = {30000, -30000};
+  int16_t sortie[4];
+  m.jouer(0, fort, 2, 48000, 1);
+  m.jouer(1, fort, 2, 48000, 1);
+  m.remplir(sortie, 2);
+  TEST_ASSERT_EQUAL_INT16(32767, sortie[0]);  // pas de retournement
+  TEST_ASSERT_EQUAL_INT16(-32768, sortie[2]);
+  m.jouer(0, nullptr, 0, 48000, 1);  // son vide : voix arrêtée
+  TEST_ASSERT_FALSE(m.active(0));
+  m.jouer(9, fort, 2, 48000, 1);  // voix inexistante : ignorée
+  m.regler(-1, 1, 1);
+}
+
 int lancerTests() {
   UNITY_BEGIN();
   RUN_TEST(test_wav_mono_valide);
@@ -395,6 +467,10 @@ int lancerTests() {
   RUN_TEST(test_niveau_refuses);
   RUN_TEST(test_raw_lecture);
   RUN_TEST(test_raw_refuses);
+  RUN_TEST(test_melangeur_silence_et_son_simple);
+  RUN_TEST(test_melangeur_frequence_et_vitesse);
+  RUN_TEST(test_melangeur_boucle_volume_stereo);
+  RUN_TEST(test_melangeur_somme_bornee);
   return UNITY_END();
 }
 

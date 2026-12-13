@@ -9,6 +9,12 @@ using namespace pixelroad;
 
 namespace {
 const char* const SON_PIECE = "/sons/coin01.wav";
+const char* const SON_MOTEUR = "/sons/moteur.wav";        // en boucle, plus aigu avec la vitesse
+const char* const SON_COLLISION = "/sons/collision.wav";  // choc qui coûte du temps
+const char* const SON_DEPANNAGE = "/sons/test.wav";
+// Voix du mélangeur (la voix 0 garde les sons d'avant : pièce, applaudissements, laser)
+constexpr uint8_t VOIX_MOTEUR = 1, VOIX_EFFET = 2;
+constexpr float REGIME_PX_S = 70;  // vitesse du moteur à fond (comme Pixel Road 192)
 // Inclinaison : angle (degrés) pour les gaz à fond, zone morte autour de la position à plat
 constexpr float ANGLE_MAX = 15.0f, ZONE_MORTE = 2.0f;
 // Conduite absolue : écart (radians) entre la voiture et la direction voulue pour braquer à fond
@@ -65,6 +71,9 @@ void JeuPixelRoad::init(noyau::Contexte& contexte) {
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_PIECE, sonPiece_);
   noyau::sons::charger(*c_->stockage, *c_->arene, noyau::sons::VICTOIRE, sonVictoire_);
   noyau::sons::charger(*c_->stockage, *c_->arene, noyau::sons::FLECHE, sonFleche_);
+  noyau::sons::charger(*c_->stockage, *c_->arene, SON_MOTEUR, sonMoteur_);
+  noyau::sons::charger(*c_->stockage, *c_->arene, SON_COLLISION, sonCollision_);
+  noyau::sons::charger(*c_->stockage, *c_->arene, SON_DEPANNAGE, sonDepannage_);
   Serial.printf("[pixelroad] memoire : image %u Ko, tuiles %u Ko\n", (unsigned)(L * H * 2 / 1024),
                 (unsigned)(Tuiles::tailleMemoire() / 1024));
   nouveauMonde();
@@ -139,6 +148,7 @@ void JeuPixelRoad::commencerTour() {
   recherche_ = RecherchePiece();
   finDepannage_ = -1;
   secondesAnnoncees_ = 0;
+  if (sonMoteur_.donnees) c_->audio->jouer(sonMoteur_, VOIX_MOTEUR, 0.34f, true);  // ralenti
   const uint8_t j = joueurDuTour();
   char texte[96];
   snprintf(texte, sizeof(texte), "Tour de J%u (%d/%d)", j, indiceTour_ + 1, nbParticipants_);
@@ -154,6 +164,7 @@ void JeuPixelRoad::terminerTour(bool abandon) {
   abandons_[indiceTour_] = abandon;
   phase_ = Phase::FinTour;
   finPhase_ = millis() + DUREE_FIN_TOUR_MS;
+  c_->audio->arreterVoix(VOIX_MOTEUR);  // les applaudissements s'entendent seuls
   char texte[64];
   if (abandon) snprintf(texte, sizeof(texte), "J%u : abandon", joueurDuTour());
   else snprintf(texte, sizeof(texte), "J%u : %d points (%d pièces)", joueurDuTour(), tour_.points(), tour_.pieces());
@@ -217,6 +228,7 @@ void JeuPixelRoad::evenement(const noyau::Evenement& e) {
       if (tour_.depanner()) {
         traces_.oublier();  // pas de trait jusqu'au point de dépannage
         finDepannage_ = temps_ + 1.5f;
+        if (sonDepannage_.donnees) c_->audio->jouer(sonDepannage_, VOIX_EFFET, 1.0f);
         const Voiture& v = tour_.voiture();
         camera_.centrer(v);
         Serial.printf("[pixelroad] depannage (%s) : x %.0f y %.0f, %.1f s restantes\n", source, v.x, v.y,
@@ -290,7 +302,17 @@ void JeuPixelRoad::actualiser(uint32_t dtMs) {
       traces_.avancer(v, commande, tour_.sol(), tuiles_);
       poussiere_.emettre(v, tour_.sol(), derape(v, commande, tour_.sol()), dt);
       if (tour_.evenements() & (EVT_PIECE | EVT_TRIPLE | EVT_CHRONO)) noyau::sons::jouer(*c_->audio, sonPiece_);
-      if (tour_.evenements() & EVT_COLLISION) camera_.secouer();
+      if (tour_.evenements() & EVT_COLLISION) {
+        camera_.secouer();
+        if (sonCollision_.donnees) c_->audio->jouer(sonCollision_, VOIX_EFFET, 1.0f);
+      }
+      // Moteur : régime selon la vitesse, plus fort et plus aigu en accélérant (Pixel Road 192)
+      {
+        const float gaz = commande.gaz > 0 ? commande.gaz : 0;
+        const float regime = fminf(1.0f, sqrtf(v.vx * v.vx + v.vy * v.vy) / REGIME_PX_S);
+        c_->audio->regler(VOIX_MOTEUR, fminf(0.78f, 0.34f + 0.27f * regime + 0.12f * gaz),
+                          0.69f + 0.95f * regime + 0.08f * gaz);
+      }
       // Bonus affichés au-dessus de la voiture : temps et points gagnés, temps perdu au choc
       const uint8_t evt = tour_.evenements();
       if (evt & EVT_PIECE) {

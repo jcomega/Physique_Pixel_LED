@@ -167,10 +167,12 @@ Formatée en FAT32.
 Réglages généraux (luminosité, volume…) : dans la mémoire NVS de la carte, pas sur la SD
 (écran Réglages, étape 9). Dernier jeu lancé : NVS aussi.
 
-#### Sons communs (`/sons`, inventaire du 2026-12-07)
+#### Sons communs (`/sons`, inventaire du 2026-12-07, sons de Pixel Road ajoutés le 2026-12-13)
 
 Tous en WAV PCM 16 bits mono 22 050 Hz. Chemins des sons partagés dans `lib/noyau/sons.h`.
-Un seul son à la fois ; les micros se taisent pendant un son et reprennent après.
+Sons en mémoire : mélangeur de 4 voix (`jouer(son)` = voix 0, un son y remplace le précédent) ;
+un fichier lu en continu depuis la SD joue seul. Les micros se taisent pendant un son et
+reprennent après.
 
 | Fichier | Durée | Usage |
 |---|---|---|
@@ -185,7 +187,11 @@ Un seul son à la fois ; les micros se taisent pendant un son et reprennent apr�
 | `correct_answer1.wav` | 1,5 s | libre (ancien son de victoire) ; jeu Test (Valider = son suivant) |
 | `correct_answer3.wav` | 2,5 s | libre ; jeu Test |
 | `blip01.wav` | 0,5 s | libre ; jeu Test |
-| `coin01.wav` | 0,4 s | libre ; jeu Test |
+| `coin01.wav` | 0,4 s | Pixel Road : pièce ramassée ; jeu Test |
+| `moteur.wav` | 0,75 s | Pixel Road : moteur en boucle (voix 1), plus aigu avec la vitesse ; jeu Test : ▲ |
+| `collision.wav` | 0,34 s | Pixel Road : choc qui coûte du temps (voix 2) |
+| `test.wav` | 0,37 s | Pixel Road : dépannage (voix 2) |
+| `sirene.wav` | 2,0 s | Pixel Road, étape 4 (police) : pas encore utilisé |
 
 Formats volontairement simples, lisibles sans bibliothèque supplémentaire :
 
@@ -483,6 +489,16 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
       de la voiture (« +3s +1 », « +10s +1 », « -2s »). La recherche de la pièce d'un coup
       (81 cases) prenait 8 ms sur l'ESP32 (micro-saccades) : étalée sur une rangée par image
       (`RecherchePiece`, ~1,3 ms). ~41 images/s, inchangé.
+    - ✅ 2026-12-13 : **étape 3, sons** (avancée avant le trafic) : icône copiée sur la SD ;
+      sons du jeu d'origine (moteur, collision, sirène, test) dans `/sons`. 3b mélangeur de
+      4 voix (`lib/formats/melangeur.h`, testé en native : volume, boucle, vitesse de lecture,
+      somme bornée) dans `noyau::Audio` : `jouer(son, voix, volume, boucle)`,
+      `regler(voix, volume, vitesse)` à chaque image (sans la file d'ordres), `arreterVoix()` ;
+      essayé dans le jeu Test (▲ = moteur, secousse et dé par-dessus). 3c Pixel Road : moteur
+      au ralenti dès le départ du tour, volume et vitesse de lecture selon le régime et les gaz
+      (formules de Pixel Road 192), coupé à la fin du tour ; collision aux chocs qui coûtent du
+      temps, test.wav au dépannage. Dessin et envoi de l'image inchangés (~38 à 40 images/s
+      en course).
 
 ### Configuration de l'écran (décidée le 2026-12-06)
 

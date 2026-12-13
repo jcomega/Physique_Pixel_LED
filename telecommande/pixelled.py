@@ -11,6 +11,10 @@
 #     (-4095..4095 ; plus la position mesurée à l'allumage)
 #   | interrupteur uint16 brut (0-4095) | boutons (bit 0 = bouton, 1 = appuyé)
 #
+# Retour de la table (7 octets) : "PL" | version (1) | joueur (1-4) | rouge | vert | bleu.
+# La LED prend la couleur du joueur (courbe au carré, au plus LUMINOSITE_LED) ; blanc faible tant que la table n'a pas donné
+# de place (table éteinte, pleine) ou si elle ne dit plus rien depuis SILENCE_TABLE_MS.
+#
 # Ctrl-C (Thonny : Stop) arrête le programme et rend la console.
 import struct
 import time
@@ -24,12 +28,23 @@ CANAL = 1             # même canal que le point d'accès PixelLED (à fixer cô
 PERIODE_MS = 20       # 50 trames par seconde
 VERSION = 1
 DIFFUSION = b"\xff" * 6
+SILENCE_TABLE_MS = 3000  # la table renvoie la couleur chaque seconde
+ATTENTE = (8, 8, 8)      # blanc faible : pas de place
+LUMINOSITE_LED = 80      # composante la plus forte (0-255)
 
 # Broches du shield émetteur (mesurées le 2026-12-13)
 BROCHE_INTERRUPTEUR = 0
 BROCHES_AXES = (1, 2, 3, 4, 5)  # joystick G X, G Y, levier d'épaule, joystick D X, D Y
 BROCHE_BOUTON = 6               # 0 = appuyé
 BROCHE_LED = 8
+
+
+def couleur_led(r, v, b):
+    # Courbe au carré (proche de l'œil), puis composantes sous le quart de la plus forte mises à 0 :
+    # même faibles, elles se voient sur cette LED (rouge 80 + 5 + 5 paraît rose)
+    c = [x * x * LUMINOSITE_LED // (255 * 255) for x in (r, v, b)]
+    plus_forte = max(c)
+    return tuple(x if 4 * x >= plus_forte else 0 for x in c)
 
 
 def adc(broche):
@@ -40,7 +55,8 @@ def adc(broche):
 
 def principal():
     led = NeoPixel(Pin(BROCHE_LED), 1)
-    led[0] = (0, 0, 24)  # bleu faible : mode PixelLED
+    couleur = ATTENTE
+    led[0] = couleur
     led.write()
 
     interrupteur = adc(BROCHE_INTERRUPTEUR)
@@ -67,7 +83,26 @@ def principal():
 
     numero = 0
     prochaine = time.ticks_ms()
+    derniere_table = None  # ticks_ms du dernier message de la table
     while True:
+        # Messages de la table (sans attendre) : couleur du joueur
+        while True:
+            _, message = e.recv(0)
+            if not message:
+                break
+            if len(message) == 7 and message[0:2] == b"PL" and message[2] == 1:
+                derniere_table = time.ticks_ms()
+                nouvelle = couleur_led(message[4], message[5], message[6])
+                if nouvelle != couleur:
+                    couleur = nouvelle
+                    led[0] = couleur
+                    led.write()
+        if (couleur != ATTENTE and derniere_table is not None
+                and time.ticks_diff(time.ticks_ms(), derniere_table) > SILENCE_TABLE_MS):
+            couleur = ATTENTE
+            led[0] = couleur
+            led.write()
+
         valeurs = [a.read() - c for a, c in zip(axes, centres)]
         boutons = 1 if bouton.value() == 0 else 0
         trame = struct.pack("<2sBB5hHB", b"PX", VERSION, numero, *valeurs, interrupteur.read(), boutons)

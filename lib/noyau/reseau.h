@@ -23,9 +23,12 @@
 // Télécommande CyberBrick (telecommande/NOTES.md) : trames ESP-NOW reçues sur le même canal
 // fixe que le point d'accès (CANAL), interprétées par lib/telecommande (flèches du joystick
 // gauche avec état maintenu, bouton = Valider, appui long = Menu, levier vers le haut = Dé).
-// Étape 3 : ses événements portent le numéro JOUEUR_TELECOMMANDE (0, comme la table) ; elle
-// commande le menu et les écrans sans joueur, pas encore une place de joueur. Plus de trame
-// depuis 0,5 s : tout est relâché (vérifié 10 fois par seconde).
+// Chaque télécommande (MAX_TELECOMMANDES au plus) prend une place de joueur comme un téléphone
+// (mêmes règles ; son adresse radio sert de jeton : elle retrouve sa place) : événements Connexion
+// et Deconnexion, flèches maintenues. Plus de trame depuis 0,5 s : tout est relâché ; depuis
+// DELAI_ABSENCE_TELECOMMANDE_MS : Deconnexion (vérifié 10 fois par seconde). Table pleine : ses
+// commandes sont ignorées. La table lui envoie la couleur de son joueur une fois par seconde
+// (trame « PL », version, joueur, rouge, vert, bleu) : la LED de la télécommande la montre.
 //
 // Une seule instance. Démarrer après l'écran (mémoire interne) et après Entrees.
 #include <Arduino.h>
@@ -42,7 +45,7 @@ class Reseau {
  public:
   static constexpr uint8_t MAX_JOUEURS = 4;
   static constexpr uint8_t CANAL = 1;  // canal Wi-Fi fixe : celui de telecommande/pixelled.py
-  static constexpr uint8_t JOUEUR_TELECOMMANDE = 0;  // étape 3 ; places J1 à J4 à l'étape 4
+  static constexpr uint8_t MAX_TELECOMMANDES = 2;
 
   // Démarre LittleFS, le point d'accès Wi-Fi, le serveur web et le WebSocket.
   // Retourne false si le Wi-Fi n'a pas démarré (pageOk() dit si la page a été trouvée).
@@ -59,38 +62,52 @@ class Reseau {
   void texteTous(const char* message);
   void deTous(uint8_t valeur);  // les pages animent le dé puis affichent la valeur
 
-  bool telecommandeActive() const;  // des trames de la télécommande arrivent
-
   // Pour la boucle principale, de temps en temps (≈ 1 fois par seconde) : ferme les
   // connexions muettes depuis DELAI_ABSENCE_MS et libère les connexions fermées ; affiche
   // sur le port série les trames de la télécommande reçues et perdues depuis la fois précédente
   void entretien();
   static constexpr uint32_t DELAI_ABSENCE_MS = 6000;
+  static constexpr uint32_t DELAI_ABSENCE_TELECOMMANDE_MS = 3000;
 
  private:
   struct Joueur {
     char jeton[25] = "";   // identifiant gardé par le navigateur ("" = place jamais prise)
     uint32_t client = 0;   // numéro de connexion WebSocket en cours (0 = déconnecté)
     uint32_t dernierMessage = 0;  // millis() du dernier message reçu
+    uint8_t telecommande = 0;     // 1..MAX_TELECOMMANDES : place tenue par cette télécommande
+  };
+
+  struct Telecommande {
+    bool utilisee = false;   // adresse connue
+    bool appairee = false;   // ajoutée comme destinataire ESP-NOW (pour la couleur)
+    uint8_t adresse[6] = {};
+    uint8_t joueur = 0;      // 0 = pas de place
+    uint32_t derniere = 0;   // millis() de la dernière trame
+    uint32_t couleurEnvoyee = 0;  // millis() du dernier envoi de la couleur
+    telecommande::Interprete interprete;
   };
 
   // Appelées par la tâche réseau (AsyncTCP)
   void surMessage(uint32_t client, const char* message);
   void surDeconnexion(uint32_t client);
   void identifier(uint32_t client, const char* jeton);
+  // Place pour ce jeton (téléphone : client ; télécommande : numéro 1..MAX_TELECOMMANDES), sous
+  // verrou_ : la sienne s'il revient, sinon une jamais prise, sinon une libérée. 0 = plein.
+  // ancienClient : connexion WebSocket qui tenait encore cette place (à fermer).
+  uint8_t prendrePlace(const char* jeton, uint32_t client, uint8_t telecommande, uint32_t& ancienClient);
   uint8_t joueurDuClient(uint32_t client);  // et note l'heure du message
   void envoyer(uint32_t client, const char* type, const char* valeur);
 
   // Télécommande : trame reçue (tâche Wi-Fi), silence vérifié par une minuterie (tâche esp_timer)
   static void surTrame(const esp_now_recv_info_t* info, const uint8_t* donnees, int taille);
   static void surMinuterie(void* moi);
-  void appliquer(const telecommande::Sortie& sortie);  // -> événements et flèches maintenues
+  void appliquer(const telecommande::Sortie& sortie, uint8_t joueur);  // -> événements, flèches
 
   Entrees* entrees_ = nullptr;
   bool pageOk_ = false;
   Joueur joueurs_[MAX_JOUEURS];
-  telecommande::Interprete interprete_;  // protégé par verrou_
-  uint32_t recuesAffichees_ = 0, perduesAffichees_ = 0;  // pour entretien()
+  Telecommande telecommandes_[MAX_TELECOMMANDES];  // protégées par verrou_
+  uint32_t recuesAffichees_ = 0, perduesAffichees_ = 0;  // pour entretien() (toutes les télécommandes)
   mutable portMUX_TYPE verrou_ = portMUX_INITIALIZER_UNLOCKED;
 };
 

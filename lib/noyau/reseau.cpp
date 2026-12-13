@@ -117,25 +117,33 @@ void Reseau::surMessage(uint32_t client, const char* message) {
 }
 
 // Place du joueur : la sienne s'il revient (même jeton), sinon une place jamais prise, sinon
-// une place libérée par un joueur parti. Plus de place : « plein: ».
-void Reseau::identifier(uint32_t client, const char* jeton) {
-  if (!jetonValide(jeton)) return;
+// une place libérée par un joueur parti (ni téléphone ni télécommande). Appelée sous verrou_.
+uint8_t Reseau::prendrePlace(const char* jeton, uint32_t client, uint8_t telecommande, uint32_t& ancienClient) {
   uint8_t joueur = 0;
-  uint32_t ancienClient = 0;
-  portENTER_CRITICAL(&verrou_);
   for (uint8_t i = 0; i < MAX_JOUEURS && !joueur; i++)
     if (strcmp(joueurs_[i].jeton, jeton) == 0) joueur = i + 1;
   for (uint8_t i = 0; i < MAX_JOUEURS && !joueur; i++)
     if (joueurs_[i].jeton[0] == '\0') joueur = i + 1;
   for (uint8_t i = 0; i < MAX_JOUEURS && !joueur; i++)
-    if (joueurs_[i].client == 0) joueur = i + 1;
+    if (joueurs_[i].client == 0 && joueurs_[i].telecommande == 0) joueur = i + 1;
+  ancienClient = 0;
   if (joueur) {
     Joueur& j = joueurs_[joueur - 1];
     ancienClient = j.client;  // même téléphone encore vu connecté (ancienne page) : remplacée
     strlcpy(j.jeton, jeton, sizeof(j.jeton));
     j.client = client;
+    j.telecommande = telecommande;
     j.dernierMessage = millis();
   }
+  return joueur;
+}
+
+// Téléphone qui s'identifie. Plus de place : « plein: ».
+void Reseau::identifier(uint32_t client, const char* jeton) {
+  if (!jetonValide(jeton)) return;
+  uint32_t ancienClient = 0;
+  portENTER_CRITICAL(&verrou_);
+  const uint8_t joueur = prendrePlace(jeton, client, 0, ancienClient);
   portEXIT_CRITICAL(&verrou_);
 
   if (!joueur) {
@@ -154,7 +162,7 @@ void Reseau::surDeconnexion(uint32_t client) {
   uint8_t joueur = 0;
   portENTER_CRITICAL(&verrou_);
   for (uint8_t i = 0; i < MAX_JOUEURS; i++) {
-    if (joueurs_[i].client == client) {
+    if (client && joueurs_[i].client == client) {
       joueurs_[i].client = 0;  // le jeton reste : le joueur retrouvera sa place
       joueur = i + 1;
     }
@@ -183,7 +191,7 @@ uint8_t Reseau::joueurDuClient(uint32_t client) {
 bool Reseau::connecte(uint8_t joueur) const {
   if (joueur < 1 || joueur > MAX_JOUEURS) return false;
   portENTER_CRITICAL(&verrou_);
-  const bool c = joueurs_[joueur - 1].client != 0;
+  const bool c = joueurs_[joueur - 1].client != 0 || joueurs_[joueur - 1].telecommande != 0;
   portEXIT_CRITICAL(&verrou_);
   return c;
 }
@@ -221,30 +229,107 @@ void Reseau::deTous(uint8_t valeur) {
   envoyer(0, "de", v);
 }
 
-void Reseau::surTrame(const esp_now_recv_info_t*, const uint8_t* donnees, int taille) {
+// Couleurs des joueurs 1 à 4 : les mêmes que data/index.html (et lib/noyau/menu.cpp)
+namespace {
+const uint8_t COULEURS[Reseau::MAX_JOUEURS][3] = {{255, 64, 64}, {64, 160, 255}, {64, 255, 64}, {255, 208, 0}};
+}
+
+void Reseau::surTrame(const esp_now_recv_info_t* info, const uint8_t* donnees, int taille) {
   telecommande::Trame trame;
-  if (!instance || taille < 0 || !telecommande::lire(donnees, (size_t)taille, trame)) return;
-  portENTER_CRITICAL(&instance->verrou_);
-  const bool nouvelle = !instance->interprete_.active();
-  const telecommande::Sortie sortie = instance->interprete_.recevoir(trame, millis());
-  portEXIT_CRITICAL(&instance->verrou_);
-  if (nouvelle) Serial.println("Telecommande : trames recues");
-  instance->appliquer(sortie);
+  if (!instance || !info || taille < 0 || !telecommande::lire(donnees, (size_t)taille, trame)) return;
+  Reseau& r = *instance;
+  const uint32_t maintenant = millis();
+  telecommande::Sortie sortie;
+  uint8_t joueur = 0, nouveauJoueur = 0;
+  bool nouvelle = false;
+  portENTER_CRITICAL(&r.verrou_);
+  // Télécommande déjà connue (même adresse), sinon une case libre ; plus de case : ignorée
+  int n = -1;
+  for (int i = 0; i < MAX_TELECOMMANDES && n < 0; i++)
+    if (r.telecommandes_[i].utilisee && memcmp(r.telecommandes_[i].adresse, info->src_addr, 6) == 0) n = i;
+  for (int i = 0; i < MAX_TELECOMMANDES && n < 0; i++) {
+    if (!r.telecommandes_[i].utilisee) {
+      n = i;
+      r.telecommandes_[i].utilisee = true;
+      memcpy(r.telecommandes_[i].adresse, info->src_addr, 6);
+    }
+  }
+  if (n >= 0) {
+    Telecommande& t = r.telecommandes_[n];
+    nouvelle = !t.interprete.active();
+    sortie = t.interprete.recevoir(trame, maintenant);
+    t.derniere = maintenant;
+    if (!t.joueur) {
+      // Jeton = « T » + adresse en hexadécimal : la télécommande retrouve sa place
+      char jeton[14];
+      snprintf(jeton, sizeof(jeton), "T%02X%02X%02X%02X%02X%02X", t.adresse[0], t.adresse[1], t.adresse[2],
+               t.adresse[3], t.adresse[4], t.adresse[5]);
+      uint32_t ancienClient = 0;
+      t.joueur = r.prendrePlace(jeton, 0, (uint8_t)(n + 1), ancienClient);
+      nouveauJoueur = t.joueur;
+      t.couleurEnvoyee = 0;  // couleur envoyée à la prochaine minuterie
+    }
+    joueur = t.joueur;
+  }
+  portEXIT_CRITICAL(&r.verrou_);
+  if (n < 0) return;
+  if (nouvelle) Serial.printf("Telecommande %d : trames recues\n", n + 1);
+  if (nouveauJoueur) {
+    Serial.printf("Telecommande %d : joueur %u\n", n + 1, nouveauJoueur);
+    r.entrees_->relacherTout(nouveauJoueur);
+    r.entrees_->envoyer({TypeEvenement::Connexion, nouveauJoueur});
+  }
+  if (joueur) r.appliquer(sortie, joueur);  // table pleine : commandes ignorées
 }
 
+// Toutes les 100 ms (tâche esp_timer) : silence (tout relâché), déconnexion, couleur envoyée
 void Reseau::surMinuterie(void* moi) {
-  Reseau* r = static_cast<Reseau*>(moi);
-  portENTER_CRITICAL(&r->verrou_);
-  const bool avant = r->interprete_.active();
-  const telecommande::Sortie sortie = r->interprete_.silence(millis());
-  const bool apres = r->interprete_.active();
-  portEXIT_CRITICAL(&r->verrou_);
-  if (avant && !apres) Serial.println("Telecommande : silence, tout relache");
-  r->appliquer(sortie);
+  Reseau& r = *static_cast<Reseau*>(moi);
+  const uint32_t maintenant = millis();
+  for (int n = 0; n < MAX_TELECOMMANDES; n++) {
+    Telecommande& t = r.telecommandes_[n];
+    portENTER_CRITICAL(&r.verrou_);
+    const bool utilisee = t.utilisee;
+    const bool avant = t.interprete.active();
+    const telecommande::Sortie sortie = t.interprete.silence(maintenant);
+    const bool silence = avant && !t.interprete.active();
+    uint8_t joueur = t.joueur, parti = 0;
+    if (joueur && maintenant - t.derniere > DELAI_ABSENCE_TELECOMMANDE_MS) {
+      r.joueurs_[joueur - 1].telecommande = 0;  // le jeton reste : elle retrouvera sa place
+      t.joueur = 0;
+      parti = joueur;
+    }
+    const bool envoyerCouleur = t.joueur && (t.couleurEnvoyee == 0 || maintenant - t.couleurEnvoyee >= 1000);
+    if (envoyerCouleur) t.couleurEnvoyee = maintenant ? maintenant : 1;
+    const bool appairer = utilisee && !t.appairee;
+    portEXIT_CRITICAL(&r.verrou_);
+    if (!utilisee) continue;
+
+    if (silence) Serial.printf("Telecommande %d : silence, tout relache\n", n + 1);
+    if (joueur) r.appliquer(sortie, joueur);
+    if (parti) {
+      Serial.printf("Telecommande %d : deconnectee (joueur %u)\n", n + 1, parti);
+      r.entrees_->relacherTout(parti);
+      r.entrees_->envoyer({TypeEvenement::Deconnexion, parti});
+    }
+    if (appairer) {
+      esp_now_peer_info_t pair = {};
+      memcpy(pair.peer_addr, t.adresse, 6);
+      pair.channel = 0;  // canal actuel (CANAL)
+      pair.ifidx = WIFI_IF_AP;
+      pair.encrypt = false;
+      const esp_err_t e = esp_now_add_peer(&pair);
+      if (e == ESP_OK || e == ESP_ERR_ESPNOW_EXIST) t.appairee = true;  // seule cette tâche l'écrit
+    }
+    if (envoyerCouleur && t.appairee) {
+      const uint8_t* c = COULEURS[t.joueur - 1];
+      const uint8_t message[7] = {'P', 'L', 1, t.joueur, c[0], c[1], c[2]};
+      esp_now_send(t.adresse, message, sizeof(message));
+    }
+  }
 }
 
-void Reseau::appliquer(const telecommande::Sortie& s) {
-  constexpr uint8_t j = JOUEUR_TELECOMMANDE;
+void Reseau::appliquer(const telecommande::Sortie& s, uint8_t j) {
   static const struct {
     uint8_t bit;
     TypeEvenement type;
@@ -252,7 +337,7 @@ void Reseau::appliquer(const telecommande::Sortie& s) {
                  {telecommande::FLECHE_BAS, TypeEvenement::Bas},
                  {telecommande::FLECHE_GAUCHE, TypeEvenement::Gauche},
                  {telecommande::FLECHE_DROITE, TypeEvenement::Droite}};
-  // Bits des flèches = Entrees::MAINTENU_* (sans effet pour le joueur 0 : prévu pour l'étape 4)
+  // Bits des flèches = Entrees::MAINTENU_*
   if (s.relachees) entrees_->maintenir(j, s.relachees, false);
   if (s.appuyees) entrees_->maintenir(j, s.appuyees, true);
   for (const auto& f : fleches)
@@ -262,16 +347,13 @@ void Reseau::appliquer(const telecommande::Sortie& s) {
   if (s.menu) entrees_->envoyer({TypeEvenement::Menu, j});
 }
 
-bool Reseau::telecommandeActive() const {
-  portENTER_CRITICAL(&verrou_);
-  const bool a = interprete_.active();
-  portEXIT_CRITICAL(&verrou_);
-  return a;
-}
-
 void Reseau::entretien() {
+  uint32_t recues = 0, perdues = 0;
   portENTER_CRITICAL(&verrou_);
-  const uint32_t recues = interprete_.recues(), perdues = interprete_.perdues();
+  for (const Telecommande& t : telecommandes_) {
+    recues += t.interprete.recues();
+    perdues += t.interprete.perdues();
+  }
   portEXIT_CRITICAL(&verrou_);
   if (recues != recuesAffichees_)
     Serial.printf("Telecommande : %lu trame(s) recue(s), %lu perdue(s)\n",

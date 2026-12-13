@@ -81,17 +81,23 @@ void JeuPixelRoad::nouveauMonde() {
   monde_.initialiser(graine);
   tour_.commencer(monde_);
   tuiles_.vider();
-  // Les 3 x 3 tuiles autour du départ, d'un coup (mesure)
+  Serial.printf("[pixelroad] monde %lu\n", (unsigned long)graine);
+  preparerDepart();
+}
+
+// Tuiles autour du départ, d'un coup (écran fixe à ce moment : choix, score du tour) : 3 de large
+// x 4 de haut. Le départ est sur la limite entre deux rangées : la voiture qui monte a besoin tout
+// de suite de la rangée du dessus. Au tour suivant, celles du départ ont pu être remplacées
+void JeuPixelRoad::preparerDepart() {
   const Voiture& v = tour_.voiture();
   const int32_t ci = caseDe((int32_t)floorf(v.x)), cj = caseDe((int32_t)floorf(v.y));
   tuiles_.fenetre(ci, cj);
-  const uint32_t t0 = micros();
-  for (int32_t j = cj - 1; j <= cj + 1; j++)
+  const uint32_t avant = tuiles_.nbFinies(), t0 = micros();
+  for (int32_t j = cj - 2; j <= cj + 1; j++)
     for (int32_t i = ci - 1; i <= ci + 1; i++) tuiles_.exiger(i, j);
-  const uint32_t duree = micros() - t0;
+  const uint32_t duree = micros() - t0, faites = tuiles_.nbFinies() - avant;
   finiesAvant_ = tuiles_.nbFinies();
-  Serial.printf("[pixelroad] monde %lu : 9 tuiles en %.1f ms (%.1f ms par tuile)\n", (unsigned long)graine,
-                duree / 1000.0f, duree / 9000.0f);
+  Serial.printf("[pixelroad] depart : %lu tuile(s) a faire sur 12, %.1f ms\n", (unsigned long)faites, duree / 1000.0f);
 }
 
 void JeuPixelRoad::annoncerChoix() {
@@ -122,6 +128,9 @@ void JeuPixelRoad::nouvelleManche() {
 void JeuPixelRoad::commencerTour() {
   phase_ = Phase::Course;
   tour_.commencer(monde_);  // même monde pour tous : retour au départ, chrono plein
+  preparerDepart();
+  traces_.oublier();
+  poussiere_.vider();
   finDepannage_ = -1;
   secondesAnnoncees_ = 0;
   const uint8_t j = joueurDuTour();
@@ -129,8 +138,8 @@ void JeuPixelRoad::commencerTour() {
   snprintf(texte, sizeof(texte), "Tour de J%u (%d/%d)", j, indiceTour_ + 1, nbParticipants_);
   c_->reseau->texteTous(texte);
   if (j)
-    c_->reseau->texte(j, parInclinaison_ ? "À toi ! Penche la table vers l'avant pour partir. Valider = dépannage (-2 s)"
-                                         : "À toi ! Garde ▲ enfoncé pour partir. Valider = dépannage (-2 s)");
+    c_->reseau->texte(j, parInclinaison_ ? "À toi ! Penche la table vers où tu veux aller. Coincé : tape sur le plateau ou Valider"
+                                         : "À toi ! Garde ▲ enfoncé pour partir. Coincé : Valider ou tape sur le plateau");
 }
 
 void JeuPixelRoad::terminerTour(bool abandon) {
@@ -197,11 +206,18 @@ void JeuPixelRoad::evenement(const noyau::Evenement& e) {
       // ou une tape sur le plateau (secousse), pratique quand on a les mains sur la table
       const bool secousse = e.type == TypeEvenement::Secousse;
       const bool sienne = joueurDuTour() == 0 || e.joueur == joueurDuTour() || e.type == TypeEvenement::Bouton;
-      if (((valider && sienne) || secousse) && tour_.depanner()) {
+      if (!((valider && sienne) || secousse) || tour_.etat() != Etat::COURSE) break;
+      const char* source = secousse ? "secousse" : "Valider";
+      if (tour_.depanner()) {
+        traces_.oublier();  // pas de trait jusqu'au point de dépannage
         finDepannage_ = temps_ + 1.5f;
         const Voiture& v = tour_.voiture();
-        Serial.printf("[pixelroad] depannage (%s) : x %.0f y %.0f, %.1f s restantes\n",
-                      secousse ? "secousse" : "Valider", v.x, v.y, tour_.temps());
+        Serial.printf("[pixelroad] depannage (%s) : x %.0f y %.0f, %.1f s restantes\n", source, v.x, v.y,
+                      tour_.temps());
+      } else {
+        // Refusé : pas de choc récent, et loin du dernier choc (tape involontaire en roulant)
+        Serial.printf("[pixelroad] depannage refuse (%s) : pas de choc depuis %.0f s ni a moins de %.0f px\n",
+                      source, DEPANNAGE_APRES_CONTACT_S, DEPANNAGE_PRES_DU_CHOC);
       }
       break;
     }
@@ -259,7 +275,12 @@ void JeuPixelRoad::actualiser(uint32_t dtMs) {
         terminerTour(true);
         break;
       }
-      tour_.actualiser(dt, lireCommande());
+      const Commande commande = lireCommande();
+      tour_.actualiser(dt, commande);
+      // Traces de pneus (dans les tuiles) et poussière selon le sol sous la voiture
+      const Voiture& v = tour_.voiture();
+      traces_.avancer(v, commande, tour_.sol(), tuiles_);
+      poussiere_.emettre(v, tour_.sol(), derape(v, commande, tour_.sol()), dt);
       if (tour_.evenements() & (EVT_PIECE | EVT_TRIPLE | EVT_CHRONO)) noyau::sons::jouer(*c_->audio, sonPiece_);
       if (tour_.etat() == Etat::FINI) {
         terminerTour(false);
@@ -284,6 +305,7 @@ void JeuPixelRoad::actualiser(uint32_t dtMs) {
     default:
       break;
   }
+  poussiere_.actualiser(dt);  // aussi après la course : les dernières particules retombent
   preparerTuiles();
   journal();
 }
@@ -316,6 +338,7 @@ void JeuPixelRoad::dessiner() {
   const uint32_t t0 = micros();
   assembler(ox, oy);
   dessinerPieces(ox, oy);
+  dessinerPoussiere(ox, oy);
   dessinerVoiture(ox, oy);
   switch (phase_) {
     case Phase::Choix: dessinerChoix(); break;
@@ -331,6 +354,9 @@ void JeuPixelRoad::dessiner() {
 
 // Copie des tuiles visibles dans l'image (ligne par ligne, par morceaux de tuile)
 void JeuPixelRoad::assembler(int32_t ox, int32_t oy) {
+  // Eau animée : nuances des 4 repères pour cette image ; les tuiles sans eau sont copiées d'un bloc
+  uint16_t eau[4];
+  couleursEau(temps_, eau);
   for (int16_t y = 0; y < H; y++) {
     const int32_t wy = oy + y, tj = caseDe(wy), ly = wy - tj * CASE;
     uint16_t* ligne = image_ + y * L;
@@ -339,9 +365,11 @@ void JeuPixelRoad::assembler(int32_t ox, int32_t oy) {
       const int32_t wx = ox + x, ti = caseDe(wx), lx = wx - ti * CASE;
       int16_t n = (int16_t)(CASE - lx);
       if (n > L - x) n = L - x;
-      const uint16_t* tuile = tuiles_.pixels(ti, tj);
-      if (tuile) memcpy(ligne + x, tuile + ly * CASE + lx, n * sizeof(uint16_t));
-      else memset(ligne + x, 0, n * sizeof(uint16_t));
+      bool avecEau = false;
+      const uint16_t* tuile = tuiles_.pixels(ti, tj, &avecEau);
+      if (!tuile) memset(ligne + x, 0, n * sizeof(uint16_t));
+      else if (avecEau) copierAvecEau(ligne + x, tuile + ly * CASE + lx, n, eau);
+      else memcpy(ligne + x, tuile + ly * CASE + lx, n * sizeof(uint16_t));
       x += n;
     }
   }
@@ -384,27 +412,57 @@ void JeuPixelRoad::dessinerPieces(int32_t ox, int32_t oy) {
 
 // Voiture vue de dessus (10 x 5 px tournée), à la couleur du joueur du tour : capot, pare-brise,
 // toit, lunette, phares
+// Particules de poussière (sous la voiture) : 2 x 2 px quand elles sont jeunes, puis 1 px
+void JeuPixelRoad::dessinerPoussiere(int32_t ox, int32_t oy) {
+  for (int k = 0; k < poussiere_.nombre(); k++) {
+    const Particule& p = poussiere_.particule(k);
+    const int px = (int)floorf(p.x) - ox, py = (int)floorf(p.y) - oy;
+    const int taille = p.age < p.duree * 0.4f ? 2 : 1;
+    for (int a = 0; a < taille; a++)
+      for (int b = 0; b < taille; b++)
+        if (px + b >= 0 && py + a >= 0 && px + b < L && py + a < H) image_[(py + a) * L + px + b] = p.couleur;
+  }
+}
+
 void JeuPixelRoad::dessinerVoiture(int32_t ox, int32_t oy) {
+  // Dessinée plus grande que sa boîte de collision (12 x 6 px au lieu de 10 x 5) pour être bien visible,
+  // avec un contour sombre, des vitres claires et une ombre portée vers le bas à droite
+  constexpr float DEMI_L = 6, DEMI_LARG = 3, CONTOUR = 0.8f, OMBRE = 1.5f;
   const Voiture& v = tour_.voiture();
   const float cx = v.x - ox, cy = v.y - oy;
   const float fx = sinf(v.angle), fy = -cosf(v.angle);  // vers l'avant
   const float rx = cosf(v.angle), ry = sinf(v.angle);   // vers la droite
   const uint8_t j = phase_ == Phase::Course || phase_ == Phase::FinTour ? joueurDuTour() : 0;
   const uint16_t carrosserie = couleurJoueur(j, 0.9f), cote = couleurJoueur(j, 0.55f), toit = couleurJoueur(j, 1, 0.3f);
-  const uint16_t vitre = rgb565(40, 50, 75), phare = rgb565(255, 250, 200), feu = rgb565(120, 0, 0);
-  for (int py = (int)floorf(cy - 7); py <= (int)ceilf(cy + 7); py++)
-    for (int px = (int)floorf(cx - 7); px <= (int)ceilf(cx + 7); px++) {
+  const uint16_t vitre = rgb565(150, 210, 255), reflet = rgb565(220, 240, 255), lunette = rgb565(110, 170, 225),
+                 phare = rgb565(255, 250, 200), feu = rgb565(200, 20, 20), contour = rgb565(20, 20, 28);
+  const int x0 = (int)floorf(cx - DEMI_L - CONTOUR), x1 = (int)ceilf(cx + DEMI_L + CONTOUR + OMBRE);
+  const int y0 = (int)floorf(cy - DEMI_L - CONTOUR), y1 = (int)ceilf(cy + DEMI_L + CONTOUR + OMBRE);
+  // Ombre : le sol assombri sous la voiture décalée
+  for (int py = y0; py <= y1; py++)
+    for (int px = x0; px <= x1; px++) {
+      if (px < 0 || py < 0 || px >= L || py >= H) continue;
+      const float dx = px + 0.5f - cx - OMBRE, dy = py + 0.5f - cy - OMBRE;
+      const float u = dx * fx + dy * fy, s = dx * rx + dy * ry;
+      if (fabsf(u) > DEMI_L + 0.3f || fabsf(s) > DEMI_LARG + 0.3f) continue;
+      const uint16_t c = image_[py * L + px];  // r, g, b x 0,45
+      image_[py * L + px] = (uint16_t)(((((c >> 11) & 31) * 29 / 64) << 11) | ((((c >> 5) & 63) * 29 / 64) << 5) |
+                                       ((c & 31) * 29 / 64));
+    }
+  for (int py = y0; py <= y1; py++)
+    for (int px = x0; px <= x1; px++) {
       if (px < 0 || py < 0 || px >= L || py >= H) continue;
       const float dx = px + 0.5f - cx, dy = py + 0.5f - cy;
-      const float u = dx * fx + dy * fy, s = dx * rx + dy * ry;  // u : avant/arrière, s : côté
-      if (fabsf(u) > DEMI_LONGUEUR || fabsf(s) > DEMI_LARGEUR) continue;
-      uint16_t c = carrosserie;
-      if (u > 4.2f) c = fabsf(s) > 1.0f ? phare : carrosserie;
-      else if (u < -4.2f) c = fabsf(s) > 1.0f ? feu : cote;
-      else if (u > 1.2f && u < 2.8f) c = vitre;     // pare-brise
-      else if (u < -2.4f && u > -3.8f) c = vitre;   // lunette arrière
-      else if (u >= -2.4f && u <= 1.2f) c = fabsf(s) > 1.8f ? cote : toit;
-      else if (fabsf(s) > 1.9f) c = cote;
+      const float u = dx * fx + dy * fy, s = dx * rx + dy * ry;  // u : avant/arrière, s : côté (> 0 à droite)
+      if (fabsf(u) > DEMI_L + CONTOUR || fabsf(s) > DEMI_LARG + CONTOUR) continue;
+      uint16_t c;
+      if (fabsf(u) > DEMI_L || fabsf(s) > DEMI_LARG) c = contour;
+      else if (u > 5.0f) c = fabsf(s) > 1.4f ? phare : carrosserie;
+      else if (u < -5.0f) c = fabsf(s) > 1.4f ? feu : cote;
+      else if (u > 1.0f && u < 2.8f) c = fabsf(s) > 2.2f ? cote : (s < -0.5f ? reflet : vitre);  // pare-brise
+      else if (u < -2.6f && u > -4.2f) c = fabsf(s) > 2.2f ? cote : lunette;                     // lunette arrière
+      else if (u >= -2.6f && u <= 1.0f) c = fabsf(s) > 2.0f ? cote : toit;
+      else c = fabsf(s) > 2.2f ? cote : carrosserie;
       image_[py * L + px] = c;
     }
 }
@@ -455,7 +513,7 @@ void JeuPixelRoad::dessinerCourse() {
   if (t >= 10) snprintf(texte, sizeof(texte), "%d", (int)ceilf(t));
   else snprintf(texte, sizeof(texte), "%.1f", t);
   toile_.texteContour(2, 2, texte, t < 10 ? ROUGE : BLANC, NOIR);
-  if (temps_ < finDepannage_) toile_.texteContour(2, 12, "-2 s", ROUGE, NOIR);
+  if (temps_ < finDepannage_) toile_.texteContour(2, 12, "Depannage", ORANGE, NOIR);
   // Points en haut à droite, combo dessous
   snprintf(texte, sizeof(texte), "%d", tour_.points());
   toile_.texteContour(L - 2 - toile_.largeurTexte(texte), 2, texte, JAUNE, NOIR);

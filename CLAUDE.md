@@ -131,19 +131,27 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   même graine = même monde ; un Monde par tâche, cache interne), voiture.h (conduire() à pas fixe de 1/120 s,
   adhérence selon le sol), tour.h (Tour : chrono 60 s dès la première accélération, pièces, combo, collisions ;
   la voiture glisse le long de l'eau et des objets, pivote sur place si bloquée ; depanner() = route la plus proche
-  où la voiture tient dans les 8 directions, ici et à MARGE_DEPANNAGE px autour (sinon dans une direction), -2 s).
+  où la voiture tient dans les 8 directions, ici et à MARGE_DEPANNAGE px autour (sinon dans une direction), gratuit,
+  seulement 3 s après un choc ou à moins de 12 px de ce choc (bloquée sans pousser), un par choc).
   Champs de bruit calculés sur une maille de 8 px puis interpolés (cache) ; ZoneSol = sol d'une tuile d'un coup,
   identique à sol() (test). Sur l'ESP32 : sol() ≈ 14 µs, tuile 64 x 64 ≈ 35 ms (2026-12-12). tuiles.h : 25 tuiles
   RGB565 (sol + décor peints) autour de la caméra, préparées 2 lignes à la fois (4 ms par image, vers où roule la
-  voiture) ; exiger() finit d'un coup une tuile visible pas prête (« urgence »). Bibliothèque compilée en -O2
+  voiture) ; exiger() finit d'un coup une tuile visible pas prête (« urgence »). Décor peint dans les tuiles :
+  ombres portées vers le bas à droite (longueur selon la hauteur, aussi celles des cases voisines), façades des
+  bâtiments ; eau = 4 couleurs repères (EAU_REPERE + phase) remplacées à l'assemblage (copierAvecEau, tuiles avec
+  eau seulement) : vagues sans refaire les tuiles. effets.h : traces de pneus peintes dans les tuiles
+  (Tuiles::marquer, couleur fixe par sol, jamais sur le décor, l'eau ni les ponts ; toujours sur les sols meubles,
+  en dérapant ailleurs : seuils mesurés avec conduire()) et poussière (32 particules au plus). Au départ de chaque
+  monde et de chaque tour : 3 x 4 tuiles prêtes d'un coup (départ sur la limite de deux rangées). Bibliothèque compilée en -O2
   (#pragma, seulement sur l'ESP32). Jeu src/jeux/pixelroad/ (1c-2) : choix des commandes sur l'écran avant la manche
   (flèches ou inclinaison, ◀ ▶ puis Valider), chacun son tour dans le même monde (joueurs connectés au début),
   téléphone déconnecté = abandon (0 point), score du tour 3 s, classement aux points (égalité : distance) ;
   Valider = rejouer dans un nouveau monde, dé = retour au choix. Flèches : seulement celles du joueur du tour.
   Inclinaison = conduite absolue (repère de l'écran, comme la bille) : la voiture va vers le côté le plus bas,
   d'autant plus vite que la table penche, demi-tour en avançant, pas de marche arrière. Dépannage : Valider du
-  joueur du tour, BOOT ou une tape sur le plateau (secousse, flèches comme inclinaison). Voiture à la couleur
-  du joueur ; sons coin01 (pièce), applaudissements (fin du tour et classement), laser (choix)
+  joueur du tour, BOOT ou une tape sur le plateau (secousse, flèches comme inclinaison). Voiture dessinée en 12 x 6
+  (collision 10 x 5), contour sombre, vitres claires, ombre, à la couleur du joueur ; sons coin01 (pièce),
+  applaudissements (fin du tour et classement), laser (choix)
 - Toile (lib/noyau/toile.h) : Adafruit GFX sur une image RGB565 en mémoire (texte, formes) pour les jeux plein
   écran avant envoyerImage() ; texteContour() = texte lisible sur n'importe quel fond
 - Formats (lib/formats, namespace formats, C++ pur sans allocation, testé en native) : wav.h, ini.h (LecteurIni,

@@ -5,9 +5,12 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <initializer_list>
+#include <vector>
 
 #include "bruit.h"
+#include "effets.h"
 #include "monde.h"
 #include "tour.h"
 #include "tuiles.h"
@@ -326,7 +329,7 @@ void test_jamais_coincee_sur_un_pont() {
     coincees++;
     const float temps = t.temps();
     TEST_ASSERT_TRUE(t.depanner());
-    TEST_ASSERT_FLOAT_WITHIN(0.01f, temps - DEPANNAGE_S, t.temps());
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, temps, t.temps());  // gratuit
     const Voiture& v = t.voiture();
     TEST_ASSERT_EQUAL_UINT32(0, t.collision(v.x, v.y, v.angle));
     TEST_ASSERT_TRUE(estRoute(m.sol(v.x, v.y)));
@@ -344,10 +347,40 @@ void test_depannage_seulement_en_course() {
   m.initialiser(GRAINE);
   static Tour t;
   t.commencer(m);
+  t.heurter(1);
   TEST_ASSERT_FALSE(t.depanner());  // pas encore partie
   t.actualiser(0.1f, {1, 0});
+  t.heurter(1);
   TEST_ASSERT_TRUE(t.depanner());
   TEST_ASSERT_TRUE(t.evenements() & EVT_DEPANNAGE);
+}
+
+// Dépannage : seulement après avoir touché un obstacle depuis moins de 3 s, ou sans avoir quitté
+// l'endroit du choc (une tape involontaire en roulant librement est ignorée), et un seul par contact
+void test_depannage_seulement_apres_un_contact() {
+  static Monde m;
+  m.initialiser(GRAINE);
+  static Tour t;
+  t.commencer(m);
+  t.actualiser(0.1f, {1, 0});
+  const float temps = t.temps();
+  TEST_ASSERT_FALSE(t.depanner());  // aucun obstacle touché
+  TEST_ASSERT_EQUAL_FLOAT(temps, t.temps());
+  t.heurter(1);
+  for (float s = 0; s < DEPANNAGE_APRES_CONTACT_S - 0.2f; s += 0.05f) t.actualiser(0.05f, {});
+  TEST_ASSERT_TRUE(t.depanner());   // contact récent
+  TEST_ASSERT_FALSE(t.depanner());  // pas deux fois pour le même contact
+  // Bloquée sans pousser : le choc est ancien mais la voiture n'a pas bougé (relevé sur la carte :
+  // arrêtée contre l'eau, 25 Valider refusés)
+  t.heurter(1);
+  for (float s = 0; s < 10; s += 0.05f) t.actualiser(0.05f, {});
+  TEST_ASSERT_TRUE(t.depanner());
+  // Choc ancien et voiture repartie loin : refusé (tape involontaire en roulant)
+  t.heurter(1);
+  const Voiture v = t.voiture();
+  t.placer(v.x + 20, v.y, v.angle);
+  for (float s = 0; s < DEPANNAGE_APRES_CONTACT_S + 0.2f; s += 0.05f) t.actualiser(0.05f, {});
+  TEST_ASSERT_FALSE(t.depanner());
 }
 
 // Conduite absolue à l'inclinaison (comme le jeu) : va vers (dx, dy) de l'écran, gaz à fond
@@ -375,6 +408,7 @@ void test_depannage_vers_un_endroit_degage() {
       t.commencer(m);
       t.actualiser(0.01f, {1, 0});
       t.placer(l.x, l.y, a * 3.14159265f / 8);
+      t.heurter(1);  // coincée contre l'obstacle
       TEST_ASSERT_TRUE(t.depanner());
       // Elle doit s'éloigner du point de dépannage (avant : 0 à 4 px en 5 s, dans la plupart des cas) ;
       // plus loin, elle peut encore se bloquer (pont étroit pris de travers) : un nouveau dépannage la sortira
@@ -477,6 +511,160 @@ void test_duree_de_generation() {
 namespace {
 // Mémoire des tuiles (grosse : statique)
 alignas(8) uint8_t memoireTuiles[sizeof(uint8_t) * 400000];
+}
+
+// Eau animée : les repères ne marquent que l'eau du sol de la tuile (aucune couleur du décor ou des
+// ombres ne tombe dessus par hasard), et ils sont remplacés par la nuance de leur phase à la copie
+void test_eau_animee() {
+  static Monde m;
+  m.initialiser(GRAINE);
+  static uint8_t sols[COTE_SOL * COTE_SOL];
+  static uint16_t pixels[CASE * CASE], copie[CASE * CASE];
+  static ZoneSol zone;
+  int eau = 0, reperes = 0, tuilesAvecEau = 0;
+  for (int j = -6; j <= 6; j++)
+    for (int i = -6; i <= 6; i++) {
+      zone.preparer(m, i * CASE - 1 + 0.5f, j * CASE - 1 + 0.5f, COTE_SOL, COTE_SOL);
+      zone.lignes(0, COTE_SOL, sols);
+      peindreTuile(m, i, j, sols, pixels);
+      bool avecEau = false;
+      for (int y = 0; y < CASE; y++)
+        for (int x = 0; x < CASE; x++) {
+          const Sol s = (Sol)sols[(y + 1) * COTE_SOL + x + 1];
+          const bool repere = estEau(pixels[y * CASE + x]);
+          if (repere) TEST_ASSERT_EQUAL_INT((int)Sol::EAU, (int)s);
+          eau += s == Sol::EAU;
+          reperes += repere;
+          avecEau |= repere;
+        }
+      tuilesAvecEau += avecEau;
+      uint16_t couleurs[4];
+      couleursEau(0.3f, couleurs);
+      // Morceaux de toutes les longueurs, alignés ou non (comme l'assemblage de l'écran)
+      for (int debut = 0; debut < 4; debut++)
+        for (int n : {0, 1, 2, 3, 7, 63 - debut}) {
+          copierAvecEau(copie + debut, pixels + 64 + debut, n, couleurs);
+          for (int p = 0; p < n; p++) {
+            const uint16_t c = pixels[64 + debut + p];
+            TEST_ASSERT_EQUAL_UINT16(estEau(c) ? couleurs[c & 3] : c, copie[debut + p]);
+          }
+        }
+      copierAvecEau(copie, pixels, CASE * CASE, couleurs);
+      for (int p = 0; p < CASE * CASE; p++)
+        TEST_ASSERT_EQUAL_UINT16(estEau(pixels[p]) ? couleurs[pixels[p] & 3] : pixels[p], copie[p]);
+    }
+  printf("  %d tuiles avec de l'eau, %d pixels d'eau dont %d animes\n", tuilesAvecEau, eau, reperes);
+  TEST_ASSERT_GREATER_THAN(0, tuilesAvecEau);
+  TEST_ASSERT_GREATER_THAN(eau / 2, reperes);  // la plupart (hors rives et reflets)
+}
+
+// Traces : légères sur la neige et le sable dès qu'on roule, gomme sur la route seulement en
+// dérapant ou en freinant fort, rien sur l'eau ni les ponts ; roues arrière derrière le centre
+void test_traces_selon_le_sol() {
+  Voiture v;
+  v.vy = -40;  // tout droit vers le haut (angle 0)
+  const Commande droit{1, 0}, frein{-1, 0};
+  TEST_ASSERT_EQUAL(GenreTrace::AUCUNE, trace(v, droit, Sol::GRANDE_ROUTE));
+  TEST_ASSERT_EQUAL(GenreTrace::LEGERE, trace(v, droit, Sol::NEIGE));
+  TEST_ASSERT_EQUAL(GenreTrace::LEGERE, trace(v, droit, Sol::SABLE));
+  TEST_ASSERT_EQUAL(GenreTrace::AUCUNE, trace(v, droit, Sol::HERBE));
+  TEST_ASSERT_EQUAL(GenreTrace::GOMME, trace(v, frein, Sol::GRANDE_ROUTE));
+  TEST_ASSERT_EQUAL(GenreTrace::AUCUNE, trace(v, frein, Sol::PONT));
+  Voiture glisse;
+  glisse.vx = 30;  // de travers
+  TEST_ASSERT_EQUAL(GenreTrace::GOMME, trace(glisse, droit, Sol::ROUTE));
+  TEST_ASSERT_EQUAL(GenreTrace::LEGERE, trace(glisse, droit, Sol::HERBE));
+  TEST_ASSERT_EQUAL(GenreTrace::AUCUNE, trace(glisse, droit, Sol::EAU));
+  TEST_ASSERT_EQUAL(GenreTrace::AUCUNE, trace(Voiture(), droit, Sol::NEIGE));  // à l'arrêt
+  const Roues r = rouesArriere(Voiture());
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, ROUE_ARRIERE, r.gy);
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, -ECART_ROUES, r.gx);
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, ECART_ROUES, r.dx);
+}
+
+// Traces avec la vraie physique : 2 s tout droit à fond puis 1 s volant à fond, sur chaque sol.
+// (Avant : seuil de dérapage de 12 px/s jamais atteint sur la route, l'herbe ni les chemins)
+void test_traces_avec_la_conduite() {
+  struct Attendu { Sol sol; bool toutDroit, enVirage; };
+  const Attendu attendus[] = {{Sol::GRANDE_ROUTE, false, true}, {Sol::ROUTE, false, true}, {Sol::BETON, false, true},
+                              {Sol::CHEMIN, true, true},        {Sol::TERRE, true, true},  {Sol::CHAMP, true, true},
+                              {Sol::SABLE, true, true},         {Sol::NEIGE, true, true},  {Sol::HERBE, false, true},
+                              {Sol::GLACE, false, true}};
+  for (const Attendu& a : attendus) {
+    Voiture v;
+    int droit = 0, virage = 0;
+    for (int k = 0; k < 240; k++) {
+      conduire(v, {1, 0}, a.sol, PAS_S);
+      droit += trace(v, {1, 0}, a.sol) != GenreTrace::AUCUNE;
+    }
+    for (int k = 0; k < 120; k++) {
+      conduire(v, {1, 1}, a.sol, PAS_S);
+      virage += trace(v, {1, 1}, a.sol) != GenreTrace::AUCUNE;
+    }
+    char message[64];
+    snprintf(message, sizeof(message), "sol %d : %d pas tout droit, %d en virage", (int)a.sol, droit, virage);
+    TEST_ASSERT_TRUE_MESSAGE(a.toutDroit ? droit > 200 : droit == 0, message);
+    TEST_ASSERT_TRUE_MESSAGE(a.enVirage ? virage > 30 : virage == 0, message);
+  }
+}
+
+// Marquer : seulement le sol nu d'une tuile prête (ni décor, ni ombre, ni eau), couleur fixe
+// (repasser ne change rien)
+void test_marquer_les_tuiles() {
+  static Monde m;
+  m.initialiser(GRAINE);
+  static std::vector<uint8_t> mem(Tuiles::tailleMemoire());
+  static Tuiles t;
+  t.initialiser(&m, mem.data());
+  t.fenetre(0, 0);
+  int marques = 0, refus = 0;
+  for (int32_t j = -1; j <= 1; j++)
+    for (int32_t i = -1; i <= 1; i++) {
+      const uint16_t* p = t.exiger(i, j);
+      static uint16_t avant[CASE * CASE];
+      memcpy(avant, p, sizeof(avant));
+      for (int y = 0; y < CASE; y += 3)
+        for (int x = 0; x < CASE; x += 3) {
+          const float wx = i * CASE + x + 0.5f, wy = j * CASE + y + 0.5f;
+          t.marquer(wx, wy, GenreTrace::GOMME);
+          const uint16_t une = p[y * CASE + x];
+          t.marquer(wx, wy, GenreTrace::GOMME);
+          TEST_ASSERT_EQUAL_UINT16(une, p[y * CASE + x]);  // repasser ne change rien
+          const Sol s = m.sol(wx, wy);
+          if (s == Sol::EAU || s == Sol::PONT || estEau(avant[y * CASE + x]))
+            TEST_ASSERT_EQUAL_UINT16(avant[y * CASE + x], une);
+          if (une != avant[y * CASE + x]) marques++;
+          else refus++;
+        }
+    }
+  t.marquer(100 * CASE, 0, GenreTrace::GOMME);  // tuile absente : rien
+  printf("  %d pixels marques, %d laisses (deja de la couleur, decor, ombre, eau)\n", marques, refus);
+  TEST_ASSERT_GREATER_THAN(0, marques);
+}
+
+// Poussière : jamais plus de MAX particules, toutes mortes après leur durée ; rien sur la route
+// sans dérapage, de la poussière sur le sable
+void test_poussiere() {
+  Voiture v;
+  v.vy = -50;
+  Poussiere p;
+  for (int k = 0; k < 50; k++) {
+    p.emettre(v, Sol::GRANDE_ROUTE, false, 0.02f);
+    p.actualiser(0.02f);
+  }
+  TEST_ASSERT_EQUAL_INT(0, p.nombre());
+  int maxi = 0;
+  for (int k = 0; k < 200; k++) {
+    p.emettre(v, Sol::SABLE, false, 0.02f);
+    p.actualiser(0.02f);
+    maxi = p.nombre() > maxi ? p.nombre() : maxi;
+    TEST_ASSERT_LESS_OR_EQUAL(Poussiere::MAX, p.nombre());
+  }
+  TEST_ASSERT_GREATER_THAN(5, maxi);
+  for (int k = 0; k < 60; k++) p.actualiser(0.02f);  // 1,2 s sans émettre
+  TEST_ASSERT_EQUAL_INT(0, p.nombre());
+  p.emettre(v, Sol::ROUTE, true, 0.1f);  // fumée en dérapant
+  TEST_ASSERT_GREATER_THAN(0, p.nombre());
 }
 
 void test_tuile_route_et_herbe_differentes() {
@@ -587,11 +775,17 @@ int main(int, char**) {
   RUN_TEST(test_jamais_coincee_contre_un_obstacle);
   RUN_TEST(test_jamais_coincee_sur_un_pont);
   RUN_TEST(test_depannage_seulement_en_course);
+  RUN_TEST(test_depannage_seulement_apres_un_contact);
   RUN_TEST(test_depannage_vers_un_endroit_degage);
   RUN_TEST(test_pieces_combo_et_bonus);
   RUN_TEST(test_chrono_premiere_acceleration);
   RUN_TEST(test_duree_de_generation);
   RUN_TEST(test_tuile_route_et_herbe_differentes);
+  RUN_TEST(test_eau_animee);
+  RUN_TEST(test_traces_selon_le_sol);
+  RUN_TEST(test_traces_avec_la_conduite);
+  RUN_TEST(test_marquer_les_tuiles);
+  RUN_TEST(test_poussiere);
   RUN_TEST(test_tuiles_preparees_en_avance);
   RUN_TEST(test_zone_identique_a_sol);
   RUN_TEST(test_duree_d_une_tuile);

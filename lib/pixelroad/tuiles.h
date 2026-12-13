@@ -26,9 +26,22 @@ constexpr uint16_t rgb565(uint8_t r, uint8_t g, uint8_t b) {
   return (uint16_t)(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
 }
 
+// Eau animée : dans les tuiles, chaque pixel d'eau (hors rive) porte une couleur « repère »
+// EAU_REPERE + phase (0 à 3, bandes de vagues). À l'assemblage de l'image, chaque repère est
+// remplacé par une nuance d'eau qui change avec le temps : les vagues avancent sans refaire les tuiles
+constexpr uint16_t EAU_REPERE = rgb565(40, 99, 96);  // 4 valeurs : bleu 12 à 15 (sur 31)
+constexpr bool estEau(uint16_t c) { return (c & ~3u) == EAU_REPERE; }
+// Nuances des 4 repères au temps t (secondes) : un cycle par seconde
+void couleursEau(float t, uint16_t couleurs[4]);
+// Copie n pixels d'une tuile en remplaçant les repères d'eau
+void copierAvecEau(uint16_t* dest, const uint16_t* source, int n, const uint16_t couleurs[4]);
+
 // Peint la case (i, j) dans pixels (CASE x CASE) à partir de son sol (COTE_SOL x COTE_SOL,
 // marge comprise, valeurs de Sol) : couleurs du sol, bords, puis décor
 void peindreTuile(const Monde& monde, int32_t i, int32_t j, const uint8_t* sols, uint16_t* pixels);
+
+// Trace de pneu (voir effets.h) : légère (neige, sable, dérapage hors route) ou gomme (route)
+enum class GenreTrace : uint8_t { AUCUNE, LEGERE, GOMME };
 
 class Tuiles {
  public:
@@ -41,14 +54,18 @@ class Tuiles {
   // Centre de la fenêtre (case de la caméra) : à donner à chaque image avant le reste
   void fenetre(int32_t ci, int32_t cj);
 
-  // Image de la case (i, j) si elle est prête, sinon nullptr
-  const uint16_t* pixels(int32_t i, int32_t j) const;
+  // Image de la case (i, j) si elle est prête, sinon nullptr ; avecEau : elle contient des repères d'eau
+  const uint16_t* pixels(int32_t i, int32_t j, bool* avecEau = nullptr) const;
   // Image de la case (i, j), finie tout de suite si besoin (nullptr seulement sans mémoire)
   const uint16_t* exiger(int32_t i, int32_t j);
 
   // Prépare un petit morceau de la tuile la plus utile de la fenêtre (la plus proche du point
   // visé (vx, vy), en px du monde). false : toute la fenêtre est déjà prête
   bool avancer(float vx, float vy);
+
+  // Trace de pneu au pixel (x, y) du monde, si sa tuile est prête et que le pixel est du sol
+  // nu (pas du décor, d'une ombre ni de l'eau) : couleur fixe selon le sol, repasser ne change rien
+  void marquer(float x, float y, GenreTrace genre);
 
   uint32_t nbFinies() const { return nbFinies_; }  // tuiles terminées depuis initialiser()
 
@@ -58,6 +75,7 @@ class Tuiles {
   struct Tuile {
     int32_t i, j;
     int16_t etape;
+    bool eau;  // contient des repères d'eau (à remplacer à l'assemblage)
     uint8_t sols[COTE_SOL * COTE_SOL];
     uint16_t pixels[CASE * CASE];
   };

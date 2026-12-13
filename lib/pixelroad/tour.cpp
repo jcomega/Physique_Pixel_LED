@@ -35,6 +35,8 @@ void Tour::commencer(const Monde& monde) {
   contact_ = 0;
   delaiChoc_ = 0;
   tempsDepuisChoc_ = 100;
+  tempsDepuisContact_ = 100;
+  contactConnu_ = false;
   dernierObstacle_ = TypeObjet::NB;
   nbPrises_ = 0;
   for (auto& v : voisines_) v.valide = false;
@@ -71,6 +73,10 @@ void Tour::ramasser(const Piece& p) {
 }
 
 void Tour::heurter(uint32_t cleObstacle) {
+  tempsDepuisContact_ = 0;
+  xContact_ = voiture_.x;
+  yContact_ = voiture_.y;
+  contactConnu_ = true;
   if (cleObstacle == contact_) return;  // toujours le même choc
   contact_ = cleObstacle;
   if (delaiChoc_ > 0) return;
@@ -82,7 +88,10 @@ void Tour::heurter(uint32_t cleObstacle) {
 }
 
 bool Tour::depanner() {
-  if (etat_ != Etat::COURSE) return false;
+  if (etat_ != Etat::COURSE || !contactConnu_) return false;
+  const float ex = voiture_.x - xContact_, ey = voiture_.y - yContact_;
+  const bool presDuChoc = ex * ex + ey * ey < DEPANNAGE_PRES_DU_CHOC * DEPANNAGE_PRES_DU_CHOC;
+  if (tempsDepuisContact_ > DEPANNAGE_APRES_CONTACT_S && !presDuChoc) return false;
   const Voiture v = voiture_;
   // Dégagé : la voiture tient dans les 8 directions aussi à MARGE_DEPANNAGE px autour du point,
   // pour avoir la place de tourner en roulant
@@ -145,9 +154,9 @@ bool Tour::depanner() {
   }
   placer(px, py, pa);
   contact_ = 0;
-  temps_ -= DEPANNAGE_S;
-  if (temps_ < 0) temps_ = 0;
-  evenements_ |= EVT_DEPANNAGE;
+  tempsDepuisContact_ = 100;  // un nouveau dépannage demandera un nouveau contact
+  contactConnu_ = false;
+  evenements_ |= EVT_DEPANNAGE;  // gratuit : le chrono ne bouge pas
   return true;
 }
 
@@ -230,6 +239,7 @@ void Tour::pas(const Commande& c) {
   }
   delaiChoc_ -= PAS_S;
   tempsDepuisChoc_ += PAS_S;
+  tempsDepuisContact_ += PAS_S;
 
   sol_ = monde_->sol(voiture_.x, voiture_.y);
   const float angleAvant = voiture_.angle;

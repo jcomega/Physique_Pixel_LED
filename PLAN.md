@@ -454,6 +454,26 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
       monde 0,26 à 0,29 s. Pas encore essayé avec 2 téléphones (tours successifs,
       Valider de l'autre joueur ignoré). Remarqués, pas encore étudiés : menu à ~34
       images/s au lieu de ~50 ; port série parfois muet après un téléversement jusqu'à RESET.
+    - ✅ 2026-12-13 : **étape 1d, effets (1d-1 à 1d-4)**, chaque sous-étape montrée d'abord en
+      aperçu sur le Mac (images agrandies) puis validée sur la carte :
+      1d-1 voiture dessinée en 12 × 6 (collision toujours 10 × 5), contour sombre, vitres bleu
+      clair (elles se confondaient avec la route), ombre portée ; 1d-2 ombres portées vers le
+      bas à droite selon la hauteur des objets (aussi celles des cases voisines) et façades des
+      bâtiments : tuile 35 → 45 ms, 0 urgence ; 1d-3 eau animée par rotation de 4 couleurs
+      repères à l'assemblage (vagues en biais, un cycle par seconde), test : aucun repère hors
+      de l'eau. Les assemblages lents (8 à 11 ms) existaient déjà avant l'eau : 1re image après
+      le lancement, voiture immobile (fin de tour, classement) ; cause pas étudiée (piste :
+      envoi de l'image sur l'autre cœur en même temps). 1d-4 traces de pneus peintes dans les
+      tuiles et poussière (32 particules) : d'abord invisibles, le seuil de dérapage (12 px/s)
+      n'était jamais atteint (mesuré avec `conduire()` : 3,8 px/s sur la route, 8 à 14 sur
+      l'herbe et les chemins, ~50 sur la glace) → traces toujours sur les sols meubles, en
+      virage serré ailleurs, couleurs plus foncées, test avec la vraie physique.
+      En route : dépannage **gratuit**, seulement après un choc (3 s, ou tant que la voiture
+      reste à moins de 12 px du choc : bloquée sans pousser, 25 Valider refusés avant cette
+      règle) ; 12 tuiles préparées au départ de chaque monde et de chaque tour (le départ est
+      sur la limite de deux rangées : 3 urgences à chaque départ vers le haut). Record relevé :
+      24 points, 17 pièces, 3070 px. Reste pour 1d : caméra en avance, secousses de l'image,
+      flèche vers la pièce la plus proche, affichage des bonus.
 
 ### Configuration de l'écran (décidée le 2026-12-06)
 

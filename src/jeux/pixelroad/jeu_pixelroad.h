@@ -7,7 +7,7 @@
 //      tous : le chrono de 60 s part à sa première accélération. Flèches de SON téléphone
 //      gardées enfoncées (▲ accélère, ▼ freine puis recule, ◀ ▶ tournent) ou inclinaison
 //      (conduite absolue : la voiture va vers le côté le plus bas de l'écran). Son Valider,
-//      BOOT ou une tape sur le plateau = dépannage sur une route dégagée proche, -2 s.
+//      BOOT ou une tape sur le plateau, juste après un choc = dépannage gratuit sur une route dégagée proche.
 //      Téléphone déconnecté = abandon (0 point).
 //   3. Fin du tour : score 3 s (Valider pour passer), applaudissements.
 //   4. Classement aux points (égalité : distance), applaudissements pour le gagnant ;
@@ -17,6 +17,7 @@
 // Carte fixe (nord en haut), caméra centrée sur la voiture. Image entière préparée en mémoire
 // (tuiles du décor + pièces + voiture + texte), puis envoyée d'un coup (pleinEcran()).
 // Mesures sur le port série toutes les 2 s.
+#include "effets.h"
 #include "jeu.h"
 #include "toile.h"
 #include "tour.h"
@@ -39,6 +40,7 @@ class JeuPixelRoad : public noyau::Jeu {
 
   // Déroulement
   void nouveauMonde();
+  void preparerDepart();
   void annoncerChoix();
   void nouvelleManche();
   void commencerTour();
@@ -52,6 +54,7 @@ class JeuPixelRoad : public noyau::Jeu {
   void preparerTuiles();
   void assembler(int32_t ox, int32_t oy);
   void dessinerPieces(int32_t ox, int32_t oy);
+  void dessinerPoussiere(int32_t ox, int32_t oy);
   void dessinerVoiture(int32_t ox, int32_t oy);
   void dessinerCourse();
   void dessinerChoix();
@@ -64,10 +67,12 @@ class JeuPixelRoad : public noyau::Jeu {
   pixelroad::Monde monde_;
   pixelroad::Tour tour_;
   pixelroad::Tuiles tuiles_;
+  pixelroad::Traces traces_;        // traces de pneus peintes dans les tuiles
+  pixelroad::Poussiere poussiere_;  // particules derrière la voiture
   noyau::Toile toile_;
   uint16_t* image_ = nullptr;
   float temps_ = 0;          // secondes depuis le début (animations)
-  float finDepannage_ = -1;  // « -2 s » affiché jusqu'à ce temps
+  float finDepannage_ = -1;  // « Depannage » affiché jusqu'à ce temps
 
   Phase phase_ = Phase::Choix;
   bool parInclinaison_ = false;             // commandes de la manche

@@ -5,6 +5,7 @@
 #include "tuiles.h"
 
 #include <cmath>
+#include <cstring>
 
 #include "bruit.h"
 
@@ -13,23 +14,24 @@ namespace pixelroad {
 namespace {
 constexpr uint32_t SEL_GRAIN = 900, SEL_TOIT = 901;  // hasard du dessin (indépendant du monde)
 
-// Couleurs d'un sol : teinte de base, nuance sombre, nuance claire, bord (contact avec un autre sol)
+// Couleurs d'un sol : teinte de base, nuance sombre, nuance claire, bord (contact avec un autre sol),
+// traces de pneus légère et de gomme
 struct Teintes {
-  uint16_t base, sombre, clair, bord;
+  uint16_t base, sombre, clair, bord, legere, gomme;
 };
 const Teintes TEINTES[] = {
-    {rgb565(72, 74, 80), rgb565(64, 66, 72), rgb565(82, 84, 90), rgb565(205, 200, 175)},        // GRANDE_ROUTE
-    {rgb565(90, 92, 98), rgb565(82, 84, 90), rgb565(100, 102, 106), rgb565(170, 168, 150)},     // ROUTE
-    {rgb565(173, 135, 91), rgb565(160, 124, 82), rgb565(186, 148, 100), rgb565(137, 107, 73)},  // CHEMIN
-    {rgb565(150, 118, 84), rgb565(132, 102, 72), rgb565(162, 130, 94), rgb565(70, 55, 40)},     // PONT
-    {rgb565(165, 165, 158), rgb565(150, 150, 145), rgb565(178, 178, 170), rgb565(140, 140, 135)},  // BETON
-    {rgb565(85, 125, 75), rgb565(74, 114, 67), rgb565(94, 134, 80), rgb565(85, 125, 75)},       // HERBE
-    {rgb565(176, 160, 72), rgb565(150, 136, 58), rgb565(190, 174, 84), rgb565(150, 136, 58)},   // CHAMP
-    {rgb565(120, 95, 60), rgb565(106, 84, 53), rgb565(134, 107, 68), rgb565(106, 84, 53)},      // TERRE
-    {rgb565(220, 200, 140), rgb565(206, 186, 128), rgb565(230, 212, 154), rgb565(206, 186, 128)},  // SABLE
-    {rgb565(235, 240, 245), rgb565(218, 226, 238), rgb565(248, 250, 252), rgb565(218, 226, 238)},  // NEIGE
-    {rgb565(170, 210, 230), rgb565(154, 198, 222), rgb565(200, 228, 240), rgb565(236, 246, 252)},  // GLACE
-    {rgb565(40, 99, 123), rgb565(35, 89, 112), rgb565(58, 124, 140), rgb565(80, 150, 160)},     // EAU
+    {rgb565(72, 74, 80), rgb565(64, 66, 72), rgb565(82, 84, 90), rgb565(205, 200, 175), rgb565(50, 50, 56), rgb565(22, 22, 24)},        // GRANDE_ROUTE
+    {rgb565(90, 92, 98), rgb565(82, 84, 90), rgb565(100, 102, 106), rgb565(170, 168, 150), rgb565(62, 62, 68), rgb565(28, 28, 30)},     // ROUTE
+    {rgb565(173, 135, 91), rgb565(160, 124, 82), rgb565(186, 148, 100), rgb565(137, 107, 73), rgb565(128, 94, 58), rgb565(100, 72, 44)},  // CHEMIN
+    {rgb565(150, 118, 84), rgb565(132, 102, 72), rgb565(162, 130, 94), rgb565(70, 55, 40), rgb565(132, 102, 72), rgb565(132, 102, 72)},     // PONT
+    {rgb565(165, 165, 158), rgb565(150, 150, 145), rgb565(178, 178, 170), rgb565(140, 140, 135), rgb565(120, 120, 116), rgb565(80, 80, 82)},  // BETON
+    {rgb565(85, 125, 75), rgb565(74, 114, 67), rgb565(94, 134, 80), rgb565(85, 125, 75), rgb565(58, 86, 46), rgb565(50, 70, 40)},       // HERBE
+    {rgb565(176, 160, 72), rgb565(150, 136, 58), rgb565(190, 174, 84), rgb565(150, 136, 58), rgb565(122, 104, 44), rgb565(96, 82, 36)},   // CHAMP
+    {rgb565(120, 95, 60), rgb565(106, 84, 53), rgb565(134, 107, 68), rgb565(106, 84, 53), rgb565(82, 62, 38), rgb565(66, 48, 30)},      // TERRE
+    {rgb565(220, 200, 140), rgb565(206, 186, 128), rgb565(230, 212, 154), rgb565(206, 186, 128), rgb565(178, 152, 96), rgb565(150, 126, 80)},  // SABLE
+    {rgb565(235, 240, 245), rgb565(218, 226, 238), rgb565(248, 250, 252), rgb565(218, 226, 238), rgb565(170, 182, 204), rgb565(146, 158, 184)},  // NEIGE
+    {rgb565(170, 210, 230), rgb565(154, 198, 222), rgb565(200, 228, 240), rgb565(236, 246, 252), rgb565(126, 170, 200), rgb565(106, 148, 184)},  // GLACE
+    {rgb565(40, 99, 123), rgb565(35, 89, 112), rgb565(58, 124, 140), rgb565(80, 150, 160), rgb565(40, 99, 123), rgb565(40, 99, 123)},     // EAU
 };
 
 // Peinture d'une tuile : pixels locaux (0..CASE-1), coupés au bord
@@ -67,6 +69,20 @@ const uint16_t TOITS[4][3] = {  // contour, pan éclairé, pan à l'ombre
     {rgb565(50, 56, 66), rgb565(110, 120, 135), rgb565(80, 88, 100)},   // ardoise
     {rgb565(40, 60, 90), rgb565(80, 120, 170), rgb565(60, 90, 130)},    // bleu
 };
+
+// Phase des vagues (0 à 3) d'un pixel d'eau : bandes en biais légèrement ondulées, quelques
+// pixels décalés (grain h) pour casser la régularité
+int phaseEau(int32_t x, int32_t y, uint32_t h) {
+  const int32_t ondule = ((y >> 3) & 1) ? (y & 7) : 7 - (y & 7);  // dent de scie douce, 0 à 7
+  const int32_t v = x + 2 * y + ondule + (h < 3 ? 3 : 0);
+  return (int)((v >= 0 ? v / 5 : -((-v + 4) / 5)) & 3);
+}
+
+// Longueur de l'ombre (px) : 0,8 x la hauteur, au moins 1 (buissons compris), au plus 8
+int longueurOmbre(const Objet& o) {
+  const int l = (int)lroundf(o.hauteur * 0.8f);
+  return l < 1 ? 1 : l > 8 ? 8 : l;
+}
 
 void peindreObjet(const Pinceau& pin, const Objet& o, float x, float y, uint32_t graine, int32_t i, int32_t j) {
   const int v = o.variante & 3;
@@ -110,34 +126,48 @@ void peindreObjet(const Pinceau& pin, const Objet& o, float x, float y, uint32_t
       break;
     case TypeObjet::MAISON:
     case TypeObjet::FERME: {
-      // Toit à deux pans (faîte horizontal), vu de dessus ; la ferme est en tuiles rouges
+      // Faux relief : toit à deux pans (faîte horizontal) en haut, façade visible en bas (lumière du
+      // haut à gauche, on voit le mur sud) ; la ferme est en tuiles rouges
       const uint16_t* t = TOITS[o.type == TypeObjet::FERME ? 0 : v];
       const int x0 = (int)lroundf(x - o.demiL), x1 = (int)lroundf(x + o.demiL);
       const int y0 = (int)lroundf(y - o.demiH), y1 = (int)lroundf(y + o.demiH);
-      const int faite = (y0 + y1) / 2;
-      pin.rect(x0, y0, x1, y1, t[0]);
+      const int facade = o.hauteur >= 5 ? 3 : 2, bas = y1 - facade;  // toit : [y0, bas[
+      const int faite = (y0 + bas) / 2;
+      pin.rect(x0, y0, x1, bas, t[0]);
       pin.rect(x0 + 1, y0 + 1, x1 - 1, faite, t[1]);
-      pin.rect(x0 + 1, faite + 1, x1 - 1, y1 - 1, t[2]);
-      if (o.type == TypeObjet::MAISON) {  // cheminée
+      pin.rect(x0 + 1, faite + 1, x1 - 1, bas - 1, t[2]);
+      const uint16_t mur = o.type == TypeObjet::FERME ? rgb565(150, 96, 64) : rgb565(196, 178, 146);
+      pin.rect(x0, bas, x1, y1, mur);
+      pin.rect(x0, y1 - 1, x1, y1, rgb565(110, 96, 80));  // pied du mur
+      const int porte = (x0 + x1) / 2;
+      pin.rect(porte, bas, porte + (o.type == TypeObjet::FERME ? 3 : 1), y1, rgb565(90, 60, 44));
+      if (o.type == TypeObjet::MAISON) {
+        pin.point(x0 + 2, bas, rgb565(150, 200, 235));  // fenêtres
+        pin.point(x1 - 3, bas, rgb565(150, 200, 235));
         const int cx = x0 + 2 + (int)(hacher(graine, i, j, SEL_TOIT + (uint32_t)x) % (uint32_t)(x1 - x0 - 4));
-        pin.rect(cx, faite - 3, cx + 2, faite - 1, rgb565(90, 60, 50));
+        pin.rect(cx, faite - 3, cx + 2, faite - 1, rgb565(90, 60, 50));  // cheminée
       }
       break;
     }
     case TypeObjet::IMMEUBLE: {
-      // Toit plat : rebord, terrasse, quelques blocs techniques
+      // Toit plat (rebord, terrasse, blocs techniques) en haut, façade avec rangées de fenêtres en bas
       static const uint16_t TERRASSE[4] = {rgb565(128, 128, 140), rgb565(150, 140, 125), rgb565(110, 118, 128),
                                            rgb565(140, 132, 150)};
       const int x0 = (int)lroundf(x - o.demiL), x1 = (int)lroundf(x + o.demiL);
       const int y0 = (int)lroundf(y - o.demiH), y1 = (int)lroundf(y + o.demiH);
-      pin.rect(x0, y0, x1, y1, rgb565(60, 62, 70));
-      pin.rect(x0 + 1, y0 + 1, x1 - 1, y1 - 1, TERRASSE[v]);
-      for (int k = 0; k < 3; k++) {
+      const int facade = o.hauteur / 2, bas = y1 - facade;
+      pin.rect(x0, y0, x1, bas, rgb565(60, 62, 70));
+      pin.rect(x0 + 1, y0 + 1, x1 - 1, bas - 1, TERRASSE[v]);
+      for (int k = 0; k < 2; k++) {
         const uint32_t h = hacher(graine, i, j, SEL_TOIT + 7 * k + (uint32_t)(x * 4));
         const int bx = x0 + 2 + (int)(h % (uint32_t)(x1 - x0 - 5));
-        const int by = y0 + 2 + (int)((h >> 8) % (uint32_t)(y1 - y0 - 5));
+        const int by = y0 + 2 + (int)((h >> 8) % (uint32_t)(bas - y0 - 4));
         pin.rect(bx, by, bx + 2, by + 2, rgb565(190, 190, 196));
       }
+      pin.rect(x0, bas, x1, y1, rgb565(84, 88, 100));
+      for (int fy = bas + 1; fy < y1 - 1; fy += 2)
+        for (int fx = x0 + 1; fx < x1 - 1; fx += 2) pin.point(fx, fy, rgb565(160, 196, 226));
+      pin.rect(x0, y1 - 1, x1, y1, rgb565(50, 52, 60));  // pied
       break;
     }
     default:
@@ -170,12 +200,46 @@ void peindreTuile(const Monde& monde, int32_t i, int32_t j, const uint8_t* sols,
         else if (s == Sol::EAU || s == Sol::GLACE) bord |= v != Sol::EAU && v != Sol::GLACE && v != Sol::PONT;
       }
       if (bord) c = t.bord;
+      else if (s == Sol::EAU && c != rgb565(138, 203, 192)) c = EAU_REPERE | phaseEau(ox + x, oy + y, h);
       pixels[y * CASE + x] = c;
     }
   }
 
-  // 2) Décor
+  // 2) Ombres portées vers le bas à droite (lumière du haut à gauche), longueur selon la hauteur de
+  // l'objet ; aussi celles des objets des cases voisines en haut et à gauche qui débordent ici.
+  // Masque : chaque pixel n'est assombri qu'une fois
   Objet objets[MAX_OBJETS];
+  uint8_t masque[CASE * CASE / 8] = {};
+  for (int di = -1; di <= 0; di++)
+    for (int dj = -1; dj <= 0; dj++) {
+      const int nv = monde.objets(i + di, j + dj, objets);
+      for (int k = 0; k < nv; k++) {
+        const Objet& o = objets[k];
+        const float cx = o.x - ox, cy = o.y - oy;
+        const int longueur = longueurOmbre(o);
+        if (cx + o.demiL + longueur < 0 || cy + o.demiH + longueur < 0) continue;  // n'atteint pas la tuile
+        for (int d = 1; d <= longueur; d++) {
+          const float sx = cx + d, sy = cy + d;
+          const int x0 = (int)floorf(sx - o.demiL), x1 = (int)ceilf(sx + o.demiL);
+          const int y0 = (int)floorf(sy - o.demiH), y1 = (int)ceilf(sy + o.demiH);
+          for (int y = y0 < 0 ? 0 : y0; y <= y1 && y < CASE; y++)
+            for (int x = x0 < 0 ? 0 : x0; x <= x1 && x < CASE; x++) {
+              const float dx = x + 0.5f - sx, dy = y + 0.5f - sy;
+              const bool dedans = o.rond ? dx * dx + dy * dy <= o.demiL * o.demiL
+                                         : fabsf(dx) <= o.demiL && fabsf(dy) <= o.demiH;
+              if (dedans) masque[(y * CASE + x) >> 3] |= (uint8_t)(1 << (x & 7));
+            }
+        }
+      }
+    }
+  for (int p = 0; p < CASE * CASE; p++)
+    if (masque[p >> 3] & (1 << (p & 7))) {
+      const uint16_t c = pixels[p];  // r, g, b x 0,55
+      pixels[p] = (uint16_t)(((((c >> 11) & 31) * 35 / 64) << 11) | ((((c >> 5) & 63) * 35 / 64) << 5) |
+                             ((c & 31) * 35 / 64));
+    }
+
+  // 3) Décor
   const int n = monde.objets(i, j, objets);
   const Pinceau pin{pixels};
   for (int k = 0; k < n; k++) peindreObjet(pin, objets[k], objets[k].x - ox, objets[k].y - oy, graine, i, j);
@@ -243,14 +307,64 @@ void Tuiles::morceau(Tuile& t) {
     t.etape = (int16_t)fin;
   } else {
     peindreTuile(*monde_, t.i, t.j, t.sols, t.pixels);
+    t.eau = false;
+    for (int p = 0; p < CASE * CASE && !t.eau; p++) t.eau = estEau(t.pixels[p]);
     t.etape = PRETE;
     nbFinies_++;
   }
 }
 
-const uint16_t* Tuiles::pixels(int32_t i, int32_t j) const {
+void Tuiles::marquer(float x, float y, GenreTrace genre) {
+  const int32_t wx = (int32_t)floorf(x), wy = (int32_t)floorf(y);
+  const int32_t i = wx >= 0 ? wx / CASE : -((-wx + CASE - 1) / CASE), j = wy >= 0 ? wy / CASE : -((-wy + CASE - 1) / CASE);
+  Tuile* t = trouver(i, j);
+  if (!t || t->etape != PRETE || genre == GenreTrace::AUCUNE) return;
+  const int lx = wx - i * CASE, ly = wy - j * CASE;
+  const Sol s = (Sol)t->sols[(ly + 1) * COTE_SOL + lx + 1];
+  if (s == Sol::EAU || s == Sol::PONT) return;
+  uint16_t& p = t->pixels[ly * CASE + lx];
+  const Teintes& te = TEINTES[(int)s];
+  const uint16_t marque = genre == GenreTrace::GOMME ? te.gomme : te.legere;
+  // Seulement le sol nu (ses nuances, son bord ou une trace déjà là) : ni décor, ni ombre
+  if (p == te.base || p == te.sombre || p == te.clair || p == te.bord || p == te.legere || p == te.gomme) p = marque;
+}
+
+const uint16_t* Tuiles::pixels(int32_t i, int32_t j, bool* avecEau) const {
   const Tuile* t = trouver(i, j);
-  return t && t->etape == PRETE ? t->pixels : nullptr;
+  if (!t || t->etape != PRETE) return nullptr;
+  if (avecEau) *avecEau = t->eau;
+  return t->pixels;
+}
+
+void couleursEau(float t, uint16_t couleurs[4]) {
+  // Creux, eau, crête, eau claire : les bandes avancent d'une phase tous les quarts de seconde
+  static const uint16_t NUANCES[4] = {rgb565(30, 82, 106), rgb565(40, 99, 123), rgb565(64, 132, 150),
+                                      rgb565(48, 112, 134)};
+  const int decalage = (int)(t * 4) & 3;
+  for (int p = 0; p < 4; p++) couleurs[p] = NUANCES[(p + decalage) & 3];
+}
+
+void copierAvecEau(uint16_t* dest, const uint16_t* source, int n, const uint16_t couleurs[4]) {
+  // Copie d'un bloc (rapide en PSRAM), puis remplacement des repères en lisant la destination deux
+  // pixels à la fois (mots de 32 bits alignés) : une paire sans eau ne coûte qu'un test
+  memcpy(dest, source, (size_t)n * sizeof(uint16_t));
+  int k = 0;
+  if (n > 0 && ((uintptr_t)dest & 2)) {  // premier pixel seul pour aligner sur 4 octets
+    if (estEau(dest[0])) dest[0] = couleurs[dest[0] & 3];
+    k = 1;
+  }
+  constexpr uint32_t MASQUE = 0xFFFCFFFCu, PAIRE = ((uint32_t)EAU_REPERE << 16) | EAU_REPERE;
+  uint32_t* mots = (uint32_t*)(dest + k);
+  const int nbMots = (n - k) / 2;
+  for (int m = 0; m < nbMots; m++) {
+    const uint32_t w = mots[m], ecart = (w & MASQUE) ^ PAIRE;
+    if ((ecart & 0xFFFFu) && (ecart >> 16)) continue;  // aucun des deux n'est de l'eau
+    uint16_t* p = (uint16_t*)&mots[m];
+    if (estEau(p[0])) p[0] = couleurs[p[0] & 3];
+    if (estEau(p[1])) p[1] = couleurs[p[1] & 3];
+  }
+  for (k += 2 * nbMots; k < n; k++)
+    if (estEau(dest[k])) dest[k] = couleurs[dest[k] & 3];
 }
 
 const uint16_t* Tuiles::exiger(int32_t i, int32_t j) {

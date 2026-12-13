@@ -5,8 +5,8 @@
 //             chrono +10 s ; enchaîner les pièces (moins de COMBO_S entre deux) multiplie les
 //             points (x2 à la 3e, x3 à la 5e) ; collision -2 s (puis délai avant la suivante) ;
 //             l'eau et les objets bloquent la voiture.
-//             Dépannage (bouton Valider) : la voiture repart à l'arrêt sur la route la plus
-//             proche, à une place libre, contre DEPANNAGE_S secondes.
+//             Dépannage (Valider ou une tape, seulement juste après avoir touché un obstacle) :
+//             la voiture repart à l'arrêt sur la route dégagée la plus proche, sans perdre de temps.
 //   FINI    : chrono à zéro.
 // La distance parcourue départage les égalités ; le meilleur combo sert au résumé.
 #include "monde.h"
@@ -21,8 +21,9 @@ constexpr float PENALITE_S = 2;
 constexpr float COMBO_S = 3;
 constexpr float RAYON_PIECE = 5;     // la voiture ramasse une pièce à moins de 5 px
 constexpr int MAX_PRISES = 256;      // pièces ramassées par tour
-constexpr float DEPANNAGE_S = 2;     // coût d'un dépannage
 constexpr float MARGE_DEPANNAGE = 6;   // px : place libre autour du point de dépannage
+constexpr float DEPANNAGE_APRES_CONTACT_S = 3;  // dépannage accepté 3 s après un choc...
+constexpr float DEPANNAGE_PRES_DU_CHOC = 12;    // ... ou tant que la voiture reste à moins de 12 px du choc
 constexpr float RAYON_DEPANNAGE = 56;  // px : route cherchée autour de la voiture, sinon retour au départ
 constexpr float PIVOT_BLOQUEE = 1.2f;  // rad/s : voiture bloquée qui braque (manœuvre sur place)
 
@@ -53,11 +54,14 @@ class Tour {
   Sol sol() const { return sol_; }                // sol sous la voiture
   TypeObjet dernierObstacle() const { return dernierObstacle_; }  // TypeObjet::NB : l'eau
   float tempsDepuisChoc() const { return tempsDepuisChoc_; }
+  float tempsDepuisContact() const { return tempsDepuisContact_; }  // dernier obstacle touché (même sans pénalité)
 
   bool prise(uint32_t cle) const;  // pièce déjà ramassée pendant ce tour ?
 
-  // Dépannage (pendant la course seulement) : voiture à l'arrêt sur la route la plus proche
-  // (hors pont), là où elle tient sans toucher d'obstacle ; au départ si rien autour. false hors course
+  // Dépannage (pendant la course, seulement si la voiture a touché un obstacle depuis moins de
+  // DEPANNAGE_APRES_CONTACT_S, ou n'a pas quitté l'endroit de ce choc : bloquée, sans pousser) :
+  // voiture à l'arrêt sur la route dégagée la plus proche (hors pont) ; au départ si rien autour.
+  // false sinon (rien ne change)
   bool depanner();
 
   // Pose la voiture à l'arrêt en (x, y, angle), sans rien changer d'autre (tests, dépannage)
@@ -86,6 +90,9 @@ class Tour {
   uint32_t contact_ = 0;        // obstacle touché en ce moment (même choc = une seule pénalité)
   float delaiChoc_ = 0;         // pas de nouvelle pénalité avant la fin de ce délai
   float tempsDepuisChoc_ = 100;
+  float tempsDepuisContact_ = 100;
+  float xContact_ = 0, yContact_ = 0;
+  bool contactConnu_ = false;  // un choc depuis le début du tour ou le dernier dépannage
   TypeObjet dernierObstacle_ = TypeObjet::NB;
 
   uint32_t prises_[MAX_PRISES];

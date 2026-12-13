@@ -75,11 +75,13 @@ par entrée. Connecteurs SH1.0 3 broches : signal, 3,3 V, masse (ordre supposé)
 
 ## Étape 2 (faite le 2026-12-13) : programme de la télécommande et diagnostic de la table
 - `boot.py` : sur le shield émetteur, interrupteur de gauche **à gauche** à l'allumage (GPIO 0 < 500) = programme Bambu
-  d'origine (lignes recopiées telles quelles) ; au centre ou à droite = `pixelled.py`. En cas de doute (carte seule,
-  fichier absent, erreur) : Bambu. Revenir à l'origine : recopier le boot.py sauvegardé.
+  d'origine ; au centre ou à droite = `pixelled.py`. En cas de doute (carte seule, fichier absent, erreur) : Bambu.
+  Depuis la seconde télécommande, le programme Bambu est le boot.py d'origine de chaque télécommande, renommé
+  `boot_bambu.py` sans le modifier (voir « Seconde télécommande »). Revenir à l'origine : recopier le boot.py sauvegardé.
 - `pixelled.py` : LED bleue (blanc faible puis couleur du joueur depuis l'étape 4), mesure du repos des axes à l'allumage, trame de 17 octets diffusée en ESP-NOW 50 fois par
   seconde sur le canal 1 (format dans l'en-tête du fichier).
-- Copie sur la télécommande : `mpremote connect <port> resume fs cp pixelled.py :pixelled.py` puis idem pour boot.py.
+- Copie sur la télécommande : `mpremote connect <port> resume fs cp pixelled.py :pixelled.py` puis idem pour boot.py
+  (ordre complet d'installation : « Seconde télécommande »).
   La télécommande et la table ont toutes deux un port `/dev/cu.usbmodem…` : vérifier lequel est la table (ESP32-S3)
   avant de téléverser (`pio device list`, numéro de série).
 - Mesures avec `diag_telecommande` (cartes côte à côte) : 50 trames/s, **0 perdue**, -27 à -43 dBm ; GPIO 5 (ADC2) lit
@@ -111,8 +113,8 @@ par entrée. Connecteurs SH1.0 3 broches : signal, 3,3 V, masse (ordre supposé)
   (`Entrees::maintenus`). 0,5 s sans trame : tout relâché ; 3 s (`DELAI_ABSENCE_TELECOMMANDE_MS`) : Deconnexion (abandon
   dans Pixel Road ; un trou radio plus court ne fait rien perdre). Table pleine : commandes ignorées. Une 3e
   télécommande est ignorée.
-- Retour vers la télécommande : la table lui envoie en ESP-NOW direct, une fois par seconde, la couleur de son joueur
-  (7 octets : « PL », version 1, joueur, rouge, vert, bleu ; mêmes couleurs que data/index.html).
+- Retour vers la télécommande : la table lui envoyait en ESP-NOW direct, une fois par seconde, la couleur de son joueur
+  (« PL ») ; remplacé par une trame diffusée « PC » (voir « Seconde télécommande »). Mêmes couleurs que data/index.html.
 - `pixelled.py` : LED blanc faible (8, 8, 8) en attente de place, puis couleur du joueur ; retour au blanc si la table
   se tait 3 s. Couleur : courbe au carré, au plus `LUMINOSITE_LED` = 80, et composantes sous le quart de la plus forte
   mises à 0 : sur cette LED, même 5 de vert et de bleu à côté de 80 de rouge donnent du rose.
@@ -137,9 +139,38 @@ par entrée. Connecteurs SH1.0 3 broches : signal, 3,3 V, masse (ordre supposé)
 - Essai : deux tours complets à la télécommande (gaz dosés de 45 à 75 px/s relevés), turbo ressenti par l'utilisateur
   (non capté par les relevés toutes les 2 s).
 
+## Seconde télécommande (faite le 2026-12-13)
+- Deux télécommandes du même modèle, une seule branchée en USB à la fois (même port `/dev/cu.usbmodem101`) : les
+  reconnaître à leur numéro de série USB (= adresse radio). Télécommande 1 : `20:6E:F1:4A:05:48`, appli Bambu
+  v01.00.00.20 ; télécommande 2 : `20:6E:F1:46:C2:C0`, appli Bambu v01.00.00.13 (pas de `rc_config` ni de
+  `devices.mpy`). Les programmes Bambu diffèrent : chaque télécommande garde le sien.
+- Installation (dans cet ordre, pour qu'un démarrage au milieu retombe toujours sur un programme complet) :
+  1. sauvegarder tous les fichiers de la télécommande sur le Mac ;
+  2. copier son boot.py d'origine sous le nom `boot_bambu.py`, sans le modifier (fins de ligne CRLF : comparer avec la
+     sauvegarde par empreinte sha256, `diff` les signale à tort) ;
+  3. copier `pixelled.py`, puis notre `boot.py` (il exécute `pixelled.py` ou `boot_bambu.py`).
+- Couleurs vers les télécommandes : l'envoi direct « PL » restait sans accusé pendant de longues périodes, en
+  alternance d'une télécommande à l'autre. Remplacé par une **trame diffusée** pour toutes :
+  « PC » | version 1 | nombre n | n x (adresse 6 octets, joueur, rouge, vert, bleu). Chaque télécommande y cherche son
+  adresse (`sta.config("mac")`) : absente = pas de place (blanc faible) ; plus de « PC » depuis 3 s = blanc faible.
+- La diffusion doit partir de l'interface **station** de la table : Wi-Fi en `WIFI_AP_STA`, station jamais connectée
+  (`WiFi.disconnect()`), pair FF:FF:FF:FF:FF:FF déclaré avec `ifidx = WIFI_IF_STA`. Depuis le point d'accès (ou avec
+  `esp_now_send(nullptr, …)`), rien n'était reçu. Les téléphones fonctionnent toujours.
+- **LED blanches en jeu** : la télécommande n'écoute qu'une partie du temps, selon un cycle régulier (en écoute seule,
+  elle captait 1 trame sur 5 de l'autre télécommande ; la cause est dans son firmware : ni GPIO 5/ADC2, ni sa veille,
+  ni l'économie d'énergie de la radio). Envoyées à intervalle fixe, les couleurs tombaient toutes au même moment de
+  ce cycle, qui glisse lentement : ~50 s reçues, puis plus d'une minute sans rien, alors que la table émettait
+  sans échec. Correction : couleurs envoyées à **intervalle tiré au hasard entre 150 et 250 ms** (minuterie
+  séparée `surCouleurs`). Mesuré en écoute seule pendant 3 min : ~1 couleur sur 3 reçue, au moins une par 2 s.
+- Course de minutage corrigée : la minuterie lisait `millis()` avant qu'une trame ne mette à jour l'heure de la
+  dernière trame ; la différence non signée débordait (faux silences, fausses déconnexions). L'heure est lue sous
+  le verrou et les écarts comparés en `int32_t` (aussi dans `Interprete::silence`, test native).
+- Essai : deux télécommandes sur piles en jeu (Pixel Road), plus un téléphone : chacune sa place, LED à la couleur
+  de son joueur sans retour au blanc.
+
 ## Suite possible
-Les 5 étapes prévues sont faites. Restent à essayer : 2 télécommandes en même temps. Idée discutée : réserve de turbo
-avec jauge. Accord avant chaque étape.
+Les 5 étapes prévues sont faites, deux télécommandes en même temps aussi. Idée discutée : réserve de turbo avec jauge.
+Accord avant chaque étape.
 
 ## Sources
 - [Forum Bambu : documentation pour développer](https://forum.bambulab.com/t/where-is-documentation-on-building-applications-for-cyberbrick/172330)

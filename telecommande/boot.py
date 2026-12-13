@@ -3,11 +3,10 @@
 # boot.py de la télécommande CyberBrick, modifié pour PixelLED : choix du programme à l'allumage.
 #   - sur le shield émetteur (GPIO 10 = 1), interrupteur 3 positions au centre ou à droite : pixelled.py ;
 #   - sinon (interrupteur à gauche, carte récepteur, pixelled.py absent) : programme Bambu d'origine,
-#     exactement comme le boot.py d'origine (lignes « Bambu » ci-dessous, recopiées telles quelles).
-# Revenir à l'origine : remettre le boot.py sauvegardé (~/Documents/CyberBrick-sauvegarde/boot.py).
-#
-# Partie Bambu : The CyberBrick Codebase License, see the file LICENSE for details.
-# Copyright (c) 2025 MakerWorld
+#     lancé par boot_bambu.py = le boot.py d'origine de CETTE télécommande, renommé sans modification
+#     (chaque télécommande garde ainsi sa propre version du programme Bambu).
+# Installation : boot.py d'origine copié en :boot_bambu.py, puis pixelled.py, puis ce fichier en :boot.py.
+# Revenir à l'origine : remettre le boot.py sauvegardé (ou renommer boot_bambu.py en boot.py).
 #
 # This file is executed on every boot (including wake-boot from deepsleep)
 
@@ -34,17 +33,4 @@ def _programme_pixelled():
 if _programme_pixelled():
     exec(open('./pixelled.py').read(), globals())
 else:
-    # ----- Bambu (boot.py d'origine) -----
-    import bbl_product
-    import gc
-
-    _PRODUCT_NAME = "RC"
-    _PRODUCT_VERSION = "01.00.00.20"
-
-    bbl_product.set_app_name(_PRODUCT_NAME)
-    bbl_product.set_app_version(_PRODUCT_VERSION)
-    del bbl_product
-
-    gc.collect()
-
-    exec(open('./app/rc_main.py').read(), globals())
+    exec(open('./boot_bambu.py').read(), globals())

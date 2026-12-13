@@ -6,6 +6,9 @@
 namespace {
 const char* const DOSSIER_SONS = "/sons";
 const char* const SON_SECOUSSE = "/sons/secousse.wav";
+const char* const SON_MOTEUR = "/sons/moteur.wav";
+constexpr uint8_t VOIX_SECOUSSE = 1, VOIX_MOTEUR = 2;
+constexpr float VOLUME_MOTEUR = 0.6f;
 }  // namespace
 
 void JeuTest::init(noyau::Contexte& contexte) {
@@ -26,8 +29,9 @@ void JeuTest::init(noyau::Contexte& contexte) {
   if (c_->stockage->lister(DOSSIER_SONS, ajouterSon, this) < 0) Serial.printf("  (dossier absent)\n");
   preparerSonSecousse();
   noyau::sons::charger(*c_->stockage, *c_->arene, noyau::sons::DE, sonDe_);
+  noyau::sons::charger(*c_->stockage, *c_->arene, SON_MOTEUR, sonMoteur_);
   c_->audio->ecouter(true);  // micros mesurés dès qu'aucun son ne joue
-  c_->reseau->texteTous("Test : Valider = son suivant, secouer la table = bip, dé");
+  c_->reseau->texteTous("Test : Valider = son suivant, secouer la table = bip, dé, ▲ = moteur");
 }
 
 void JeuTest::fin() { c_->audio->arreter(); }  // le son en cours vient de l'arène : à couper
@@ -89,12 +93,20 @@ void JeuTest::evenement(const noyau::Evenement& e) {
     c_->reseau->texteTous(texte);
   }
   if (e.type == TypeEvenement::Bouton) nbBoutons_++;
-  if (e.type == TypeEvenement::Bouton || e.type == TypeEvenement::Valider) jouerSuivant();
+  if (e.type == TypeEvenement::Bouton || e.type == TypeEvenement::Valider) {
+    moteur_ = false;  // le fichier joue seul : il arrête les voix
+    jouerSuivant();
+  }
+  if (e.type == TypeEvenement::Haut && sonMoteur_.donnees) {  // moteur en boucle : marche / arrêt
+    moteur_ = !moteur_;
+    if (moteur_) c_->audio->jouer(sonMoteur_, VOIX_MOTEUR, VOLUME_MOTEUR, true);
+    else c_->audio->arreterVoix(VOIX_MOTEUR);
+  }
   if (e.type == TypeEvenement::Secousse) {
     nbSecousses_++;
     if (sonSecousse_.donnees) {
       strlcpy(nomEnCours_, "SECOUSSE", sizeof(nomEnCours_));
-      c_->audio->jouer(sonSecousse_);
+      c_->audio->jouer(sonSecousse_, VOIX_SECOUSSE, 1.0f);
     }
   }
 }
@@ -116,6 +128,12 @@ void JeuTest::dessiner() {
   auto& g = c_->ecran->gfx();
   noyau::Audio& audio = *c_->audio;
   const noyau::Inclinaison incl = c_->entrees->inclinaison();
+  // Moteur : vitesse de lecture selon l'inclinaison avant / arrière (0,7 à 1,65, comme Pixel Road 192)
+  if (moteur_) {
+    const float t = incl.valide ? fminf(fabsf(incl.tangage) / 15.0f, 1.0f) : 0;
+    vitesseMoteur_ = 0.7f + 0.95f * t;
+    audio.regler(VOIX_MOTEUR, VOLUME_MOTEUR, vitesseMoteur_);
+  }
 
   g.drawRect(0, 0, noyau::Ecran::LARGEUR, noyau::Ecran::HAUTEUR, blanc_);
   g.setTextSize(1);
@@ -137,7 +155,8 @@ void JeuTest::dessiner() {
   g.printf("HP %s  MICROS %s", audio.hautParleurOk() ? "OK" : "--", audio.microsOk() ? "OK" : "--");
   if (audio.enLecture()) {
     char court[21];
-    strlcpy(court, nomEnCours_, sizeof(court));  // 20 caractères tiennent sur une ligne
+    if (moteur_) snprintf(court, sizeof(court), "MOTEUR x%.2f", vitesseMoteur_);
+    else strlcpy(court, nomEnCours_, sizeof(court));  // 20 caractères tiennent sur une ligne
     g.setTextColor(jaune_);
     g.setCursor(4, 49);
     g.print(court);

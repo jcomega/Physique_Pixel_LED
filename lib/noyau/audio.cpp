@@ -6,6 +6,7 @@
 #include "calculs.h"
 #include "es7210.h"
 #include "es8311.h"
+#include "melangeur.h"
 #include "wav.h"
 
 namespace noyau {
@@ -17,16 +18,18 @@ constexpr size_t TRAMES_ENTREE = 512;   // bloc lu dans le son (≈ 10 ms à 48 
 // 8 kHz -> 48 kHz : 6 trames de sortie par trame d'entrée (+ marge)
 constexpr size_t TRAMES_SORTIE = (TRAMES_ENTREE + 1) * 6 + 8;
 constexpr size_t TRAMES_ECOUTE = 480;   // 10 ms de micros par mesure
+constexpr size_t TRAMES_MELANGE = 480;  // 10 ms de sons en mémoire mélangés par bloc
 constexpr size_t TRAMES_VIDAGE = 6 * 240;  // tampons DMA de ESP_I2S : joués avant de couper l'ampli
 constexpr uint32_t DELAI_AMPLI_MS = 50;    // ampli allumé avant le son (valeur de diag_audio)
 constexpr int TAILLE_FILE = 8;
 constexpr size_t LONGUEUR_CHEMIN = 128;
 
-enum class Ordre : uint8_t { JouerFichier, JouerSon, Arreter, Volume, Ecoute };
+enum class Ordre : uint8_t { JouerFichier, JouerSon, ArreterVoix, Arreter, Volume, Ecoute };
 
 struct Commande {
   Ordre ordre;
-  uint8_t valeur;  // volume ou écoute (0/1)
+  uint8_t valeur;  // volume, écoute (0/1) ou voix
+  bool boucle;
   Son son;
   char chemin[LONGUEUR_CHEMIN];
 };
@@ -40,8 +43,7 @@ int16_t tamponSortie[TRAMES_SORTIE * 2];
 
 // État de la lecture, utilisé seulement par la tâche
 fs::File fichier;
-Son sonMemoire;
-uint32_t positionSon = 0;      // trames déjà lues dans sonMemoire
+formats::Melangeur melangeur;  // sons en mémoire (voix)
 uint32_t octetsRestants = 0;   // dans le fichier
 uint16_t canauxSource = 1;
 formats::Reechantillonneur reechantillonneur;
@@ -98,10 +100,31 @@ bool Audio::jouer(const char* chemin) {
   return envoyer(&c);
 }
 
-bool Audio::jouer(const Son& son) {
+bool Audio::jouer(const Son& son) { return jouer(son, 0, 1.0f, false); }
+
+bool Audio::jouer(const Son& son, uint8_t voix, float volume, bool boucle) {
+  if (voix >= NB_VOIX) return false;
+  regler(voix, volume, 1.0f);  // réglages de départ, avant que la tâche démarre la voix
   Commande c{};
   c.ordre = Ordre::JouerSon;
+  c.valeur = voix;
+  c.boucle = boucle;
   c.son = son;
+  return envoyer(&c);
+}
+
+void Audio::regler(uint8_t voix, float volume, float vitesse) {
+  if (voix >= NB_VOIX) return;
+  portENTER_CRITICAL(&verrou_);
+  volumeVoix_[voix] = volume;
+  vitesseVoix_[voix] = vitesse;
+  portEXIT_CRITICAL(&verrou_);
+}
+
+bool Audio::arreterVoix(uint8_t voix) {
+  Commande c{};
+  c.ordre = Ordre::ArreterVoix;
+  c.valeur = voix;
   return envoyer(&c);
 }
 
@@ -171,7 +194,7 @@ void Audio::boucle() {
   // Fin de lecture : on laisse le DMA jouer ce qui reste (silence ensuite) puis ampli coupé
   auto terminerLecture = [&](bool couperAmpli) {
     if (fichier) fichier.close();
-    sonMemoire = Son{};
+    melangeur.arreterTout();
     if (couperAmpli && lecture_) {
       memset(tamponSortie, 0, TRAMES_VIDAGE * 4);
       i2s.write(reinterpret_cast<const uint8_t*>(tamponSortie), TRAMES_VIDAGE * 4);
@@ -180,9 +203,8 @@ void Audio::boucle() {
     lecture_ = false;
   };
 
-  auto commencerLecture = [&](uint32_t frequence, uint16_t canaux, uint32_t trames) {
-    canauxSource = canaux;
-    reechantillonneur.configurer(frequence, canaux, FREQUENCE);
+  // Ampli allumé (s'il ne l'était pas) ; progression remise à zéro
+  auto commencerLecture = [&](uint32_t trames) {
     tramesLues_ = 0;
     tramesTotal_ = trames;
     ecoute_ = false;
@@ -202,11 +224,13 @@ void Audio::boucle() {
       terminerLecture(true);
       return;
     }
-    terminerLecture(false);  // son précédent remplacé, ampli laissé allumé
+    terminerLecture(false);  // sons précédents remplacés, ampli laissé allumé
     fichier = f;
     const uint32_t octetsFichier = f.size() > info.debutDonnees ? f.size() - info.debutDonnees : 0;
     octetsRestants = min(info.tailleDonnees, octetsFichier);
-    commencerLecture(info.frequence, info.canaux, octetsRestants / (2u * info.canaux));
+    canauxSource = info.canaux;
+    reechantillonneur.configurer(info.frequence, info.canaux, FREQUENCE);
+    commencerLecture(octetsRestants / (2u * info.canaux));
   };
 
   auto executer = [&](const Commande& c) {
@@ -216,10 +240,12 @@ void Audio::boucle() {
         break;
       case Ordre::JouerSon:
         if (!c.son.donnees || c.son.trames == 0 || c.son.canaux < 1 || c.son.canaux > 2) break;
-        terminerLecture(false);
-        sonMemoire = c.son;
-        positionSon = 0;
-        commencerLecture(c.son.frequence, c.son.canaux, c.son.trames);
+        if (fichier) fichier.close();  // le fichier en continu joue seul
+        melangeur.jouer(c.valeur, c.son.donnees, c.son.trames, c.son.frequence, c.son.canaux, 1.0f, c.boucle);
+        if (c.valeur == 0 || !lecture_) commencerLecture(c.valeur == 0 ? c.son.trames : 0);
+        break;
+      case Ordre::ArreterVoix:
+        melangeur.arreter(c.valeur);
         break;
       case Ordre::Arreter:
         terminerLecture(true);
@@ -236,29 +262,40 @@ void Audio::boucle() {
     }
   };
 
-  // Un bloc de son : lu (SD ou mémoire), converti en 48 kHz stéréo, envoyé à l'I2S
+  // Un bloc de son : fichier lu sur la SD et converti, ou voix en mémoire mélangées ; en
+  // 48 kHz stéréo vers l'I2S
   auto jouerBloc = [&]() {
-    const int16_t* source = nullptr;
-    size_t trames = 0;
     if (fichier) {
       const size_t octets = min((size_t)octetsRestants, TRAMES_ENTREE * canauxSource * 2);
       const size_t lus = fichier.read(reinterpret_cast<uint8_t*>(tamponEntree), octets);
       octetsRestants -= lus;
-      trames = lus / (2u * canauxSource);
-      source = tamponEntree;
-    } else if (sonMemoire.donnees) {
-      trames = min((size_t)(sonMemoire.trames - positionSon), TRAMES_ENTREE);
-      source = sonMemoire.donnees + (size_t)positionSon * canauxSource;
-      positionSon += trames;
+      const size_t trames = lus / (2u * canauxSource);
+      if (trames == 0) {  // fin du fichier (ou erreur de lecture)
+        tramesLues_ = tramesTotal_;
+        terminerLecture(true);
+        return;
+      }
+      const size_t n = reechantillonneur.convertir(tamponEntree, trames, tamponSortie, TRAMES_SORTIE);
+      i2s.write(reinterpret_cast<const uint8_t*>(tamponSortie), n * 4);
+      tramesLues_ = tramesLues_ + trames;
+      return;
     }
-    if (trames == 0) {  // fin du son (ou erreur de lecture)
+    if (!melangeur.actif()) {  // toutes les voix ont fini
       tramesLues_ = tramesTotal_;
       terminerLecture(true);
       return;
     }
-    const size_t n = reechantillonneur.convertir(source, trames, tamponSortie, TRAMES_SORTIE);
-    i2s.write(reinterpret_cast<const uint8_t*>(tamponSortie), n * 4);
-    tramesLues_ = tramesLues_ + trames;
+    float volumes[NB_VOIX], vitesses[NB_VOIX];
+    portENTER_CRITICAL(&verrou_);
+    for (int v = 0; v < NB_VOIX; v++) {
+      volumes[v] = volumeVoix_[v];
+      vitesses[v] = vitesseVoix_[v];
+    }
+    portEXIT_CRITICAL(&verrou_);
+    for (int v = 0; v < NB_VOIX; v++) melangeur.regler(v, volumes[v], vitesses[v]);
+    melangeur.remplir(tamponSortie, TRAMES_MELANGE);
+    i2s.write(reinterpret_cast<const uint8_t*>(tamponSortie), TRAMES_MELANGE * 4);
+    tramesLues_ = melangeur.active(0) ? (uint32_t)(melangeur.progression(0) * tramesTotal_) : tramesTotal_;
   };
 
   // 10 ms de micros : niveau de chaque micro (gauche = MIC1, droite = MIC2)

@@ -13,7 +13,9 @@
 //   4. Classement aux points (égalité : distance), applaudissements pour le gagnant ;
 //      Valider = nouvelle manche (nouveau monde), dé = rechoisir les commandes.
 // Sans téléphone : un seul tour à l'inclinaison, BOOT pour valider.
-// Sons : coin01 à chaque pièce, applause, laser1 dans le choix.
+// Sons (mélangeur) : moteur en boucle pendant le tour (voix 1, plus aigu avec la vitesse),
+// collision aux chocs qui coûtent du temps et test au dépannage (voix 2) ; voix 0 : coin01 à
+// chaque pièce, applause, laser1 dans le choix.
 // Carte fixe (nord en haut), caméra centrée sur la voiture. Image entière préparée en mémoire
 // (tuiles du décor + pièces + voiture + texte), puis envoyée d'un coup (pleinEcran()).
 // Mesures sur le port série toutes les 2 s.
@@ -94,7 +96,7 @@ class JeuPixelRoad : public noyau::Jeu {
   uint32_t finPhase_ = 0;           // millis : fin de l'affichage du score du tour
   uint32_t secondesAnnoncees_ = 0;  // chrono envoyé aux téléphones
 
-  noyau::Son sonPiece_, sonVictoire_, sonFleche_;
+  noyau::Son sonPiece_, sonVictoire_, sonFleche_, sonMoteur_, sonCollision_, sonDepannage_;
 
   // Mesures (remises à zéro toutes les 2 s)
   uint32_t debutMesure_ = 0, nbImages_ = 0;

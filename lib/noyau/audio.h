@@ -4,10 +4,15 @@
 // codecs) ; le jeu (cœur 1) envoie seulement des ordres, qui ne bloquent jamais.
 //
 // Sons : WAV PCM 16 bits, mono ou stéréo, de 8 000 à 48 000 Hz (convertis à la volée en
-// 48 kHz stéréo, le format des codecs). Un seul son à la fois : jouer() remplace le son en cours.
-//   - jouer(chemin) : lu en continu depuis la carte SD (musique, longs sons) ;
+// 48 kHz stéréo, le format des codecs).
+//   - jouer(chemin) : lu en continu depuis la carte SD (musique, longs sons), seul : il arrête
+//     les sons en mémoire, et un son en mémoire l'arrête ;
 //   - jouer(son)    : déjà en mémoire (chargerSon() au chargement du jeu, dans l'arène) ;
-//     pour les sons courts et fréquents (pas d'accès SD, départ immédiat).
+//     pour les sons courts et fréquents (pas d'accès SD, départ immédiat). Voix 0 : remplace
+//     le son en mémoire précédent de cette voix ;
+//   - jouer(son, voix, volume, boucle) : mélangeur de NB_VOIX voix en même temps (moteur en
+//     boucle + pièce + choc…) ; regler(voix, volume, vitesse) à chaque image (vitesse de
+//     lecture : plus aiguë quand le moteur tourne vite), sans passer par la file d'ordres.
 // Micros : ecouter(true) mesure le niveau des 2 micros quand aucun son ne joue. Haut-parleur
 // et micros ne fonctionnent jamais en même temps : un son interrompt l'écoute, qui reprend
 // toute seule à la fin du son.
@@ -39,6 +44,7 @@ struct Son {
 class Audio {
  public:
   static constexpr uint8_t VOLUME_DEFAUT = 70;
+  static constexpr uint8_t NB_VOIX = 4;
 
   // Démarre l'I2S (48 kHz, 16 bits, stéréo), les deux codecs et la tâche sur le cœur 0.
   // Retourne false si l'I2S ou la tâche n'a pas pu démarrer.
@@ -49,15 +55,18 @@ class Audio {
 
   // Ordres (n'attendent pas : false seulement si la file d'ordres est pleine)
   bool jouer(const char* chemin);  // fichier illisible ou format refusé : message sur le port série
-  bool jouer(const Son& son);      // les données doivent rester valables pendant la lecture
-  bool arreter();                  // arrête le son en cours et l'écoute
+  bool jouer(const Son& son);      // voix 0 ; les données doivent rester valables pendant la lecture
+  bool jouer(const Son& son, uint8_t voix, float volume, bool boucle = false);  // volume 0..1
+  void regler(uint8_t voix, float volume, float vitesse);  // n'attend pas, sans file (chaque image)
+  bool arreterVoix(uint8_t voix);
+  bool arreter();                  // arrête tous les sons et l'écoute
   bool volume(uint8_t volume);     // 0..100
   bool ecouter(bool actif);        // mesure des micros quand aucun son ne joue
 
   // État (mis à jour par la tâche : quelques ms après l'ordre)
   bool enLecture() const { return lecture_; }
   bool enEcoute() const { return ecoute_; }
-  float progression() const;                         // 0..1 du son en cours
+  float progression() const;                         // 0..1 du fichier ou de la voix 0
   void niveaux(float& gauche, float& droite) const;  // dBFS des micros (MIC1, MIC2)
 
   // Charge un WAV entier dans l'arène (au chargement du jeu, depuis le cœur qui alloue).
@@ -79,6 +88,8 @@ class Audio {
   volatile uint32_t tramesLues_ = 0;
   volatile uint32_t tramesTotal_ = 0;
   float niveauGauche_ = -96.0f, niveauDroite_ = -96.0f;
+  float volumeVoix_[NB_VOIX] = {1, 1, 1, 1};  // réglages des voix (verrou_), lus à chaque bloc
+  float vitesseVoix_[NB_VOIX] = {1, 1, 1, 1};
   mutable portMUX_TYPE verrou_ = portMUX_INITIALIZER_UNLOCKED;
 };
 

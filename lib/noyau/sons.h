@@ -1,8 +1,8 @@
 #pragma once
 // Sons communs à tous les jeux (dossier /sons de la carte SD, liste dans PLAN.md § 2) et
 // petites aides pour les jouer depuis la mémoire.
-// Un seul son à la fois : jouer un son remplace le précédent ; les micros (écoute) se
-// taisent pendant un son et reprennent seuls après.
+// sons::jouer() joue sur la voix 0 du mélangeur : il remplace le son précédent de cette voix ;
+// les micros (écoute) se taisent pendant un son et reprennent seuls après.
 #include "audio.h"
 
 namespace noyau {

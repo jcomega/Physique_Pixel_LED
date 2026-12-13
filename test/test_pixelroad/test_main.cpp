@@ -350,6 +350,48 @@ void test_depannage_seulement_en_course() {
   TEST_ASSERT_TRUE(t.evenements() & EVT_DEPANNAGE);
 }
 
+// Conduite absolue à l'inclinaison (comme le jeu) : va vers (dx, dy) de l'écran, gaz à fond
+Commande versDirection(const Voiture& v, float dx, float dy) {
+  Commande c;
+  c.gaz = 1;
+  float ecart = fmodf(atan2f(dx, -dy) - v.angle, 2 * 3.14159265f);
+  if (ecart > 3.14159265f) ecart -= 2 * 3.14159265f;
+  if (ecart <= -3.14159265f) ecart += 2 * 3.14159265f;
+  c.volant = fmaxf(-1, fminf(1, ecart / 0.5f));
+  return c;
+}
+
+// Dépannage vers un endroit dégagé : relevés sur la carte (2026-12-12) où la voiture, posée entre l'eau
+// et un pont, restait coincée après le dépannage ; elle doit maintenant repartir quelle que soit son orientation
+void test_depannage_vers_un_endroit_degage() {
+  struct Lieu { uint32_t graine; float x, y, dx, dy; };
+  const Lieu lieux[] = {{1409020453u, 114, -16, -23.7f, 12.5f}, {2500197031u, 321, -347, -2.2f, 4.3f}};
+  static Monde m;
+  static Tour t;
+  for (const Lieu& l : lieux) {
+    m.initialiser(l.graine);
+    int coincees = 0;
+    for (int a = 0; a < 16; a++) {
+      t.commencer(m);
+      t.actualiser(0.01f, {1, 0});
+      t.placer(l.x, l.y, a * 3.14159265f / 8);
+      TEST_ASSERT_TRUE(t.depanner());
+      // Elle doit s'éloigner du point de dépannage (avant : 0 à 4 px en 5 s, dans la plupart des cas) ;
+      // plus loin, elle peut encore se bloquer (pont étroit pris de travers) : un nouveau dépannage la sortira
+      const float x0 = t.voiture().x, y0 = t.voiture().y;
+      float loin = 0;
+      for (int k = 0; k < 600; k++) {
+        t.actualiser(1 / 120.0f, versDirection(t.voiture(), l.dx, l.dy));
+        loin = fmaxf(loin, hypotf(t.voiture().x - x0, t.voiture().y - y0));
+      }
+      if (loin <= 15) coincees++;
+    }
+    // Rarement, son demi-tour la ramène contre l'eau : une deuxième tape suffit
+    printf("  graine %u : %d coincee(s) sur 16 apres le depannage\n", (unsigned)l.graine, coincees);
+    TEST_ASSERT_LESS_OR_EQUAL(1, coincees);
+  }
+}
+
 void test_pieces_combo_et_bonus() {
   static Monde m;
   m.initialiser(GRAINE);
@@ -545,6 +587,7 @@ int main(int, char**) {
   RUN_TEST(test_jamais_coincee_contre_un_obstacle);
   RUN_TEST(test_jamais_coincee_sur_un_pont);
   RUN_TEST(test_depannage_seulement_en_course);
+  RUN_TEST(test_depannage_vers_un_endroit_degage);
   RUN_TEST(test_pieces_combo_et_bonus);
   RUN_TEST(test_chrono_premiere_acceleration);
   RUN_TEST(test_duree_de_generation);

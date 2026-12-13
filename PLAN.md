@@ -433,6 +433,27 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
       reste un cas rare (en travers d'un pont étroit) : Valider = dépannage (route la plus
       proche, -2 s), validé sur la carte. Reste pour 1c-2 : écran de choix des commandes
       (inclinaison pas encore essayée), tour de chaque joueur, classement, sons.
+    - ✅ 2026-12-13 : **étape 1c-2, la partie complète** : écran de choix des commandes
+      (flèches ou inclinaison, un choix pour la manche), chacun son tour dans le même
+      monde, téléphone déconnecté = abandon (0 point), score du tour affiché 3 s, classement
+      aux points (égalité : distance), applaudissements à la fin de chaque tour et au
+      classement, Valider = rejouer dans un nouveau monde, dé = changer de commandes ;
+      voiture à la couleur du joueur ; les téléphones reçoivent « J2 : 34 s, 12 points »
+      chaque seconde. Inclinaison essayée sur la carte : tourner par rapport à la voiture
+      était perturbant (gauche / droite inversées quand elle descend) → **conduite
+      absolue** : on penche vers où on veut aller, la voiture s'y oriente et accélère
+      selon l'inclinaison, demi-tour en avançant, pas de marche arrière. Mains sur le
+      plateau → **une tape** (secousse) dépanne aussi, aux flèches comme à l'inclinaison
+      (aucune secousse involontaire relevée en conduisant, jusqu'à 38° d'inclinaison).
+      Le dépannage posait parfois la voiture dans un coin serré entre l'eau et un pont,
+      où elle restait coincée (0 à 4 px en 5 s, dépannages répétés au même endroit) :
+      il cherche maintenant un point **dégagé** (la voiture tient dans les 8 directions,
+      ici et à 6 px autour). Rejoué sur le Mac aux deux endroits relevés, 16 orientations
+      de départ : 31 cas sur 32 repartent (21 à 165 px), le dernier avec une 2e tape.
+      Mesures : 40 à 51 images/s en course, pas d'à-coup au dépannage, lancement d'un
+      monde 0,26 à 0,29 s. Pas encore essayé avec 2 téléphones (tours successifs,
+      Valider de l'autre joueur ignoré). Remarqués, pas encore étudiés : menu à ~34
+      images/s au lieu de ~50 ; port série parfois muet après un téléversement jusqu'à RESET.
 
 ### Configuration de l'écran (décidée le 2026-12-06)
 

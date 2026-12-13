@@ -3,21 +3,38 @@
 #include <math.h>
 #include <string.h>
 
+#include "sons.h"
+
 using namespace pixelroad;
 
 namespace {
-// Étape 1c-1 : false = flèches des téléphones, true = inclinaison de la table
-constexpr bool COMMANDE_INCLINAISON = false;
-// Inclinaison : angle (degrés) pour volant ou gaz à fond, zone morte autour de la position à plat
+const char* const SON_PIECE = "/sons/coin01.wav";
+// Inclinaison : angle (degrés) pour les gaz à fond, zone morte autour de la position à plat
 constexpr float ANGLE_MAX = 15.0f, ZONE_MORTE = 2.0f;
+// Conduite absolue : écart (radians) entre la voiture et la direction voulue pour braquer à fond
+constexpr float ECART_BRAQUAGE = 0.5f;
+constexpr float PI_F = 3.14159265f;
 // Préparation des tuiles en avance : temps donné à chaque image, point visé devant la voiture
 constexpr uint32_t BUDGET_TUILES_US = 4000;
 constexpr float AVANCE_S = 0.8f;
 constexpr uint32_t PERIODE_JOURNAL_MS = 2000;
+constexpr uint32_t DUREE_FIN_TOUR_MS = 3000;  // score du tour affiché avant le joueur suivant
 
 constexpr int16_t L = noyau::Ecran::LARGEUR, H = noyau::Ecran::HAUTEUR;
 constexpr uint16_t NOIR = 0, BLANC = rgb565(255, 255, 255), JAUNE = rgb565(255, 210, 40),
-                   ROUGE = rgb565(255, 60, 60), ORANGE = rgb565(255, 150, 40);
+                   ROUGE = rgb565(255, 60, 60), ORANGE = rgb565(255, 150, 40), GRIS = rgb565(150, 150, 150),
+                   FOND_CADRE = rgb565(16, 20, 28);
+
+// Couleurs des joueurs 1 à 4 (les mêmes que data/index.html) ; 0 = sans téléphone (rouge)
+const uint8_t COULEURS[noyau::Reseau::MAX_JOUEURS + 1][3] = {
+    {230, 40, 40}, {255, 64, 64}, {64, 160, 255}, {64, 255, 64}, {255, 208, 0}};
+
+// Couleur du joueur, assombrie (facteur < 1) ou éclaircie (part de blanc)
+uint16_t couleurJoueur(uint8_t joueur, float facteur = 1, float blanc = 0) {
+  const uint8_t* c = COULEURS[joueur <= noyau::Reseau::MAX_JOUEURS ? joueur : 0];
+  auto canal = [&](uint8_t v) { return (uint8_t)((v * facteur) * (1 - blanc) + 255 * blanc); };
+  return rgb565(canal(c[0]), canal(c[1]), canal(c[2]));
+}
 
 const char* const NOMS_SOL[] = {"grande route", "route", "chemin", "pont", "beton", "herbe",
                                 "champ", "terre", "sable", "neige", "glace", "eau"};
@@ -43,21 +60,28 @@ void JeuPixelRoad::init(noyau::Contexte& contexte) {
   }
   toile_.attacher(image_);
   tuiles_.initialiser(&monde_, memoireTuiles);
+  noyau::sons::charger(*c_->stockage, *c_->arene, SON_PIECE, sonPiece_);
+  noyau::sons::charger(*c_->stockage, *c_->arene, noyau::sons::VICTOIRE, sonVictoire_);
+  noyau::sons::charger(*c_->stockage, *c_->arene, noyau::sons::FLECHE, sonFleche_);
   Serial.printf("[pixelroad] memoire : image %u Ko, tuiles %u Ko\n", (unsigned)(L * H * 2 / 1024),
                 (unsigned)(Tuiles::tailleMemoire() / 1024));
   nouveauMonde();
-  c_->reseau->texteTous(COMMANDE_INCLINAISON
-                            ? "Pixel Road : penchez la table pour conduire ; Valider = depannage (-2 s)"
-                            : "Pixel Road : fleches gardees enfoncees (haut = accelerer) ; Valider = depannage (-2 s)");
+  phase_ = Phase::Choix;
+  annoncerChoix();
   debutMesure_ = millis();
 }
 
+void JeuPixelRoad::fin() {
+  c_->audio->arreter();  // les sons viennent de l'arène
+}
+
+// ---------- Déroulement ----------
 void JeuPixelRoad::nouveauMonde() {
   const uint32_t graine = esp_random();
   monde_.initialiser(graine);
   tour_.commencer(monde_);
   tuiles_.vider();
-  // Mesure : les 3 x 3 tuiles autour du départ, d'un coup
+  // Les 3 x 3 tuiles autour du départ, d'un coup (mesure)
   const Voiture& v = tour_.voiture();
   const int32_t ci = caseDe((int32_t)floorf(v.x)), cj = caseDe((int32_t)floorf(v.y));
   tuiles_.fenetre(ci, cj);
@@ -70,32 +94,155 @@ void JeuPixelRoad::nouveauMonde() {
                 duree / 1000.0f, duree / 9000.0f);
 }
 
+void JeuPixelRoad::annoncerChoix() {
+  c_->reseau->texteTous(parInclinaison_
+                            ? "Pixel Road : commandes = inclinaison de la table (◀ ▶ changer, Valider = jouer)"
+                            : "Pixel Road : commandes = flèches du téléphone (◀ ▶ changer, Valider = jouer)");
+}
+
+void JeuPixelRoad::nouvelleManche() {
+  // Participants : les téléphones connectés maintenant, dans l'ordre J1 -> J4
+  nbParticipants_ = 0;
+  for (uint8_t j = 1; j <= MAX_JOUEURS; j++)
+    if (c_->reseau->connecte(j)) participants_[nbParticipants_++] = j;
+  if (nbParticipants_ == 0) {
+    participants_[nbParticipants_++] = 0;  // sans téléphone : un tour, à l'inclinaison
+    parInclinaison_ = true;
+  }
+  for (int k = 0; k < MAX_JOUEURS; k++) {
+    points_[k] = 0;
+    distances_[k] = 0;
+    abandons_[k] = false;
+  }
+  indiceTour_ = 0;
+  Serial.printf("[pixelroad] manche : %d joueur(s), %s\n", nbParticipants_, parInclinaison_ ? "inclinaison" : "fleches");
+  commencerTour();
+}
+
+void JeuPixelRoad::commencerTour() {
+  phase_ = Phase::Course;
+  tour_.commencer(monde_);  // même monde pour tous : retour au départ, chrono plein
+  finDepannage_ = -1;
+  secondesAnnoncees_ = 0;
+  const uint8_t j = joueurDuTour();
+  char texte[96];
+  snprintf(texte, sizeof(texte), "Tour de J%u (%d/%d)", j, indiceTour_ + 1, nbParticipants_);
+  c_->reseau->texteTous(texte);
+  if (j)
+    c_->reseau->texte(j, parInclinaison_ ? "À toi ! Penche la table vers l'avant pour partir. Valider = dépannage (-2 s)"
+                                         : "À toi ! Garde ▲ enfoncé pour partir. Valider = dépannage (-2 s)");
+}
+
+void JeuPixelRoad::terminerTour(bool abandon) {
+  points_[indiceTour_] = abandon ? 0 : tour_.points();
+  distances_[indiceTour_] = abandon ? 0 : tour_.distance();
+  abandons_[indiceTour_] = abandon;
+  phase_ = Phase::FinTour;
+  finPhase_ = millis() + DUREE_FIN_TOUR_MS;
+  char texte[64];
+  if (abandon) snprintf(texte, sizeof(texte), "J%u : abandon", joueurDuTour());
+  else snprintf(texte, sizeof(texte), "J%u : %d points (%d pièces)", joueurDuTour(), tour_.points(), tour_.pieces());
+  c_->reseau->texteTous(texte);
+  Serial.printf("[pixelroad] fin du tour de J%u : %d points, %d pieces, meilleur combo %d, %.0f px%s\n", joueurDuTour(),
+                tour_.points(), tour_.pieces(), tour_.meilleurCombo(), tour_.distance(), abandon ? " (abandon)" : "");
+  if (!abandon) noyau::sons::jouer(*c_->audio, sonVictoire_);
+}
+
+// Ordre du classement : points décroissants, puis distance décroissante (4 joueurs au plus)
+void JeuPixelRoad::trierClassement(int ordre[]) const {
+  auto avant = [&](int a, int b) {
+    return points_[a] != points_[b] ? points_[a] > points_[b] : distances_[a] > distances_[b];
+  };
+  for (int i = 0; i < nbParticipants_; i++) {
+    int k = i;
+    while (k > 0 && avant(i, ordre[k - 1])) {
+      ordre[k] = ordre[k - 1];
+      k--;
+    }
+    ordre[k] = i;
+  }
+}
+
+void JeuPixelRoad::annoncerClassement() {
+  phase_ = Phase::Classement;
+  int ordre[MAX_JOUEURS];
+  trierClassement(ordre);
+  char texte[160] = "Classement :";
+  for (int r = 0; r < nbParticipants_; r++) {
+    char ligne[40];
+    snprintf(ligne, sizeof(ligne), " %d. J%u %d pts ;", r + 1, participants_[ordre[r]], points_[ordre[r]]);
+    strlcat(texte, ligne, sizeof(texte));
+  }
+  strlcat(texte, " Valider = rejouer, dé = commandes", sizeof(texte));
+  c_->reseau->texteTous(texte);
+  Serial.printf("[pixelroad] %s\n", texte);
+  noyau::sons::jouer(*c_->audio, sonVictoire_);  // pour le gagnant
+}
+
 void JeuPixelRoad::evenement(const noyau::Evenement& e) {
-  const bool valider = e.type == noyau::TypeEvenement::Valider || e.type == noyau::TypeEvenement::Bouton;
-  if (!valider) return;
-  if (tour_.etat() == Etat::FINI) {
-    nouveauMonde();
-  } else if (tour_.depanner()) {  // pendant la course : retour sur la route la plus proche
-    finDepannage_ = temps_ + 1.5f;
-    const Voiture& v = tour_.voiture();
-    Serial.printf("[pixelroad] depannage : x %.0f y %.0f, %.1f s restantes\n", v.x, v.y, tour_.temps());
+  using noyau::TypeEvenement;
+  const bool valider = e.type == TypeEvenement::Valider || e.type == TypeEvenement::Bouton;
+  switch (phase_) {
+    case Phase::Choix:
+      if (e.type == TypeEvenement::Gauche || e.type == TypeEvenement::Droite) {
+        parInclinaison_ = !parInclinaison_;
+        noyau::sons::jouer(*c_->audio, sonFleche_);
+        annoncerChoix();
+      } else if (valider) {
+        nouvelleManche();
+      }
+      break;
+    case Phase::Course: {
+      // Dépannage : Valider du joueur du tour (ou BOOT, ou n'importe qui sans téléphone),
+      // ou une tape sur le plateau (secousse), pratique quand on a les mains sur la table
+      const bool secousse = e.type == TypeEvenement::Secousse;
+      const bool sienne = joueurDuTour() == 0 || e.joueur == joueurDuTour() || e.type == TypeEvenement::Bouton;
+      if (((valider && sienne) || secousse) && tour_.depanner()) {
+        finDepannage_ = temps_ + 1.5f;
+        const Voiture& v = tour_.voiture();
+        Serial.printf("[pixelroad] depannage (%s) : x %.0f y %.0f, %.1f s restantes\n",
+                      secousse ? "secousse" : "Valider", v.x, v.y, tour_.temps());
+      }
+      break;
+    }
+    case Phase::FinTour:
+      if (valider) finPhase_ = millis();  // passer tout de suite au joueur suivant
+      break;
+    case Phase::Classement:
+      if (valider) {
+        nouveauMonde();
+        nouvelleManche();
+      } else if (e.type == TypeEvenement::De) {
+        nouveauMonde();
+        phase_ = Phase::Choix;
+        annoncerChoix();
+      }
+      break;
   }
 }
 
 Commande JeuPixelRoad::lireCommande() const {
   Commande c;
-  if (COMMANDE_INCLINAISON) {
-    // Avant (bord haut plus bas : tangage < 0) = accélérer ; droite plus basse = tourner à droite
+  if (parInclinaison_) {
+    // Conduite absolue, dans le repère de l'écran (comme la bille) : la voiture va vers le côté le plus bas,
+    // d'autant plus vite que la table penche ; jamais de marche arrière (demi-tour en avançant)
     const noyau::Inclinaison incl = c_->entrees->inclinaison();
     if (!incl.valide) return c;
     const float s = c_->reglages->sensibilite();
-    c.volant = zoneMorte(incl.roulis * s);
-    c.gaz = zoneMorte(-incl.tangage * s);
+    c.gaz = zoneMorte(hypotf(incl.roulis, incl.tangage) * s);
+    if (c.gaz <= 0) return c;
+    // Direction voulue (0 = vers le haut, pi/2 = vers la droite, comme Voiture::angle), écart ramené à ]-pi, pi]
+    const float voulu = atan2f(incl.roulis, -incl.tangage);
+    float ecart = fmodf(voulu - tour_.voiture().angle, 2 * PI_F);
+    if (ecart > PI_F) ecart -= 2 * PI_F;
+    if (ecart <= -PI_F) ecart += 2 * PI_F;
+    const float v = ecart / ECART_BRAQUAGE;
+    c.volant = v > 1 ? 1 : v < -1 ? -1 : v;
   } else {
-    uint8_t m = 0;  // flèches de tous les téléphones (étape 1c-1 : un seul conducteur)
-    for (uint8_t j = 1; j <= noyau::Entrees::MAX_JOUEURS; j++) m |= c_->entrees->maintenus(j);
+    const uint8_t m = c_->entrees->maintenus(joueurDuTour());  // seulement le joueur du tour
     c.gaz = (m & noyau::Entrees::MAINTENU_HAUT) ? 1.0f : (m & noyau::Entrees::MAINTENU_BAS) ? -1.0f : 0.0f;
-    c.volant = ((m & noyau::Entrees::MAINTENU_DROITE) ? 1.0f : 0.0f) - ((m & noyau::Entrees::MAINTENU_GAUCHE) ? 1.0f : 0.0f);
+    c.volant = ((m & noyau::Entrees::MAINTENU_DROITE) ? 1.0f : 0.0f) -
+               ((m & noyau::Entrees::MAINTENU_GAUCHE) ? 1.0f : 0.0f);
   }
   return c;
 }
@@ -104,11 +251,39 @@ void JeuPixelRoad::actualiser(uint32_t dtMs) {
   if (!image_) return;
   const float dt = dtMs / 1000.0f;
   temps_ += dt;
-  const Etat avant = tour_.etat();
-  tour_.actualiser(dt, lireCommande());
-  if (avant != Etat::FINI && tour_.etat() == Etat::FINI)
-    Serial.printf("[pixelroad] fin du tour : %d points, %d pieces, meilleur combo %d, %.0f px\n", tour_.points(),
-                  tour_.pieces(), tour_.meilleurCombo(), tour_.distance());
+  const uint32_t maintenant = millis();
+  switch (phase_) {
+    case Phase::Course: {
+      // Téléphone du joueur déconnecté pendant son tour : abandon, au suivant
+      if (joueurDuTour() != 0 && !c_->reseau->connecte(joueurDuTour())) {
+        terminerTour(true);
+        break;
+      }
+      tour_.actualiser(dt, lireCommande());
+      if (tour_.evenements() & (EVT_PIECE | EVT_TRIPLE | EVT_CHRONO)) noyau::sons::jouer(*c_->audio, sonPiece_);
+      if (tour_.etat() == Etat::FINI) {
+        terminerTour(false);
+      } else if (tour_.etat() == Etat::COURSE) {
+        const uint32_t ecoule = (uint32_t)(DUREE_TOUR_S - tour_.temps());
+        if (ecoule != secondesAnnoncees_) {  // chrono et points sur les téléphones
+          secondesAnnoncees_ = ecoule;
+          char texte[48];
+          snprintf(texte, sizeof(texte), "J%u : %d s, %d points", joueurDuTour(), (int)ceilf(tour_.temps()),
+                   tour_.points());
+          c_->reseau->texteTous(texte);
+        }
+      }
+      break;
+    }
+    case Phase::FinTour:
+      if ((int32_t)(maintenant - finPhase_) >= 0) {
+        if (++indiceTour_ < nbParticipants_) commencerTour();
+        else annoncerClassement();
+      }
+      break;
+    default:
+      break;
+  }
   preparerTuiles();
   journal();
 }
@@ -142,7 +317,11 @@ void JeuPixelRoad::dessiner() {
   assembler(ox, oy);
   dessinerPieces(ox, oy);
   dessinerVoiture(ox, oy);
-  dessinerTextes();
+  switch (phase_) {
+    case Phase::Choix: dessinerChoix(); break;
+    case Phase::Classement: dessinerClassement(); break;
+    default: dessinerCourse(); break;
+  }
   const uint32_t t1 = micros();
   c_->ecran->envoyerImage(image_);
   usEnvoi_ += micros() - t1;
@@ -203,13 +382,15 @@ void JeuPixelRoad::dessinerPieces(int32_t ox, int32_t oy) {
     }
 }
 
-// Voiture vue de dessus (10 x 5 px tournée) : capot, pare-brise, toit, lunette, phares
+// Voiture vue de dessus (10 x 5 px tournée), à la couleur du joueur du tour : capot, pare-brise,
+// toit, lunette, phares
 void JeuPixelRoad::dessinerVoiture(int32_t ox, int32_t oy) {
   const Voiture& v = tour_.voiture();
   const float cx = v.x - ox, cy = v.y - oy;
   const float fx = sinf(v.angle), fy = -cosf(v.angle);  // vers l'avant
   const float rx = cosf(v.angle), ry = sinf(v.angle);   // vers la droite
-  const uint16_t carrosserie = rgb565(230, 40, 40), cote = rgb565(150, 20, 24), toit = rgb565(250, 90, 80);
+  const uint8_t j = phase_ == Phase::Course || phase_ == Phase::FinTour ? joueurDuTour() : 0;
+  const uint16_t carrosserie = couleurJoueur(j, 0.9f), cote = couleurJoueur(j, 0.55f), toit = couleurJoueur(j, 1, 0.3f);
   const uint16_t vitre = rgb565(40, 50, 75), phare = rgb565(255, 250, 200), feu = rgb565(120, 0, 0);
   for (int py = (int)floorf(cy - 7); py <= (int)ceilf(cy + 7); py++)
     for (int px = (int)floorf(cx - 7); px <= (int)ceilf(cx + 7); px++) {
@@ -228,7 +409,45 @@ void JeuPixelRoad::dessinerVoiture(int32_t ox, int32_t oy) {
     }
 }
 
-void JeuPixelRoad::dessinerTextes() {
+// Cadre sombre sur presque toute la largeur (texte lisible au-dessus de la carte)
+void JeuPixelRoad::cadre(int16_t y, int16_t hauteur) {
+  toile_.fillRect(6, y, L - 12, hauteur, FOND_CADRE);
+  toile_.drawRect(6, y, L - 12, hauteur, GRIS);
+}
+
+void JeuPixelRoad::texteCentre(int16_t y, const char* texte, uint16_t couleur) {
+  toile_.texteContour((L - toile_.largeurTexte(texte)) / 2, y, texte, couleur, NOIR);
+}
+
+void JeuPixelRoad::dessinerChoix() {
+  cadre(28, 72);
+  toile_.setTextSize(2);
+  texteCentre(36, "PIXEL", JAUNE);
+  texteCentre(54, "ROAD", JAUNE);
+  toile_.setTextSize(1);
+  texteCentre(74, parInclinaison_ ? "< Inclinaison >" : "< Fleches >", BLANC);
+  texteCentre(88, "Valider : jouer", GRIS);
+}
+
+void JeuPixelRoad::dessinerClassement() {
+  int ordre[MAX_JOUEURS];
+  trierClassement(ordre);
+  toile_.setTextSize(1);
+  const int16_t hauteur = 30 + 12 * nbParticipants_;
+  const int16_t y0 = (H - hauteur) / 2;
+  cadre(y0, hauteur);
+  texteCentre(y0 + 5, "CLASSEMENT", JAUNE);
+  char texte[24];
+  for (int r = 0; r < nbParticipants_; r++) {
+    const int k = ordre[r];
+    if (abandons_[k]) snprintf(texte, sizeof(texte), "%d. J%u  abandon", r + 1, participants_[k]);
+    else snprintf(texte, sizeof(texte), "%d. J%u  %d pts", r + 1, participants_[k], points_[k]);
+    texteCentre(y0 + 18 + 12 * r, texte, couleurJoueur(participants_[k]));
+  }
+  texteCentre(y0 + hauteur - 11, "Valider : rejouer", GRIS);
+}
+
+void JeuPixelRoad::dessinerCourse() {
   char texte[24];
   toile_.setTextSize(1);
   // Chrono en haut à gauche (rouge sous 10 s)
@@ -244,16 +463,25 @@ void JeuPixelRoad::dessinerTextes() {
     snprintf(texte, sizeof(texte), "x%d", tour_.multiplicateur());
     toile_.texteContour(L - 2 - toile_.largeurTexte(texte), 12, texte, ORANGE, NOIR);
   }
-  if (tour_.etat() == Etat::ATTENTE) {
-    const char* message = "Accelerez !";
-    toile_.texteContour((L - toile_.largeurTexte(message)) / 2, 100, message, BLANC, NOIR);
-  } else if (tour_.etat() == Etat::FINI) {
+  // Joueur du tour en bas à gauche, à sa couleur
+  const uint8_t j = joueurDuTour();
+  if (j) {
+    snprintf(texte, sizeof(texte), "J%u", j);
+    toile_.texteContour(2, H - 10, texte, couleurJoueur(j), NOIR);
+  }
+  if (phase_ == Phase::FinTour) {
     toile_.setTextSize(2);
-    toile_.texteContour((L - toile_.largeurTexte("FIN")) / 2, 40, "FIN", BLANC, NOIR);
+    texteCentre(40, "FIN", BLANC);
     toile_.setTextSize(1);
-    snprintf(texte, sizeof(texte), "%d pieces", tour_.pieces());
-    toile_.texteContour((L - toile_.largeurTexte(texte)) / 2, 62, texte, JAUNE, NOIR);
-    toile_.texteContour((L - toile_.largeurTexte("Valider : rejouer")) / 2, 100, "Valider : rejouer", BLANC, NOIR);
+    if (abandons_[indiceTour_]) snprintf(texte, sizeof(texte), "abandon");
+    else snprintf(texte, sizeof(texte), "%d points", points_[indiceTour_]);
+    texteCentre(62, texte, couleurJoueur(j));
+  } else if (tour_.etat() == Etat::ATTENTE) {
+    if (j) {
+      snprintf(texte, sizeof(texte), "J%u : a toi !", j);
+      texteCentre(88, texte, couleurJoueur(j));
+    }
+    texteCentre(100, "Accelerez !", BLANC);
   }
 }
 

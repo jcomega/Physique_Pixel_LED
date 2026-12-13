@@ -22,6 +22,7 @@ constexpr float COMBO_S = 3;
 constexpr float RAYON_PIECE = 5;     // la voiture ramasse une pièce à moins de 5 px
 constexpr int MAX_PRISES = 256;      // pièces ramassées par tour
 constexpr float DEPANNAGE_S = 2;     // coût d'un dépannage
+constexpr float MARGE_DEPANNAGE = 6;   // px : place libre autour du point de dépannage
 constexpr float RAYON_DEPANNAGE = 56;  // px : route cherchée autour de la voiture, sinon retour au départ
 constexpr float PIVOT_BLOQUEE = 1.2f;  // rad/s : voiture bloquée qui braque (manœuvre sur place)
 

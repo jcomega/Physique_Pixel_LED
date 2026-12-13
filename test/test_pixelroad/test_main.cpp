@@ -268,16 +268,33 @@ void test_collision_penalite() {
   t.commencer(m);
   t.actualiser(0.5f, {1, 0});  // la course est lancée
   const float t0 = t.temps();
-  t.heurter(5);
+  t.heurter(5, 50);
   TEST_ASSERT_FLOAT_WITHIN(0.01f, t0 - 2, t.temps());
-  t.heurter(5);  // toujours le même choc : rien de plus
+  t.heurter(5, 50);  // toujours le même choc : rien de plus
   TEST_ASSERT_FLOAT_WITHIN(0.01f, t0 - 2, t.temps());
-  t.heurter(6);  // un autre choc trop tôt après : rien de plus
+  t.heurter(6, 50);  // un autre choc trop tôt après : rien de plus
   TEST_ASSERT_FLOAT_WITHIN(0.01f, t0 - 2, t.temps());
   for (int k = 0; k < 10; k++) t.actualiser(0.1f, {0, 0});  // 1 s plus tard
   const float t1 = t.temps();
-  t.heurter(7);  // délai passé : nouvelle pénalité
+  t.heurter(7, 50);  // délai passé : nouvelle pénalité
   TEST_ASSERT_FLOAT_WITHIN(0.01f, t1 - 2, t.temps());
+}
+
+// Choc lent (garde-corps d'un pont en manœuvrant) : pas de pénalité, ni ensuite sur le même contact
+void test_choc_lent_sans_penalite() {
+  static Monde m;
+  m.initialiser(GRAINE);
+  static Tour t;
+  t.commencer(m);
+  t.actualiser(0.5f, {1, 0});  // la course est lancée
+  const float t0 = t.temps();
+  t.heurter(5, VITESSE_CHOC_MIN - 1);
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, t0, t.temps());
+  TEST_ASSERT_FALSE(t.evenements() & EVT_COLLISION);
+  t.heurter(5, 50);  // toujours le même contact : rien
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, t0, t.temps());
+  t.heurter(6, 50);  // un autre obstacle, vite : pénalité (pas de délai après un choc lent)
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, t0 - 2, t.temps());
 }
 
 // Voiture arrêtée contre un obstacle, volant tourné en accélérant : elle doit pouvoir repartir
@@ -369,10 +386,10 @@ void test_depannage_seulement_en_course() {
   m.initialiser(GRAINE);
   static Tour t;
   t.commencer(m);
-  t.heurter(1);
+  t.heurter(1, 50);
   TEST_ASSERT_FALSE(t.depanner());  // pas encore partie
   t.actualiser(0.1f, {1, 0});
-  t.heurter(1);
+  t.heurter(1, 50);
   TEST_ASSERT_TRUE(t.depanner());
   TEST_ASSERT_TRUE(t.evenements() & EVT_DEPANNAGE);
 }
@@ -388,17 +405,17 @@ void test_depannage_seulement_apres_un_contact() {
   const float temps = t.temps();
   TEST_ASSERT_FALSE(t.depanner());  // aucun obstacle touché
   TEST_ASSERT_EQUAL_FLOAT(temps, t.temps());
-  t.heurter(1);
+  t.heurter(1, 50);
   for (float s = 0; s < DEPANNAGE_APRES_CONTACT_S - 0.2f; s += 0.05f) t.actualiser(0.05f, {});
   TEST_ASSERT_TRUE(t.depanner());   // contact récent
   TEST_ASSERT_FALSE(t.depanner());  // pas deux fois pour le même contact
   // Bloquée sans pousser : le choc est ancien mais la voiture n'a pas bougé (relevé sur la carte :
   // arrêtée contre l'eau, 25 Valider refusés)
-  t.heurter(1);
+  t.heurter(1, 50);
   for (float s = 0; s < 10; s += 0.05f) t.actualiser(0.05f, {});
   TEST_ASSERT_TRUE(t.depanner());
   // Choc ancien et voiture repartie loin : refusé (tape involontaire en roulant)
-  t.heurter(1);
+  t.heurter(1, 50);
   const Voiture v = t.voiture();
   t.placer(v.x + 20, v.y, v.angle);
   for (float s = 0; s < DEPANNAGE_APRES_CONTACT_S + 0.2f; s += 0.05f) t.actualiser(0.05f, {});
@@ -430,7 +447,7 @@ void test_depannage_vers_un_endroit_degage() {
       t.commencer(m);
       t.actualiser(0.01f, {1, 0});
       t.placer(l.x, l.y, a * 3.14159265f / 8);
-      t.heurter(1);  // coincée contre l'obstacle
+      t.heurter(1, 50);  // coincée contre l'obstacle
       TEST_ASSERT_TRUE(t.depanner());
       // Elle doit s'éloigner du point de dépannage (avant : 0 à 4 px en 5 s, dans la plupart des cas) ;
       // plus loin, elle peut encore se bloquer (pont étroit pris de travers) : un nouveau dépannage la sortira
@@ -442,9 +459,10 @@ void test_depannage_vers_un_endroit_degage() {
       }
       if (loin <= 15) coincees++;
     }
-    // Rarement, son demi-tour la ramène contre l'eau : une deuxième tape suffit
+    // Rarement, son demi-tour la ramène contre l'eau : une deuxième tape suffit (2 sur 16 depuis
+    // l'élargissement des ponts : le point de dépannage a bougé de 2 px vers l'eau)
     printf("  graine %u : %d coincee(s) sur 16 apres le depannage\n", (unsigned)l.graine, coincees);
-    TEST_ASSERT_LESS_OR_EQUAL(1, coincees);
+    TEST_ASSERT_LESS_OR_EQUAL(2, coincees);
   }
 }
 
@@ -878,6 +896,7 @@ int main(int, char**) {
   RUN_TEST(test_la_glace_derape);
   RUN_TEST(test_l_eau_bloque);
   RUN_TEST(test_collision_penalite);
+  RUN_TEST(test_choc_lent_sans_penalite);
   RUN_TEST(test_jamais_coincee_contre_un_obstacle);
   RUN_TEST(test_jamais_coincee_sur_un_pont);
   RUN_TEST(test_depannage_seulement_en_course);

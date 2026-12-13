@@ -149,9 +149,10 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   cœur de 0,35 s plus ou moins rapprochés, ronflement de 1 s) et garde la dernière mesure de bruit pendant un son. Le menu joue le laser depuis l'arène :
   audio.arreter() avant de vider l'arène au lancement d'un jeu
 - Pixel Road (étape 10, en cours) : logique pure dans lib/pixelroad (namespace pixelroad, testée en native) :
-  monde.h (Monde : régions, sol, routes sur cases de 64 px, ronds-points, eau/ponts, objets(i,j), pieces(i,j) ;
+  monde.h (Monde : régions, sol, routes sur cases de 64 px, ronds-points, eau/ponts (14 px de large au moins, LARGEUR_PONT_MIN), objets(i,j), pieces(i,j) ;
   même graine = même monde ; un Monde par tâche, cache interne), voiture.h (conduire() à pas fixe de 1/120 s,
-  adhérence selon le sol), tour.h (Tour : chrono 60 s dès la première accélération, pièces, combo, collisions ;
+  adhérence selon le sol), tour.h (Tour : chrono 60 s dès la
+  première accélération, pièces, combo, collisions, choc sous VITESSE_CHOC_MIN = 25 px/s sans pénalité ;
   la voiture glisse le long de l'eau et des objets, pivote sur place si bloquée ; depanner() = route la plus proche
   où la voiture tient dans les 8 directions, ici et à MARGE_DEPANNAGE px autour (sinon dans une direction), gratuit,
   seulement 3 s après un choc ou à moins de 12 px de ce choc (bloquée sans pousser), un par choc).

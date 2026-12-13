@@ -3,7 +3,8 @@
 //   ATTENTE : voiture au départ, chrono arrêté ; il part à la première accélération.
 //   COURSE  : 60 s au départ ; pièce +1 point et +3 s, pièce triple 3 points et +3 s, pièce
 //             chrono +10 s ; enchaîner les pièces (moins de COMBO_S entre deux) multiplie les
-//             points (x2 à la 3e, x3 à la 5e) ; collision -2 s (puis délai avant la suivante) ;
+//             points (x2 à la 3e, x3 à la 5e) ; collision -2 s (puis délai avant la suivante),
+//             sauf à moins de VITESSE_CHOC_MIN (on touche le garde-corps d'un pont en manœuvrant) ;
 //             l'eau et les objets bloquent la voiture.
 //             Dépannage (Valider ou une tape, seulement juste après avoir touché un obstacle) :
 //             la voiture repart à l'arrêt sur la route dégagée la plus proche, sans perdre de temps.
@@ -18,6 +19,7 @@ constexpr float DUREE_TOUR_S = 60;
 constexpr float BONUS_PIECE_S = 3;
 constexpr float BONUS_CHRONO_S = 10;
 constexpr float PENALITE_S = 2;
+constexpr float VITESSE_CHOC_MIN = 25;  // px/s : choc plus lent = ni pénalité, ni son (le contact compte)
 constexpr float COMBO_S = 3;
 constexpr float RAYON_PIECE = 5;     // la voiture ramasse une pièce à moins de 5 px
 constexpr int MAX_PRISES = 256;      // pièces ramassées par tour
@@ -72,7 +74,7 @@ class Tour {
 
   // Règles, publiques pour les tests (appelées par actualiser())
   void ramasser(const Piece& p);
-  void heurter(uint32_t cleObstacle);
+  void heurter(uint32_t cleObstacle, float vitesse);  // vitesse de la voiture au choc (px/s)
   // Collision de la voiture placée en (x, y, angle) : 0 si rien, sinon une clé (eau ou objet)
   uint32_t collision(float x, float y, float angle);
 

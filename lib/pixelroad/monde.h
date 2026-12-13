@@ -128,6 +128,7 @@ class Monde {
     bool surRoute = false;
     TypeRoute type = TypeRoute::CHEMIN;
     float bordMin = 1e9f;
+    float bordPont = 1e9f;  // comme bordMin, routes élargies à LARGEUR_PONT_MIN (ponts sur l'eau)
   };
   // Fin du calcul du sol (eau, sol de la région), commune à sol() et ZoneSol
   static Sol solFinal(const Champs& ch, Region reg, const Examen& ex);

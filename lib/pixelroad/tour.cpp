@@ -120,14 +120,14 @@ bool RecherchePiece::avancer(const Tour& tour, const Monde& monde, int rayonCase
   return true;
 }
 
-void Tour::heurter(uint32_t cleObstacle) {
+void Tour::heurter(uint32_t cleObstacle, float vitesse) {
   tempsDepuisContact_ = 0;
   xContact_ = voiture_.x;
   yContact_ = voiture_.y;
   contactConnu_ = true;
   if (cleObstacle == contact_) return;  // toujours le même choc
-  contact_ = cleObstacle;
-  if (delaiChoc_ > 0) return;
+  contact_ = cleObstacle;  // choc lent : le même contact ne sera pas pénalisé en accélérant ensuite
+  if (delaiChoc_ > 0 || vitesse < VITESSE_CHOC_MIN) return;
   temps_ -= PENALITE_S;
   if (temps_ < 0) temps_ = 0;
   delaiChoc_ = DELAI_CHOC_S;
@@ -301,7 +301,7 @@ void Tour::pas(const Commande& c) {
   if (cle && poseLibre_) {
     // Contre un obstacle : la voiture glisse le long (seulement en x, sinon seulement en y) ;
     // si rien ne passe, elle s'arrête là
-    heurter(cle);
+    heurter(cle, sqrtf(voiture_.vx * voiture_.vx + voiture_.vy * voiture_.vy));
     if (!collision(nx, voiture_.y, voiture_.angle)) {
       ny = voiture_.y;
       voiture_.vy = 0;

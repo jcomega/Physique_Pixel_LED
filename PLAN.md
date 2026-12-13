@@ -499,6 +499,13 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
       (formules de Pixel Road 192), coupé à la fin du tour ; collision aux chocs qui coûtent du
       temps, test.wav au dépannage. Dessin et envoi de l'image inchangés (~38 à 40 images/s
       en course).
+    - ✅ 2026-12-13 : **petites améliorations** (avant le trafic), essayées sur la carte :
+      choc à moins de 25 px/s (`VITESSE_CHOC_MIN`) sans pénalité ni son (on touchait le
+      garde-corps des ponts en manœuvrant ; le même contact n'est pas pénalisé ensuite en
+      accélérant) ; sur l'eau, les routes plus étroites que 14 px (`LARGEUR_PONT_MIN`, surtout
+      les chemins de 8 px) font des ponts de 14 px : la voiture peut y faire demi-tour. Au
+      point de dépannage relevé près d'un pont, 2 orientations sur 16 au lieu de 1 demandent
+      une 2e tape (point déplacé de 2 px vers l'eau).
 
 ### Configuration de l'écran (décidée le 2026-12-06)
 

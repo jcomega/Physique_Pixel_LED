@@ -84,10 +84,22 @@ void Tour::heurter(uint32_t cleObstacle) {
 bool Tour::depanner() {
   if (etat_ != Etat::COURSE) return false;
   const Voiture v = voiture_;
-  // Cercles de plus en plus grands autour de la voiture (points espacés d'environ 2 px) : le
-  // premier point de route (pas un pont) où la voiture tient, dans son sens si possible
+  // Dégagé : la voiture tient dans les 8 directions aussi à MARGE_DEPANNAGE px autour du point,
+  // pour avoir la place de tourner en roulant
+  auto degage = [this](float x, float y) {
+    const float d = MARGE_DEPANNAGE;
+    const float decalages[4][2] = {{d, 0}, {-d, 0}, {0, d}, {0, -d}};
+    for (const auto& e : decalages)
+      for (int o = 0; o < 8; o++)
+        if (collision(x + e[0], y + e[1], o * 3.14159265f / 4)) return false;
+    return true;
+  };
+  // Cercles de plus en plus grands autour de la voiture (points espacés d'environ 2 px) : le premier
+  // point de route (pas un pont) dégagé, où la voiture tient dans les 8 directions, ici et autour (elle
+  // peut tourner et repartir où le joueur veut) ; à défaut, le premier où elle tient dans une direction
   float px = 0, py = 0, pa = 0;
-  bool trouve = false;
+  bool trouve = false, secours = false;
+  float sx = 0, sy = 0, sa = 0;
   for (float r = 0; r <= RAYON_DEPANNAGE && !trouve; r += 2) {
     const int n = r < 1 ? 1 : (int)(2 * 3.14159265f * r / 2);
     for (int k = 0; k < n && !trouve; k++) {
@@ -95,16 +107,35 @@ bool Tour::depanner() {
       const float x = v.x + r * cosf(a), y = v.y + r * sinf(a);
       const Sol s = monde_->sol(x, y);
       if (!estRoute(s) || s == Sol::PONT) continue;
-      for (int o = 0; o < 9 && !trouve; o++) {  // son sens, puis 8 directions
-        const float angle = o == 0 ? v.angle : (o - 1) * 3.14159265f / 4;
-        if (!collision(x, y, angle)) {
-          px = x;
-          py = y;
-          pa = angle;
-          trouve = true;
-        }
+      // Son sens d'abord, puis les 8 directions
+      const bool sens = !collision(x, y, v.angle);
+      int libres = 0;
+      float premiere = 0;
+      for (int o = 0; o < 8; o++) {
+        const float angle = o * 3.14159265f / 4;
+        if (collision(x, y, angle)) continue;
+        if (libres++ == 0) premiere = angle;
+      }
+      if (!sens && libres == 0) continue;
+      const float angle = sens ? v.angle : premiere;
+      if (libres == 8 && sens && degage(x, y)) {
+        px = x;
+        py = y;
+        pa = angle;
+        trouve = true;
+      } else if (!secours) {
+        sx = x;
+        sy = y;
+        sa = angle;
+        secours = true;
       }
     }
+  }
+  if (!trouve && secours) {
+    px = sx;
+    py = sy;
+    pa = sa;
+    trouve = true;
   }
   if (!trouve) {
     const Depart d = monde_->depart();

@@ -472,8 +472,17 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
       reste à moins de 12 px du choc : bloquée sans pousser, 25 Valider refusés avant cette
       règle) ; 12 tuiles préparées au départ de chaque monde et de chaque tour (le départ est
       sur la limite de deux rangées : 3 urgences à chaque départ vers le haut). Record relevé :
-      24 points, 17 pièces, 3070 px. Reste pour 1d : caméra en avance, secousses de l'image,
-      flèche vers la pièce la plus proche, affichage des bonus.
+      24 points, 17 pièces, 3070 px.
+    - ✅ 2026-12-13 : **étape 1d, effets (1d-5 et 1d-6)**, essayées directement sur la carte :
+      1d-5 caméra (`camera.h`) qui regarde devant la voiture (vitesse x 0,25 s, au plus 16 px,
+      suivi en ~1,5 s) et secousse de l'image aux chocs (1 px, 0,2 s, direction changée toutes
+      les 50 ms) ; les premiers réglages (32 px, suivi en 0,5 s, secousse de 3 px) étaient trop
+      forts. Les tuiles sont préparées autour de la caméra : 0 urgence. 1d-6 flèche au bord de
+      l'écran vers la pièce non ramassée la plus proche (4 cases autour), à la couleur de la
+      pièce, seulement quand aucune pièce n'est visible ; textes des bonus qui montent au-dessus
+      de la voiture (« +3s +1 », « +10s +1 », « -2s »). La recherche de la pièce d'un coup
+      (81 cases) prenait 8 ms sur l'ESP32 (micro-saccades) : étalée sur une rangée par image
+      (`RecherchePiece`, ~1,3 ms). ~41 images/s, inchangé.
 
 ### Configuration de l'écran (décidée le 2026-12-06)
 

@@ -18,12 +18,14 @@ constexpr float PI_F = 3.14159265f;
 constexpr uint32_t BUDGET_TUILES_US = 4000;
 constexpr float AVANCE_S = 0.8f;
 constexpr uint32_t PERIODE_JOURNAL_MS = 2000;
+constexpr int RAYON_RECHERCHE = 4;          // cases de 64 px autour de la voiture
 constexpr uint32_t DUREE_FIN_TOUR_MS = 3000;  // score du tour affiché avant le joueur suivant
 
 constexpr int16_t L = noyau::Ecran::LARGEUR, H = noyau::Ecran::HAUTEUR;
 constexpr uint16_t NOIR = 0, BLANC = rgb565(255, 255, 255), JAUNE = rgb565(255, 210, 40),
                    ROUGE = rgb565(255, 60, 60), ORANGE = rgb565(255, 150, 40), GRIS = rgb565(150, 150, 150),
-                   FOND_CADRE = rgb565(16, 20, 28);
+                   FOND_CADRE = rgb565(16, 20, 28),
+                   VIOLET = rgb565(230, 100, 255), CYAN = rgb565(60, 220, 255);  // pièces triple et chrono
 
 // Couleurs des joueurs 1 à 4 (les mêmes que data/index.html) ; 0 = sans téléphone (rouge)
 const uint8_t COULEURS[noyau::Reseau::MAX_JOUEURS + 1][3] = {
@@ -90,6 +92,7 @@ void JeuPixelRoad::nouveauMonde() {
 // de suite de la rangée du dessus. Au tour suivant, celles du départ ont pu être remplacées
 void JeuPixelRoad::preparerDepart() {
   const Voiture& v = tour_.voiture();
+  camera_.centrer(v);  // caméra sur la voiture au départ
   const int32_t ci = caseDe((int32_t)floorf(v.x)), cj = caseDe((int32_t)floorf(v.y));
   tuiles_.fenetre(ci, cj);
   const uint32_t avant = tuiles_.nbFinies(), t0 = micros();
@@ -131,6 +134,9 @@ void JeuPixelRoad::commencerTour() {
   preparerDepart();
   traces_.oublier();
   poussiere_.vider();
+  annonces_.vider();
+  cibleValide_ = false;
+  recherche_ = RecherchePiece();
   finDepannage_ = -1;
   secondesAnnoncees_ = 0;
   const uint8_t j = joueurDuTour();
@@ -212,6 +218,7 @@ void JeuPixelRoad::evenement(const noyau::Evenement& e) {
         traces_.oublier();  // pas de trait jusqu'au point de dépannage
         finDepannage_ = temps_ + 1.5f;
         const Voiture& v = tour_.voiture();
+        camera_.centrer(v);
         Serial.printf("[pixelroad] depannage (%s) : x %.0f y %.0f, %.1f s restantes\n", source, v.x, v.y,
                       tour_.temps());
       } else {
@@ -276,12 +283,29 @@ void JeuPixelRoad::actualiser(uint32_t dtMs) {
         break;
       }
       const Commande commande = lireCommande();
+      const int pointsAvant = tour_.points();
       tour_.actualiser(dt, commande);
       // Traces de pneus (dans les tuiles) et poussière selon le sol sous la voiture
       const Voiture& v = tour_.voiture();
       traces_.avancer(v, commande, tour_.sol(), tuiles_);
       poussiere_.emettre(v, tour_.sol(), derape(v, commande, tour_.sol()), dt);
       if (tour_.evenements() & (EVT_PIECE | EVT_TRIPLE | EVT_CHRONO)) noyau::sons::jouer(*c_->audio, sonPiece_);
+      if (tour_.evenements() & EVT_COLLISION) camera_.secouer();
+      // Bonus affichés au-dessus de la voiture : temps et points gagnés, temps perdu au choc
+      const uint8_t evt = tour_.evenements();
+      if (evt & EVT_PIECE) {
+        char texte[12];
+        const bool chrono = evt & EVT_CHRONO;
+        snprintf(texte, sizeof(texte), "+%ds +%d", (int)(chrono ? BONUS_CHRONO_S : BONUS_PIECE_S),
+                 tour_.points() - pointsAvant);
+        annonces_.ajouter(v.x, v.y - 10, texte, chrono ? CYAN : (evt & EVT_TRIPLE) ? VIOLET : JAUNE);
+      }
+      if (evt & EVT_COLLISION) {
+        char texte[12];
+        snprintf(texte, sizeof(texte), "-%ds", (int)PENALITE_S);
+        annonces_.ajouter(v.x, v.y - 10, texte, ROUGE);
+      }
+      chercherPiece();
       if (tour_.etat() == Etat::FINI) {
         terminerTour(false);
       } else if (tour_.etat() == Etat::COURSE) {
@@ -305,6 +329,8 @@ void JeuPixelRoad::actualiser(uint32_t dtMs) {
     default:
       break;
   }
+  camera_.suivre(tour_.voiture(), dt);
+  annonces_.actualiser(dt);  // avance selon la vitesse, secousse après un choc
   poussiere_.actualiser(dt);  // aussi après la course : les dernières particules retombent
   preparerTuiles();
   journal();
@@ -313,7 +339,8 @@ void JeuPixelRoad::actualiser(uint32_t dtMs) {
 // Tuiles visibles finies tout de suite (urgence), puis préparation en avance dans le temps donné
 void JeuPixelRoad::preparerTuiles() {
   const Voiture& v = tour_.voiture();
-  const int32_t cx = (int32_t)floorf(v.x), cy = (int32_t)floorf(v.y);
+  // Fenêtre et tuiles visibles autour de la caméra (en avance sur la voiture)
+  const int32_t cx = (int32_t)floorf(camera_.x()), cy = (int32_t)floorf(camera_.y());
   tuiles_.fenetre(caseDe(cx), caseDe(cy));
   const int32_t ox = cx - L / 2, oy = cy - H / 2;
   const uint32_t t0 = micros();
@@ -325,7 +352,7 @@ void JeuPixelRoad::preparerTuiles() {
     }
   const uint32_t t1 = micros();
   usUrgence_ += t1 - t0;
-  const float vx = v.x + v.vx * AVANCE_S, vy = v.y + v.vy * AVANCE_S;
+  const float vx = camera_.x() + v.vx * AVANCE_S, vy = camera_.y() + v.vy * AVANCE_S;
   while (micros() - t1 < BUDGET_TUILES_US && tuiles_.avancer(vx, vy)) {
   }
   usTuiles_ += micros() - t0;
@@ -333,13 +360,14 @@ void JeuPixelRoad::preparerTuiles() {
 
 void JeuPixelRoad::dessiner() {
   if (!image_) return;
-  const Voiture& v = tour_.voiture();
-  const int32_t ox = (int32_t)floorf(v.x) - L / 2, oy = (int32_t)floorf(v.y) - H / 2;
+  const int32_t ox = (int32_t)floorf(camera_.x()) - L / 2, oy = (int32_t)floorf(camera_.y()) - H / 2;
   const uint32_t t0 = micros();
   assembler(ox, oy);
   dessinerPieces(ox, oy);
   dessinerPoussiere(ox, oy);
   dessinerVoiture(ox, oy);
+  dessinerAnnonces(ox, oy);
+  if (phase_ == Phase::Course) dessinerFleche(ox, oy);
   switch (phase_) {
     case Phase::Choix: dessinerChoix(); break;
     case Phase::Classement: dessinerClassement(); break;
@@ -383,6 +411,7 @@ void JeuPixelRoad::dessinerPieces(int32_t ox, int32_t oy) {
       {rgb565(0, 90, 130), rgb565(60, 220, 255), rgb565(230, 255, 255)},  // chrono +10 s
   };
   Piece p[2];
+  piecesVisibles_ = 0;
   for (int32_t j = caseDe(oy) - 1; j <= caseDe(oy + H - 1); j++)
     for (int32_t i = caseDe(ox) - 1; i <= caseDe(ox + L - 1); i++) {
       const int n = monde_.pieces(i, j, p);
@@ -391,6 +420,7 @@ void JeuPixelRoad::dessinerPieces(int32_t ox, int32_t oy) {
         const float r = p[k].type == TypePiece::NORMALE ? 2.6f : 3.4f;
         const float cx = p[k].x - ox, cy = p[k].y - oy;
         if (cx < -r || cy < -r || cx > L + r || cy > H + r) continue;
+        if (cx >= 0 && cy >= 0 && cx < L && cy < H) piecesVisibles_++;
         float rx = r * fabsf(cosf(temps_ * 3 + (p[k].cle & 63) * 0.1f));
         if (rx < 0.7f) rx = 0.7f;
         const uint16_t* c = COULEURS[(int)p[k].type];
@@ -412,6 +442,54 @@ void JeuPixelRoad::dessinerPieces(int32_t ox, int32_t oy) {
 
 // Voiture vue de dessus (10 x 5 px tournée), à la couleur du joueur du tour : capot, pare-brise,
 // toit, lunette, phares
+// Pièce la plus proche : une rangée de cases par image, flèche mise à jour à chaque passage complet
+void JeuPixelRoad::chercherPiece() {
+  const uint32_t t0 = micros();
+  if (recherche_.avancer(tour_, monde_, RAYON_RECHERCHE)) {
+    cibleValide_ = recherche_.trouvee();
+    if (cibleValide_) cible_ = recherche_.piece();
+  }
+  const uint32_t us = micros() - t0;
+  if (us > usRechercheMax_) usRechercheMax_ = us;
+}
+
+// Textes des bonus : centrés sur leur point, contour sombre
+void JeuPixelRoad::dessinerAnnonces(int32_t ox, int32_t oy) {
+  toile_.setTextSize(1);
+  for (int k = 0; k < annonces_.nombre(); k++) {
+    const Annonce& a = annonces_.annonce(k);
+    const int16_t x = (int16_t)lroundf(a.x - ox) - toile_.largeurTexte(a.texte) / 2;
+    const int16_t y = (int16_t)lroundf(a.y - oy) - 4;
+    toile_.texteContour(x, y, a.texte, a.couleur, NOIR);
+  }
+}
+
+// Flèche au bord de l'écran vers la pièce la plus proche, à sa couleur, quand aucune n'est visible
+void JeuPixelRoad::dessinerFleche(int32_t ox, int32_t oy) {
+  if (!cibleValide_ || piecesVisibles_ > 0 || tour_.prise(cible_.cle)) return;
+  const float cx = L / 2.0f, cy = H / 2.0f;
+  float dx = cible_.x - ox - cx, dy = cible_.y - oy - cy;
+  const float n = sqrtf(dx * dx + dy * dy);
+  if (n < 1) return;
+  dx /= n;
+  dy /= n;
+  constexpr float MARGE = 7;  // px du bord
+  const float tx = fabsf(dx) > 0.001f ? (cx - MARGE) / fabsf(dx) : 1e6f;
+  const float ty = fabsf(dy) > 0.001f ? (cy - MARGE) / fabsf(dy) : 1e6f;
+  const float t = tx < ty ? tx : ty;
+  const float px = cx + dx * t, py = cy + dy * t;
+  const float nx = -dy, ny = dx;  // perpendiculaire
+  auto triangle = [&](float pointe, float arriere, float demi, uint16_t couleur) {
+    toile_.fillTriangle((int16_t)lroundf(px + dx * pointe), (int16_t)lroundf(py + dy * pointe),
+                        (int16_t)lroundf(px - dx * arriere + nx * demi), (int16_t)lroundf(py - dy * arriere + ny * demi),
+                        (int16_t)lroundf(px - dx * arriere - nx * demi), (int16_t)lroundf(py - dy * arriere - ny * demi),
+                        couleur);
+  };
+  static const uint16_t COULEURS[3] = {JAUNE, VIOLET, CYAN};
+  triangle(5.5f, 4.5f, 5, NOIR);  // contour
+  triangle(4, 3, 3.5f, COULEURS[(int)cible_.type]);
+}
+
 // Particules de poussière (sous la voiture) : 2 x 2 px quand elles sont jeunes, puis 1 px
 void JeuPixelRoad::dessinerPoussiere(int32_t ox, int32_t oy) {
   for (int k = 0; k < poussiere_.nombre(); k++) {
@@ -550,11 +628,11 @@ void JeuPixelRoad::journal() {
   const Voiture& v = tour_.voiture();
   Serial.printf(
       "[pixelroad] tuiles : %lu faites, %.1f ms chacune, %.1f ms/image dont urgences %lu (%.1f ms) | "
-      "assemblage %.2f ms, envoi %.1f ms | x %.0f y %.0f, %.0f px/s, %s\n",
+      "assemblage %.2f ms, envoi %.1f ms, fleche %.2f ms max | x %.0f y %.0f, %.0f px/s, %s\n",
       (unsigned long)finies, finies ? usTuiles_ / 1000.0f / finies : 0.0f, usTuiles_ / 1000.0f / nbImages_,
       (unsigned long)nbUrgences_, usUrgence_ / 1000.0f, usAssemblage_ / 1000.0f / nbImages_,
-      usEnvoi_ / 1000.0f / nbImages_, v.x, v.y, sqrtf(v.vx * v.vx + v.vy * v.vy), NOMS_SOL[(int)tour_.sol()]);
+      usEnvoi_ / 1000.0f / nbImages_, usRechercheMax_ / 1000.0f, v.x, v.y, sqrtf(v.vx * v.vx + v.vy * v.vy), NOMS_SOL[(int)tour_.sol()]);
   debutMesure_ = maintenant;
   finiesAvant_ = tuiles_.nbFinies();
-  nbImages_ = usTuiles_ = usUrgence_ = nbUrgences_ = usAssemblage_ = usEnvoi_ = 0;
+  nbImages_ = usTuiles_ = usUrgence_ = nbUrgences_ = usAssemblage_ = usEnvoi_ = usRechercheMax_ = 0;
 }

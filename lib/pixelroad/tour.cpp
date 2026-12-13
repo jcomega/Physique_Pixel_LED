@@ -72,6 +72,54 @@ void Tour::ramasser(const Piece& p) {
   evenements_ |= EVT_PIECE;
 }
 
+bool Tour::piecePlusProche(int rayonCases, Piece& sortie) const {
+  if (!monde_) return false;
+  const int32_t ci = (int32_t)floorf(voiture_.x / CASE), cj = (int32_t)floorf(voiture_.y / CASE);
+  float meilleure = -1;
+  Piece p[2];
+  for (int32_t j = cj - rayonCases; j <= cj + rayonCases; j++)
+    for (int32_t i = ci - rayonCases; i <= ci + rayonCases; i++) {
+      const int n = monde_->pieces(i, j, p);
+      for (int k = 0; k < n; k++) {
+        if (prise(p[k].cle)) continue;
+        const float dx = p[k].x - voiture_.x, dy = p[k].y - voiture_.y, d = dx * dx + dy * dy;
+        if (meilleure < 0 || d < meilleure) {
+          meilleure = d;
+          sortie = p[k];
+        }
+      }
+    }
+  return meilleure >= 0;
+}
+
+bool RecherchePiece::avancer(const Tour& tour, const Monde& monde, int rayonCases) {
+  if (rangee_ == 0) {  // nouveau passage depuis la position actuelle
+    x_ = tour.voiture().x;
+    y_ = tour.voiture().y;
+    ci_ = (int32_t)floorf(x_ / CASE);
+    cj_ = (int32_t)floorf(y_ / CASE);
+    meilleure_ = -1;
+  }
+  const int32_t j = cj_ - rayonCases + rangee_;
+  Piece p[2];
+  for (int32_t i = ci_ - rayonCases; i <= ci_ + rayonCases; i++) {
+    const int n = monde.pieces(i, j, p);
+    for (int k = 0; k < n; k++) {
+      if (tour.prise(p[k].cle)) continue;
+      const float dx = p[k].x - x_, dy = p[k].y - y_, d = dx * dx + dy * dy;
+      if (meilleure_ < 0 || d < meilleure_) {
+        meilleure_ = d;
+        enCours_ = p[k];
+      }
+    }
+  }
+  if (++rangee_ < 2 * rayonCases + 1) return false;
+  rangee_ = 0;
+  trouvee_ = meilleure_ >= 0;
+  if (trouvee_) piece_ = enCours_;
+  return true;
+}
+
 void Tour::heurter(uint32_t cleObstacle) {
   tempsDepuisContact_ = 0;
   xContact_ = voiture_.x;

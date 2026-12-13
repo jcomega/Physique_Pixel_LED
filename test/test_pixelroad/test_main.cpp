@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "bruit.h"
+#include "camera.h"
 #include "effets.h"
 #include "monde.h"
 #include "tour.h"
@@ -667,6 +668,89 @@ void test_poussiere() {
   TEST_ASSERT_GREATER_THAN(0, p.nombre());
 }
 
+// Caméra : regarde devant (au plus AVANCE_MAX px), sans sauter d'une image à l'autre, revient sur
+// la voiture à l'arrêt ; la secousse reste dans SECOUSSE_PX et s'éteint après SECOUSSE_S
+// Flèche : la pièce la plus proche, puis une autre une fois celle-ci ramassée
+void test_piece_plus_proche() {
+  static Monde m;
+  m.initialiser(GRAINE);
+  static Tour t;
+  t.commencer(m);
+  Piece p;
+  TEST_ASSERT_TRUE(t.piecePlusProche(4, p));
+  const float d = hypotf(p.x - t.voiture().x, p.y - t.voiture().y);
+  // Aucune pièce plus proche dans ces cases
+  const int32_t ci = (int32_t)floorf(t.voiture().x / CASE), cj = (int32_t)floorf(t.voiture().y / CASE);
+  Piece q[2];
+  for (int32_t j = cj - 4; j <= cj + 4; j++)
+    for (int32_t i = ci - 4; i <= ci + 4; i++) {
+      const int n = m.pieces(i, j, q);
+      for (int k = 0; k < n; k++)
+        TEST_ASSERT_TRUE(hypotf(q[k].x - t.voiture().x, q[k].y - t.voiture().y) >= d - 0.001f);
+    }
+  t.ramasser(p);
+  Piece suivante;
+  TEST_ASSERT_TRUE(t.piecePlusProche(4, suivante));
+  TEST_ASSERT_NOT_EQUAL(p.cle, suivante.cle);
+  TEST_ASSERT_FALSE(t.piecePlusProche(-1, suivante));  // aucune case : rien
+  // Recherche étalée : 9 rangées pour un rayon de 4, même pièce que d'un coup
+  RecherchePiece r;
+  for (int k = 0; k < 8; k++) TEST_ASSERT_FALSE(r.avancer(t, m, 4));
+  TEST_ASSERT_TRUE(r.avancer(t, m, 4));
+  TEST_ASSERT_TRUE(r.trouvee());
+  TEST_ASSERT_EQUAL_UINT32(suivante.cle, r.piece().cle);
+}
+
+void test_annonces() {
+  Annonces a;
+  a.ajouter(10, 20, "+3s +1", 1);
+  TEST_ASSERT_EQUAL(1, a.nombre());
+  for (int k = 0; k < 20; k++) a.actualiser(0.02f);  // 0,4 s : à mi-hauteur
+  TEST_ASSERT_FLOAT_WITHIN(0.1f, 20 - MONTEE_ANNONCE / 2, a.annonce(0).y);
+  TEST_ASSERT_EQUAL_FLOAT(10, a.annonce(0).x);
+  TEST_ASSERT_EQUAL_STRING("+3s +1", a.annonce(0).texte);
+  for (int k = 0; k < 25; k++) a.actualiser(0.02f);  // après DUREE_ANNONCE_S
+  TEST_ASSERT_EQUAL(0, a.nombre());
+  // Pleine : la plus vieille part ; texte trop long coupé
+  for (int k = 0; k <= Annonces::MAX; k++) a.ajouter(k, 0, "abcdefghijklmnop", (uint16_t)k);
+  TEST_ASSERT_EQUAL(Annonces::MAX, a.nombre());
+  TEST_ASSERT_EQUAL(1, a.annonce(0).couleur);
+  TEST_ASSERT_EQUAL(11, (int)strlen(a.annonce(0).texte));
+}
+
+void test_camera() {
+  Voiture v;
+  Camera c;
+  c.centrer(v);
+  v.vx = 75;  // pleine vitesse vers la droite
+  float avant = 0, sautMax = 0;
+  for (int k = 0; k < 150; k++) {  // 3 s à 50 images/s
+    v.x += v.vx / 50;
+    c.suivre(v, 0.02f);
+    sautMax = fmaxf(sautMax, fabsf(c.decalageX() - avant));
+    avant = c.decalageX();
+    TEST_ASSERT_LESS_OR_EQUAL_FLOAT(AVANCE_MAX + 0.01f, hypotf(c.decalageX(), c.decalageY()));
+  }
+  TEST_ASSERT_FLOAT_WITHIN(1, AVANCE_MAX, c.decalageX());  // installée devant
+  TEST_ASSERT_LESS_THAN_FLOAT(1, sautMax);                 // en douceur
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, v.x + c.decalageX(), c.x());
+  v.vx = 0;
+  for (int k = 0; k < 200; k++) c.suivre(v, 0.02f);  // 4 s à l'arrêt
+  TEST_ASSERT_FLOAT_WITHIN(0.5f, v.x, c.x());
+  c.secouer();
+  float ecartMax = 0;
+  for (int k = 0; k < 10; k++) {
+    c.suivre(v, 0.02f);
+    ecartMax = fmaxf(ecartMax, hypotf(c.x() - v.x - c.decalageX(), c.y() - v.y - c.decalageY()));
+  }
+  TEST_ASSERT_GREATER_THAN_FLOAT(0.5f, ecartMax);
+  TEST_ASSERT_LESS_OR_EQUAL_FLOAT(SECOUSSE_PX, ecartMax);
+  for (int k = 0; k < 10; k++) c.suivre(v, 0.02f);  // après SECOUSSE_S + 0,2 s
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, v.x + c.decalageX(), c.x());
+  c.centrer(v);
+  TEST_ASSERT_EQUAL_FLOAT(v.x, c.x());
+}
+
 void test_tuile_route_et_herbe_differentes() {
   static Monde m;
   m.initialiser(GRAINE);
@@ -786,6 +870,9 @@ int main(int, char**) {
   RUN_TEST(test_traces_avec_la_conduite);
   RUN_TEST(test_marquer_les_tuiles);
   RUN_TEST(test_poussiere);
+  RUN_TEST(test_camera);
+  RUN_TEST(test_piece_plus_proche);
+  RUN_TEST(test_annonces);
   RUN_TEST(test_tuiles_preparees_en_avance);
   RUN_TEST(test_zone_identique_a_sol);
   RUN_TEST(test_duree_d_une_tuile);

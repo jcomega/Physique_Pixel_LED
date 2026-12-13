@@ -17,6 +17,7 @@
 // Carte fixe (nord en haut), caméra centrée sur la voiture. Image entière préparée en mémoire
 // (tuiles du décor + pièces + voiture + texte), puis envoyée d'un coup (pleinEcran()).
 // Mesures sur le port série toutes les 2 s.
+#include "camera.h"
 #include "effets.h"
 #include "jeu.h"
 #include "toile.h"
@@ -56,6 +57,9 @@ class JeuPixelRoad : public noyau::Jeu {
   void dessinerPieces(int32_t ox, int32_t oy);
   void dessinerPoussiere(int32_t ox, int32_t oy);
   void dessinerVoiture(int32_t ox, int32_t oy);
+  void dessinerAnnonces(int32_t ox, int32_t oy);
+  void dessinerFleche(int32_t ox, int32_t oy);
+  void chercherPiece();
   void dessinerCourse();
   void dessinerChoix();
   void dessinerClassement();
@@ -67,8 +71,14 @@ class JeuPixelRoad : public noyau::Jeu {
   pixelroad::Monde monde_;
   pixelroad::Tour tour_;
   pixelroad::Tuiles tuiles_;
+  pixelroad::Camera camera_;        // regarde devant la voiture, tremble aux chocs
   pixelroad::Traces traces_;        // traces de pneus peintes dans les tuiles
   pixelroad::Poussiere poussiere_;  // particules derrière la voiture
+  pixelroad::Annonces annonces_;    // textes des bonus (« +3s +1 », « -2s »)
+  pixelroad::Piece cible_;          // pièce la plus proche (flèche)
+  bool cibleValide_ = false;
+  pixelroad::RecherchePiece recherche_;  // une rangée de cases par image
+  int piecesVisibles_ = 0;          // pièces dessinées à l'écran (pas de flèche s'il y en a)
   noyau::Toile toile_;
   uint16_t* image_ = nullptr;
   float temps_ = 0;          // secondes depuis le début (animations)
@@ -90,4 +100,5 @@ class JeuPixelRoad : public noyau::Jeu {
   uint32_t debutMesure_ = 0, nbImages_ = 0;
   uint32_t usTuiles_ = 0, usUrgence_ = 0, nbUrgences_ = 0, finiesAvant_ = 0;
   uint32_t usAssemblage_ = 0, usEnvoi_ = 0;
+  uint32_t usRechercheMax_ = 0;  // recherche de la pièce la plus proche, par image (journal)
 };

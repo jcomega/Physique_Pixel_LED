@@ -14,12 +14,12 @@ Piloter le jeu avec la télécommande CyberBrick (kit Bambu Lab de Jean-Christop
   1 curseur/gâchette à axe unique, 1 interrupteur 3 positions, 1 bouton.
 - Valeurs analogiques : ADC 12 bits (0 à 4095), milieu 2048, zone morte 200 à 300 dans la config Bambu.
 
-## Brochage du shield émetteur X12 (relevé communautaire, pas officiel : à vérifier au multimètre)
+## Brochage du shield émetteur X12 (relevé communautaire, confirmé par les mesures du 2026-12-13)
 | Connecteur | GPIO | Usage sur ce kit |
 |---|---|---|
-| L1 | 0 | interrupteur 3 positions |
+| L1 | 0 | interrupteur 3 positions à crans (gauche / centre / droite) |
 | L2 / L3 | 1 / 2 | joystick gauche X / Y |
-| R1 | 3 | curseur (axe unique) |
+| R1 | 3 | levier à ressort (axe unique, revient au milieu) |
 | R2 / R3 | 4 / 5 | joystick droit X / Y |
 | K1 | 6 | bouton (actif à l'état bas, pull-up 18 kΩ) |
 | K2, K3, K4 | 7, 21, 20 | libres |
@@ -45,19 +45,54 @@ par entrée. Connecteurs SH1.0 3 broches : signal, 3,3 V, masse (ordre supposé)
    de quelques octets) + petit récepteur ESP-NOW sur l'ESP32-S3 qui envoie des événements à `noyau::Entrees` (`envoyer()`),
    comme la webapp. Écartés : code officiel (radio non lisible) et reprise du projet rotorman (GPL, autre sens de liaison).
 2. **Organisation : sous-dossier `telecommande/` du dépôt actuel**, pas de nouveau dépôt ni de projet PlatformIO pour la
-   télécommande (MicroPython, copie par USB avec Thonny ou `mpremote`). `platformio.ini` non modifié.
-3. Côté S3 (plus tard) : décodage des trames dans `lib/` (testé en native), réception dans `lib/noyau`, éventuel
-   `diag_espnow` dans `src/diagnostics/` (nouvel environnement), à valider avec l'utilisateur.
+   télécommande (MicroPython, copie par USB avec Thonny ou `mpremote`). Seul ajout à `platformio.ini` (accordé) :
+   l'environnement `diag_telecommande`.
+3. Côté S3 (plus tard) : décodage des trames dans `lib/` (testé en native), réception dans `lib/noyau`, diagnostic
+   `diag_telecommande` dans `src/diagnostics/` (fait à l'étape 2).
+4. **2 télécommandes, comme des téléphones** : chacune prend une place de joueur J1 à J4. Télécommande « bête » : elle
+   envoie l'état brut, la table interprète (flèches avec hystérésis et maintenus, bouton = Valider, valeurs analogiques
+   pour les jeux qui les veulent). NeoPixel de la carte cœur à la couleur du joueur (plus tard).
+5. **Pas de bouton en plus** : appui long de 2 s sur le bouton = Menu ; levier droit poussé vers le haut = Dé.
+6. **Programme Bambu gardé** (modèles CyberBrick, outil de Bambu Lab, secours) : choisi à l'allumage par l'interrupteur.
 
 ## Points d'attention pour l'ESP32-S3
 - ESP-NOW et point d'accès Wi-Fi PixelLED doivent partager le **même canal** : il faudra fixer le canal du point d'accès.
 - À revalider avec écran DMA, SD, audio et Wi-Fi actifs (validé jusqu'ici avec le Wi-Fi seul).
 - Le téléphone reste prioritaire pour les réglages et le menu (BOOT difficile d'accès).
 
-## Prochaine étape (non commencée)
-Étape 1, à la main sur le Mac, **sans fichier dans le dépôt** : sauvegarder les fichiers d'origine de la télécommande par USB
-(REPL), vérifier que `espnow` existe dans le MicroPython de Bambu (doc API non lue), lire les valeurs des joysticks.
-Ensuite seulement : script dans `telecommande/`, format de trame, côté S3. Une étape à la fois, accord avant chaque étape.
+## Étape 1 (faite le 2026-12-13) : accès, sauvegarde, mesures
+- MicroPython 1.23 (préversion) sur ESP32-C3, **secure boot et flash chiffrée : ne jamais reflasher le firmware**.
+  `import espnow` fonctionne.
+- Accès : Thonny (bouton Stop) donne la console ; ensuite `mpremote connect <port> resume …` (installé avec pipx) :
+  `resume` évite le redémarrage logiciel, `run fichier.py` exécute en mémoire sans rien écrire. **Ouvrir le port USB
+  redémarre la carte** (ou arrête le programme en cours).
+- Sauvegarde complète des 14 fichiers d'origine (boot.py, rc_config, app/, bbl/, log/) faite sur le Mac de l'utilisateur
+  (`~/Documents/CyberBrick-sauvegarde/`), hors du dépôt.
+- Programme d'origine : boot.py lance `app/rc_main.py` ; GPIO10 = 1 sur le shield émetteur (maître), 0 sur la carte seule.
+- Mesures (ADC 11 dB, 0 à 4095) : interrupteur ~5 à gauche, ~2290 au centre, 4095 à droite ; joysticks et levier sur
+  toute la course ; repos des joysticks différent des milieux de `rc_config` (on mesure le repos à l'allumage) ;
+  GPIO 7, 9, 20, 21 sans activité.
+
+## Étape 2 (faite le 2026-12-13) : programme de la télécommande et diagnostic de la table
+- `boot.py` : sur le shield émetteur, interrupteur de gauche **à gauche** à l'allumage (GPIO 0 < 500) = programme Bambu
+  d'origine (lignes recopiées telles quelles) ; au centre ou à droite = `pixelled.py`. En cas de doute (carte seule,
+  fichier absent, erreur) : Bambu. Revenir à l'origine : recopier le boot.py sauvegardé.
+- `pixelled.py` : LED bleue, mesure du repos des axes à l'allumage, trame de 17 octets diffusée en ESP-NOW 50 fois par
+  seconde sur le canal 1 (format dans l'en-tête du fichier).
+- Copie sur la télécommande : `mpremote connect <port> resume fs cp pixelled.py :pixelled.py` puis idem pour boot.py.
+  La télécommande et la table ont toutes deux un port `/dev/cu.usbmodem…` : vérifier lequel est la table (ESP32-S3)
+  avant de téléverser (`pio device list`, numéro de série).
+- Mesures avec `diag_telecommande` (cartes côte à côte) : 50 trames/s, **0 perdue**, -27 à -43 dBm ; GPIO 5 (ADC2) lit
+  bien pendant que la radio émet.
+- Sens des axes dans la trame, **identiques pour les deux joysticks** : haut = Y négatif (~-2000), bas = Y positif,
+  **gauche = X positif** (~+2000), droite = X négatif (X à retourner pour l'écran). Levier droit : bas ~-1890, haut ~+2200.
+  Le repos dérive jusqu'à ~60 après un mouvement : zone morte d'environ 150.
+
+## Prochaine étape : 3
+Bibliothèque de décodage dans `lib/` (testée en native : trame, flèches avec hystérésis, maintenus, appui long = Menu,
+levier haut = Dé), réception dans le noyau, canal du point d'accès PixelLED fixé au canal de la télécommande, essai avec
+écran, SD, audio et Wi-Fi actifs. Puis : 4 place de joueur, couleur, 2 télécommandes ; 5 commandes analogiques dans
+Pixel Road. Une étape à la fois, accord avant chaque étape.
 
 ## Sources
 - [Forum Bambu : documentation pour développer](https://forum.bambulab.com/t/where-is-documentation-on-building-applications-for-cyberbrick/172330)

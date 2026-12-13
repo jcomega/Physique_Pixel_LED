@@ -5,6 +5,7 @@
 #include <LittleFS.h>
 #include <WiFi.h>
 #include <esp_now.h>
+#include <esp_random.h>
 #include <esp_timer.h>
 
 namespace noyau {
@@ -13,6 +14,12 @@ namespace {
 AsyncWebServer serveur(80);
 AsyncWebSocket ws("/ws");
 Reseau* instance = nullptr;  // pour les rappels ESP-NOW et la minuterie
+esp_timer_handle_t minuterieCouleurs = nullptr;  // envoi des couleurs, relancée à chaque fois
+
+// Prochain envoi des couleurs dans 150 à 250 ms, tiré au hasard : à intervalle fixe, les envois tombaient
+// tous au même moment du cycle de la télécommande, parfois dans un moment où elle n'écoute pas,
+// et elle ne recevait plus rien pendant plus d'une minute
+void relancerCouleurs() { esp_timer_start_once(minuterieCouleurs, (150 + esp_random() % 101) * 1000); }
 
 const char* const PAGE_ABSENTE =
     "<!DOCTYPE html><html lang=\"fr\"><meta charset=\"utf-8\"><body style=\"font-family:sans-serif\">"
@@ -34,15 +41,28 @@ bool Reseau::demarrer(const char* nomWifi, const char* motDePasse, Entrees& entr
   // Page web : LittleFS (partition « spiffs » de partitions_32MB.csv), sans formatage auto
   pageOk_ = LittleFS.begin(false) && LittleFS.exists("/index.html");
 
-  WiFi.mode(WIFI_AP);
+  // Point d'accès (téléphones) + station jamais connectée : la station diffuse les couleurs aux
+  // télécommandes (une trame diffusée par le point d'accès porte son identifiant de réseau et les
+  // télécommandes, connectées à aucun réseau, l'ignorent)
+  WiFi.mode(WIFI_AP_STA);
   if (!WiFi.softAP(nomWifi, motDePasse, CANAL)) return false;
+  WiFi.disconnect();  // station : ne cherche aucun réseau
 
   // Télécommande : ESP-NOW sur le canal du point d'accès (pas fatal s'il ne démarre pas)
   instance = this;
-  if (esp_now_init() == ESP_OK && esp_now_register_recv_cb(surTrame) == ESP_OK) {
+  // Diffusion (adresse FF:FF:FF:FF:FF:FF) déclarée une fois : couleurs envoyées à toutes les télécommandes
+  esp_now_peer_info_t diffusion = {};
+  memset(diffusion.peer_addr, 0xFF, 6);
+  diffusion.channel = 0;  // canal actuel (CANAL)
+  diffusion.ifidx = WIFI_IF_STA;  // voir plus haut
+  diffusion.encrypt = false;
+  if (esp_now_init() == ESP_OK && esp_now_register_recv_cb(surTrame) == ESP_OK &&
+      esp_now_add_peer(&diffusion) == ESP_OK) {
     const esp_timer_create_args_t args = {.callback = surMinuterie, .arg = this, .name = "telecommande"};
     esp_timer_handle_t minuterie = nullptr;
     if (esp_timer_create(&args, &minuterie) == ESP_OK) esp_timer_start_periodic(minuterie, 100000);  // 100 ms
+    const esp_timer_create_args_t argsCouleurs = {.callback = surCouleurs, .arg = this, .name = "couleurs"};
+    if (esp_timer_create(&argsCouleurs, &minuterieCouleurs) == ESP_OK) relancerCouleurs();
     Serial.printf("Reseau : telecommande ESP-NOW en ecoute, canal %u\n", CANAL);
   } else {
     Serial.println("Reseau : ESP-NOW n'a pas demarre (pas de telecommande)");
@@ -267,7 +287,6 @@ void Reseau::surTrame(const esp_now_recv_info_t* info, const uint8_t* donnees, i
       uint32_t ancienClient = 0;
       t.joueur = r.prendrePlace(jeton, 0, (uint8_t)(n + 1), ancienClient);
       nouveauJoueur = t.joueur;
-      t.couleurEnvoyee = 0;  // couleur envoyée à la prochaine minuterie
     }
     joueur = t.joueur;
   }
@@ -285,26 +304,24 @@ void Reseau::surTrame(const esp_now_recv_info_t* info, const uint8_t* donnees, i
   }
 }
 
-// Toutes les 100 ms (tâche esp_timer) : silence (tout relâché), déconnexion, couleur envoyée
+// Toutes les 100 ms (tâche esp_timer) : silence (tout relâché), déconnexion
 void Reseau::surMinuterie(void* moi) {
   Reseau& r = *static_cast<Reseau*>(moi);
-  const uint32_t maintenant = millis();
   for (int n = 0; n < MAX_TELECOMMANDES; n++) {
     Telecommande& t = r.telecommandes_[n];
     portENTER_CRITICAL(&r.verrou_);
+    // Heure lue sous le verrou : aucune trame (surTrame, autre tâche) ne peut être plus récente
+    const uint32_t maintenant = millis();
     const bool utilisee = t.utilisee;
     const bool avant = t.interprete.active();
     const telecommande::Sortie sortie = t.interprete.silence(maintenant);
     const bool silence = avant && !t.interprete.active();
     uint8_t joueur = t.joueur, parti = 0;
-    if (joueur && maintenant - t.derniere > DELAI_ABSENCE_TELECOMMANDE_MS) {
+    if (joueur && (int32_t)(maintenant - t.derniere) > (int32_t)DELAI_ABSENCE_TELECOMMANDE_MS) {
       r.joueurs_[joueur - 1].telecommande = 0;  // le jeton reste : elle retrouvera sa place
       t.joueur = 0;
       parti = joueur;
     }
-    const bool envoyerCouleur = t.joueur && (t.couleurEnvoyee == 0 || maintenant - t.couleurEnvoyee >= 1000);
-    if (envoyerCouleur) t.couleurEnvoyee = maintenant ? maintenant : 1;
-    const bool appairer = utilisee && !t.appairee;
     portEXIT_CRITICAL(&r.verrou_);
     if (!utilisee) continue;
 
@@ -316,21 +333,34 @@ void Reseau::surMinuterie(void* moi) {
       r.entrees_->relacherTout(parti);
       r.entrees_->envoyer({TypeEvenement::Deconnexion, parti});
     }
-    if (appairer) {
-      esp_now_peer_info_t pair = {};
-      memcpy(pair.peer_addr, t.adresse, 6);
-      pair.channel = 0;  // canal actuel (CANAL)
-      pair.ifidx = WIFI_IF_AP;
-      pair.encrypt = false;
-      const esp_err_t e = esp_now_add_peer(&pair);
-      if (e == ESP_OK || e == ESP_ERR_ESPNOW_EXIST) t.appairee = true;  // seule cette tâche l'écrit
-    }
-    if (envoyerCouleur && t.appairee) {
-      const uint8_t* c = COULEURS[t.joueur - 1];
-      const uint8_t message[7] = {'P', 'L', 1, t.joueur, c[0], c[1], c[2]};
-      esp_now_send(t.adresse, message, sizeof(message));
-    }
   }
+}
+
+// Toutes les 150 à 250 ms (tâche esp_timer, voir relancerCouleurs) : couleurs diffusées, une trame
+// pour toutes les télécommandes qui ont une place (un envoi direct n'arrivait qu'à une télécommande
+// à la fois, l'autre restait sans accusé pendant des minutes).
+// « PC » | version 1 | nombre n | n x (adresse 6 octets, joueur, rouge, vert, bleu)
+void Reseau::surCouleurs(void* moi) {
+  Reseau& r = *static_cast<Reseau*>(moi);
+  relancerCouleurs();
+  uint8_t message[4 + MAX_TELECOMMANDES * 10] = {'P', 'C', 1, 0};
+  size_t taille = 4;
+  portENTER_CRITICAL(&r.verrou_);
+  for (const Telecommande& t : r.telecommandes_) {
+    if (!t.utilisee || !t.joueur) continue;
+    memcpy(message + taille, t.adresse, 6);
+    message[taille + 6] = t.joueur;
+    memcpy(message + taille + 7, COULEURS[t.joueur - 1], 3);
+    taille += 10;
+    message[3]++;
+  }
+  portEXIT_CRITICAL(&r.verrou_);
+  if (!message[3]) return;
+  static const uint8_t DIFFUSION[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+  static uint32_t refus = 0;
+  const esp_err_t e = esp_now_send(DIFFUSION, message, taille);
+  if (e != ESP_OK && refus++ % 50 == 0)  // au plus un message toutes les 10 s
+    Serial.printf("Telecommande : diffusion des couleurs refusee (0x%x, %lu fois)\n", e, (unsigned long)refus);
 }
 
 void Reseau::appliquer(const telecommande::Sortie& s, uint8_t j) {
@@ -364,6 +394,7 @@ void Reseau::entretien() {
                   (unsigned long)(recues - recuesAffichees_), (unsigned long)(perdues - perduesAffichees_));
   recuesAffichees_ = recues;
   perduesAffichees_ = perdues;
+
 
   // Joueurs muets (téléphone verrouillé) : place libérée tout de suite (le jeton reste), puis
   // connexion fermée ; sa fin, plus tard, ne correspondra plus à aucun joueur

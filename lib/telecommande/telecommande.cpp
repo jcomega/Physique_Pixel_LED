@@ -96,7 +96,9 @@ Sortie Interprete::recevoir(const Trame& trame, uint32_t maintenantMs) {
 
 Sortie Interprete::silence(uint32_t maintenantMs) {
   Sortie s;
-  if (!active_ || maintenantMs - derniere_ < DELAI_SILENCE_MS) return s;
+  // Écart signé : une trame reçue juste après la lecture de maintenantMs (autre tâche) est plus
+  // récente que lui ; en non signé, l'écart deviendrait énorme et ferait un faux silence
+  if (!active_ || (int32_t)(maintenantMs - derniere_) < (int32_t)DELAI_SILENCE_MS) return s;
   active_ = false;
   s.relachees = fleches_;  // bouton tenu : ni Valider ni Menu
   oublier();

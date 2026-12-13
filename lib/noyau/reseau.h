@@ -28,8 +28,8 @@
 // et Deconnexion, flèches maintenues. Plus de trame depuis 0,5 s : tout est relâché ; depuis
 // DELAI_ABSENCE_TELECOMMANDE_MS : Deconnexion (vérifié 10 fois par seconde). Axes analogiques
 // transmis à Entrees::fixerAnalogique() à chaque trame. Table pleine : ses
-// commandes sont ignorées. La table lui envoie la couleur de son joueur une fois par seconde
-// (trame « PL », version, joueur, rouge, vert, bleu) : la LED de la télécommande la montre.
+// commandes sont ignorées. La table diffuse environ 5 fois par seconde les couleurs des joueurs de toutes
+// les télécommandes (trame « PC », voir surCouleurs) : chacune y lit la sienne et l'affiche sur sa LED.
 //
 // Une seule instance. Démarrer après l'écran (mémoire interne) et après Entrees.
 #include <Arduino.h>
@@ -37,8 +37,7 @@
 #include "entrees.h"
 #include "telecommande.h"
 
-struct esp_now_recv_info;
-typedef struct esp_now_recv_info esp_now_recv_info_t;
+#include <esp_now.h>
 
 namespace noyau {
 
@@ -80,11 +79,9 @@ class Reseau {
 
   struct Telecommande {
     bool utilisee = false;   // adresse connue
-    bool appairee = false;   // ajoutée comme destinataire ESP-NOW (pour la couleur)
     uint8_t adresse[6] = {};
     uint8_t joueur = 0;      // 0 = pas de place
     uint32_t derniere = 0;   // millis() de la dernière trame
-    uint32_t couleurEnvoyee = 0;  // millis() du dernier envoi de la couleur
     telecommande::Interprete interprete;
   };
 
@@ -102,6 +99,7 @@ class Reseau {
   // Télécommande : trame reçue (tâche Wi-Fi), silence vérifié par une minuterie (tâche esp_timer)
   static void surTrame(const esp_now_recv_info_t* info, const uint8_t* donnees, int taille);
   static void surMinuterie(void* moi);
+  static void surCouleurs(void* moi);  // couleurs diffusées aux télécommandes
   void appliquer(const telecommande::Sortie& sortie, uint8_t joueur);  // -> événements, flèches
 
   Entrees* entrees_ = nullptr;

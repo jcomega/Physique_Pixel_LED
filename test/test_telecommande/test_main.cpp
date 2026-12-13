@@ -200,6 +200,14 @@ void test_sens_des_axes_analogiques() {
   TEST_ASSERT_EQUAL_FLOAT(1, a.dy);
 }
 
+void test_trame_plus_recente_que_la_verification() {
+  Interprete it;
+  it.recevoir(trame(0), 1000);
+  const Sortie s = it.silence(990);  // heure lue juste avant l'arrivée de la trame
+  TEST_ASSERT_TRUE(it.active());     // pas de faux silence
+  TEST_ASSERT_EQUAL(0, s.relachees);
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_lire_une_trame);
@@ -215,5 +223,6 @@ int main(int, char**) {
   RUN_TEST(test_doublon_ignore);
   RUN_TEST(test_normaliser);
   RUN_TEST(test_sens_des_axes_analogiques);
+  RUN_TEST(test_trame_plus_recente_que_la_verification);
   return UNITY_END();
 }

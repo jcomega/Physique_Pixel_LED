@@ -11,7 +11,9 @@
 #     (-4095..4095 ; plus la position mesurée à l'allumage)
 #   | interrupteur uint16 brut (0-4095) | boutons (bit 0 = bouton, 1 = appuyé)
 #
-# Retour de la table (7 octets) : "PL" | version (1) | joueur (1-4) | rouge | vert | bleu.
+# Retour de la table, diffusé 5 fois par seconde pour toutes les télécommandes :
+#   "PC" | version (1) | nombre n | n x (adresse 6 octets, joueur 1-4, rouge, vert, bleu).
+# Chaque télécommande y cherche sa propre adresse ; absente de la liste = pas de place.
 # La LED prend la couleur du joueur (courbe au carré, au plus LUMINOSITE_LED) ; blanc faible tant que la table n'a pas donné
 # de place (table éteinte, pleine) ou si elle ne dit plus rien depuis SILENCE_TABLE_MS.
 #
@@ -28,7 +30,7 @@ CANAL = 1             # même canal que le point d'accès PixelLED (à fixer cô
 PERIODE_MS = 20       # 50 trames par seconde
 VERSION = 1
 DIFFUSION = b"\xff" * 6
-SILENCE_TABLE_MS = 3000  # la table renvoie la couleur chaque seconde
+SILENCE_TABLE_MS = 3000  # la table diffuse les couleurs 5 fois par seconde
 ATTENTE = (8, 8, 8)      # blanc faible : pas de place
 LUMINOSITE_LED = 80      # composante la plus forte (0-255)
 
@@ -81,6 +83,7 @@ def principal():
     centres = [c // 16 for c in centres]
     print("PixelLED : canal", CANAL, "centres", centres)
 
+    moi = sta.config("mac")  # adresse de cette télécommande, cherchée dans la liste de la table
     numero = 0
     prochaine = time.ticks_ms()
     derniere_table = None  # ticks_ms du dernier message de la table
@@ -90,9 +93,13 @@ def principal():
             _, message = e.recv(0)
             if not message:
                 break
-            if len(message) == 7 and message[0:2] == b"PL" and message[2] == 1:
+            if (len(message) >= 4 and message[0:2] == b"PC" and message[2] == 1
+                    and len(message) == 4 + 10 * message[3]):
                 derniere_table = time.ticks_ms()
-                nouvelle = couleur_led(message[4], message[5], message[6])
+                nouvelle = ATTENTE  # pas dans la liste : pas de place
+                for i in range(4, len(message), 10):
+                    if message[i:i + 6] == moi:
+                        nouvelle = couleur_led(message[i + 7], message[i + 8], message[i + 9])
                 if nouvelle != couleur:
                     couleur = nouvelle
                     led[0] = couleur

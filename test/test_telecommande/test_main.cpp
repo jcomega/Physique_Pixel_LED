@@ -174,6 +174,32 @@ void test_doublon_ignore() {
   TEST_ASSERT_EQUAL(0, it.perdues());
 }
 
+void test_normaliser() {
+  TEST_ASSERT_EQUAL_FLOAT(0, normaliser(0));
+  TEST_ASSERT_EQUAL_FLOAT(0, normaliser(150));   // zone morte
+  TEST_ASSERT_EQUAL_FLOAT(0, normaliser(-60));   // dérive au repos
+  TEST_ASSERT_FLOAT_WITHIN(1e-4f, 0.5f, normaliser(1025));
+  TEST_ASSERT_FLOAT_WITHIN(1e-4f, -0.5f, normaliser(-1025));
+  TEST_ASSERT_EQUAL_FLOAT(1, normaliser(1900));
+  TEST_ASSERT_EQUAL_FLOAT(1, normaliser(2115));  // au-delà : 1
+  TEST_ASSERT_EQUAL_FLOAT(-1, normaliser(-2048));
+}
+
+void test_sens_des_axes_analogiques() {
+  Trame t;
+  t.axes[JOY_G_X] = 2000;   // joystick gauche vers la gauche
+  t.axes[JOY_G_Y] = -2000;  // vers le haut
+  t.axes[LEVIER] = 2200;    // levier vers le haut
+  t.axes[JOY_D_X] = -2000;  // joystick droit vers la droite
+  t.axes[JOY_D_Y] = 2000;   // vers le bas
+  const Analogique a = analogique(t);
+  TEST_ASSERT_EQUAL_FLOAT(-1, a.gx);
+  TEST_ASSERT_EQUAL_FLOAT(-1, a.gy);
+  TEST_ASSERT_EQUAL_FLOAT(1, a.levier);
+  TEST_ASSERT_EQUAL_FLOAT(1, a.dx);
+  TEST_ASSERT_EQUAL_FLOAT(1, a.dy);
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_lire_une_trame);
@@ -187,5 +213,7 @@ int main(int, char**) {
   RUN_TEST(test_silence_relache_tout);
   RUN_TEST(test_trames_perdues);
   RUN_TEST(test_doublon_ignore);
+  RUN_TEST(test_normaliser);
+  RUN_TEST(test_sens_des_axes_analogiques);
   return UNITY_END();
 }

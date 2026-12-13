@@ -15,6 +15,8 @@
 // tâche des entrées l'utilise en continu (protection à ajouter à l'étape audio si besoin).
 #include <Arduino.h>
 
+#include "telecommande.h"
+
 namespace noyau {
 
 enum class TypeEvenement : uint8_t {
@@ -71,7 +73,13 @@ class Entrees {
   static constexpr uint8_t MAINTENU_HAUT = 1, MAINTENU_BAS = 2, MAINTENU_GAUCHE = 4, MAINTENU_DROITE = 8;
   uint8_t maintenus(uint8_t joueur) const;
   void maintenir(uint8_t joueur, uint8_t bits, bool appuye);  // depuis n'importe quelle tâche
-  void relacherTout(uint8_t joueur);
+  void relacherTout(uint8_t joueur);  // efface aussi ses axes analogiques
+
+  // Axes analogiques de la télécommande du joueur (repère de l'écran, -1 à +1, voir
+  // lib/telecommande) : false si ce joueur n'en a pas (téléphone, télécommande muette ou partie).
+  // Mis à jour par le module Reseau à chaque trame.
+  bool analogique(uint8_t joueur, telecommande::Analogique& axes) const;
+  void fixerAnalogique(uint8_t joueur, const telecommande::Analogique& axes);  // depuis n'importe quelle tâche
 
   // Reprend la position « à plat » (carte posée et immobile) sans redémarrer : depuis
   // n'importe quelle tâche. L'inclinaison est invalide (valide = false) jusqu'à ce que
@@ -95,6 +103,8 @@ class Entrees {
   volatile float seuilSecousse_ = 0.3f;  // écart à 1 g (0,6 g ne détectait pas assez)
   Inclinaison inclinaison_;
   uint8_t maintenus_[MAX_JOUEURS + 1] = {};  // indice = numéro du joueur (0 inutilisé)
+  telecommande::Analogique analogiques_[MAX_JOUEURS + 1];
+  bool analogiqueValide_[MAX_JOUEURS + 1] = {};
   mutable portMUX_TYPE verrou_ = portMUX_INITIALIZER_UNLOCKED;
 };
 

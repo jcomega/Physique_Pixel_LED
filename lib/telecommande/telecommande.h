@@ -38,6 +38,19 @@ struct Trame {
 // false si ce n'est pas une trame PixelLED valable (taille, "PX", version)
 bool lire(const uint8_t* donnees, size_t taille, Trame& trame);
 
+// Axes en -1 à +1 dans le repère de l'écran : x > 0 = droite, y > 0 = bas ; levier > 0 = vers le
+// haut. Zone morte ZONE_MORTE_AXE autour du repos (dérive mesurée jusqu'à ~60), pleine course à
+// PLEINE_COURSE (les axes vont jusqu'à ~2000).
+constexpr int16_t ZONE_MORTE_AXE = 150;
+constexpr int16_t PLEINE_COURSE = 1900;
+float normaliser(int16_t brut);  // brut centré -> -1..+1 (même sens)
+struct Analogique {
+  float gx = 0, gy = 0;  // joystick gauche
+  float levier = 0;      // « joystick droit à une position »
+  float dx = 0, dy = 0;  // joystick droit
+};
+Analogique analogique(const Trame& trame);  // X retourné (gauche = X positif dans la trame)
+
 // Bits des flèches : mêmes valeurs que noyau::Entrees::MAINTENU_*
 constexpr uint8_t FLECHE_HAUT = 1, FLECHE_BAS = 2, FLECHE_GAUCHE = 4, FLECHE_DROITE = 8;
 

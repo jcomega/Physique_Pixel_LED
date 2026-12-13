@@ -216,6 +216,27 @@ void test_vitesse_maxi_selon_le_sol() {
   TEST_ASSERT_FLOAT_WITHIN(0.5f, -62 * 0.35f, v.vitesseAvant());
 }
 
+void test_turbo() {
+  Voiture v;
+  v.angle = 1.5707963f;
+  for (int k = 0; k < 600; k++) conduire(v, {1, 0, 1}, Sol::GRANDE_ROUTE, PAS_S);  // turbo à fond
+  TEST_ASSERT_FLOAT_WITHIN(0.5f, 75 * (1 + TURBO_MAX), v.vitesseAvant());
+  for (int k = 0; k < 600; k++) conduire(v, {1, 0, 0.5f}, Sol::GRANDE_ROUTE, PAS_S);  // à moitié : ralentit
+  TEST_ASSERT_FLOAT_WITHIN(0.5f, 75 * (1 + TURBO_MAX / 2), v.vitesseAvant());
+  // Plus d'accélération avec le turbo
+  Voiture a, b;
+  a.angle = b.angle = 1.5707963f;
+  for (int k = 0; k < 60; k++) {
+    conduire(a, {1, 0}, Sol::ROUTE, PAS_S);
+    conduire(b, {1, 0, 1}, Sol::ROUTE, PAS_S);
+  }
+  TEST_ASSERT_TRUE(b.vitesseAvant() > a.vitesseAvant() * 1.3f);
+  // Pas de turbo en marche arrière
+  Voiture r;
+  for (int k = 0; k < 600; k++) conduire(r, {-1, 0, 1}, Sol::ROUTE, PAS_S);
+  TEST_ASSERT_FLOAT_WITHIN(0.5f, -62 * 0.35f, r.vitesseAvant());
+}
+
 void test_la_glace_derape() {
   float derapage[2];
   const Sol sols[2] = {Sol::ROUTE, Sol::GLACE};
@@ -853,6 +874,7 @@ int main(int, char**) {
   RUN_TEST(test_pieces_sur_les_routes);
   RUN_TEST(test_depart_sur_la_route);
   RUN_TEST(test_vitesse_maxi_selon_le_sol);
+  RUN_TEST(test_turbo);
   RUN_TEST(test_la_glace_derape);
   RUN_TEST(test_l_eau_bloque);
   RUN_TEST(test_collision_penalite);

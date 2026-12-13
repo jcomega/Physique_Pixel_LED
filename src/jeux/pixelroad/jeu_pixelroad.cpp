@@ -273,6 +273,12 @@ Commande JeuPixelRoad::lireCommande() const {
     if (ecart <= -PI_F) ecart += 2 * PI_F;
     const float v = ecart / ECART_BRAQUAGE;
     c.volant = v > 1 ? 1 : v < -1 ? -1 : v;
+  } else if (telecommande::Analogique a; c_->entrees->analogique(joueurDuTour(), a)) {
+    // Télécommande, comme une voiture radiocommandée : joystick gauche vertical = gaz (bas = frein
+    // puis marche arrière), joystick droit horizontal = volant, levier vers le haut = turbo
+    c.gaz = -a.gy;
+    c.volant = a.dx;
+    c.turbo = a.levier > 0 ? a.levier : 0;
   } else {
     const uint8_t m = c_->entrees->maintenus(joueurDuTour());  // seulement le joueur du tour
     c.gaz = (m & noyau::Entrees::MAINTENU_HAUT) ? 1.0f : (m & noyau::Entrees::MAINTENU_BAS) ? -1.0f : 0.0f;

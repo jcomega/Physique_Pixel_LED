@@ -52,9 +52,11 @@ void conduire(Voiture& v, const Commande& c, Sol sol, float dt) {
   avant = v.vitesseAvant();
   float travers = v.vitesseTravers();
 
-  // 3) Gaz, frein, marche arrière, frottement
+  // 3) Gaz, frein, marche arrière, frottement (turbo : seulement en marche avant)
+  const float turbo = c.turbo < 0 ? 0 : c.turbo > 1 ? 1 : c.turbo;
+  const float renfort = 1 + TURBO_MAX * turbo;
   if (c.gaz > ZONE_MORTE) {
-    avant += ACCELERATION * a.acceleration * c.gaz * dt;
+    avant += ACCELERATION * a.acceleration * renfort * c.gaz * dt;
   } else if (c.gaz < -ZONE_MORTE) {
     avant += (avant > 0 ? FREINAGE : ACCELERATION * a.acceleration) * c.gaz * dt;
   } else {
@@ -62,7 +64,7 @@ void conduire(Voiture& v, const Commande& c, Sol sol, float dt) {
   }
   // Au-delà de la vitesse maxi du sol : ralentissement progressif (pas d'arrêt net en
   // quittant la route)
-  const float maxi = a.vitesseMax, mini = -a.vitesseMax * MARCHE_ARRIERE;
+  const float maxi = a.vitesseMax * renfort, mini = -a.vitesseMax * MARCHE_ARRIERE;
   if (avant > maxi) {
     avant -= RALENTISSEMENT * dt;
     if (avant < maxi) avant = maxi;

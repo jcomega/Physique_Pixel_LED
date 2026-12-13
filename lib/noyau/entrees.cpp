@@ -68,6 +68,24 @@ void Entrees::relacherTout(uint8_t joueur) {
   if (joueur < 1 || joueur > MAX_JOUEURS) return;
   portENTER_CRITICAL(&verrou_);
   maintenus_[joueur] = 0;
+  analogiqueValide_[joueur] = false;
+  portEXIT_CRITICAL(&verrou_);
+}
+
+bool Entrees::analogique(uint8_t joueur, telecommande::Analogique& axes) const {
+  if (joueur < 1 || joueur > MAX_JOUEURS) return false;
+  portENTER_CRITICAL(&verrou_);
+  const bool valide = analogiqueValide_[joueur];
+  if (valide) axes = analogiques_[joueur];
+  portEXIT_CRITICAL(&verrou_);
+  return valide;
+}
+
+void Entrees::fixerAnalogique(uint8_t joueur, const telecommande::Analogique& axes) {
+  if (joueur < 1 || joueur > MAX_JOUEURS) return;
+  portENTER_CRITICAL(&verrou_);
+  analogiques_[joueur] = axes;
+  analogiqueValide_[joueur] = true;
   portEXIT_CRITICAL(&verrou_);
 }
 

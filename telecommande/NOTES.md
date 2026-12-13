@@ -120,8 +120,26 @@ par entrée. Connecteurs SH1.0 3 broches : signal, 3,3 V, masse (ordre supposé)
   au joystick gauche tenu (tour complet) ; éteinte plus de 3 s puis rallumée (deux fois) : Deconnexion puis retour en
   J1 ; LED rouge franc. 2 télécommandes : prévues dans le code, pas essayées.
 
-## Prochaine étape : 5
-Commandes analogiques dans Pixel Road (joysticks et levier au lieu des flèches tout ou rien). Accord avant de commencer.
+## Étape 5 (faite le 2026-12-13) : commandes analogiques dans Pixel Road
+- `lib/telecommande` : `normaliser()` (zone morte 150, pleine course 1900 -> -1..+1) et `analogique(trame)` dans le
+  repère de l'écran (x > 0 = droite, y > 0 = bas, levier > 0 = haut ; X de la trame retourné). Tests native.
+- `noyau::Entrees` : `analogique(joueur, axes)` pour les jeux (false si le joueur n'a pas de télécommande),
+  `fixerAnalogique()` appelé par `Reseau` à chaque trame ; effacés par `relacherTout()` (silence de 0,5 s, déconnexion,
+  téléphone qui prend la place).
+- `lib/pixelroad` : `Commande::turbo` (0 à 1) : vitesse maxi et accélération x (1 + 0,4 x turbo), en marche avant
+  seulement (test : 75 -> 105 px/s sur grande route).
+- Pixel Road, mode « flèches » : un joueur à la télécommande conduit comme une voiture radiocommandée (choix B de
+  l'utilisateur) : joystick gauche vertical = gaz (bas = frein puis marche arrière), joystick droit horizontal =
+  volant, « joystick droit à une position » vers le haut = turbo progressif, illimité. Téléphones inchangés ; en mode
+  inclinaison, tout le monde penche la table. Le levier envoie aussi Dé : ignoré pendant la course.
+- Turbo illimité et réservé aux télécommandes (pas de bouton sur la page des téléphones) : accepté pour l'instant ;
+  une réserve avec jauge pourra venir si le jeu devient trop facile.
+- Essai : deux tours complets à la télécommande (gaz dosés de 45 à 75 px/s relevés), turbo ressenti par l'utilisateur
+  (non capté par les relevés toutes les 2 s).
+
+## Suite possible
+Les 5 étapes prévues sont faites. Restent à essayer : 2 télécommandes en même temps. Idée discutée : réserve de turbo
+avec jauge. Accord avant chaque étape.
 
 ## Sources
 - [Forum Bambu : documentation pour développer](https://forum.bambulab.com/t/where-is-documentation-on-building-applications-for-cyberbrick/172330)

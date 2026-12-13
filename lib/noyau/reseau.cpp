@@ -279,7 +279,10 @@ void Reseau::surTrame(const esp_now_recv_info_t* info, const uint8_t* donnees, i
     r.entrees_->relacherTout(nouveauJoueur);
     r.entrees_->envoyer({TypeEvenement::Connexion, nouveauJoueur});
   }
-  if (joueur) r.appliquer(sortie, joueur);  // table pleine : commandes ignorées
+  if (joueur) {  // table pleine : commandes ignorées
+    r.entrees_->fixerAnalogique(joueur, telecommande::analogique(trame));
+    r.appliquer(sortie, joueur);
+  }
 }
 
 // Toutes les 100 ms (tâche esp_timer) : silence (tout relâché), déconnexion, couleur envoyée
@@ -307,6 +310,7 @@ void Reseau::surMinuterie(void* moi) {
 
     if (silence) Serial.printf("Telecommande %d : silence, tout relache\n", n + 1);
     if (joueur) r.appliquer(sortie, joueur);
+    if (silence && joueur && !parti) r.entrees_->relacherTout(joueur);  // axes analogiques oubliés
     if (parti) {
       Serial.printf("Telecommande %d : deconnectee (joueur %u)\n", n + 1, parti);
       r.entrees_->relacherTout(parti);

@@ -26,7 +26,8 @@
 // Chaque télécommande (MAX_TELECOMMANDES au plus) prend une place de joueur comme un téléphone
 // (mêmes règles ; son adresse radio sert de jeton : elle retrouve sa place) : événements Connexion
 // et Deconnexion, flèches maintenues. Plus de trame depuis 0,5 s : tout est relâché ; depuis
-// DELAI_ABSENCE_TELECOMMANDE_MS : Deconnexion (vérifié 10 fois par seconde). Table pleine : ses
+// DELAI_ABSENCE_TELECOMMANDE_MS : Deconnexion (vérifié 10 fois par seconde). Axes analogiques
+// transmis à Entrees::fixerAnalogique() à chaque trame. Table pleine : ses
 // commandes sont ignorées. La table lui envoie la couleur de son joueur une fois par seconde
 // (trame « PL », version, joueur, rouge, vert, bleu) : la LED de la télécommande la montre.
 //

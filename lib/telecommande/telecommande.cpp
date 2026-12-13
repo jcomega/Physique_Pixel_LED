@@ -23,6 +23,24 @@ bool lire(const uint8_t* donnees, size_t taille, Trame& trame) {
   return true;
 }
 
+float normaliser(int16_t brut) {
+  const int v = brut < 0 ? -brut : brut;
+  if (v <= ZONE_MORTE_AXE) return 0;
+  float n = (float)(v - ZONE_MORTE_AXE) / (PLEINE_COURSE - ZONE_MORTE_AXE);
+  if (n > 1) n = 1;
+  return brut < 0 ? -n : n;
+}
+
+Analogique analogique(const Trame& t) {
+  Analogique a;
+  a.gx = -normaliser(t.axes[JOY_G_X]);
+  a.gy = normaliser(t.axes[JOY_G_Y]);
+  a.levier = normaliser(t.axes[LEVIER]);
+  a.dx = -normaliser(t.axes[JOY_D_X]);
+  a.dy = normaliser(t.axes[JOY_D_Y]);
+  return a;
+}
+
 void Interprete::oublier() {
   fleches_ = 0;
   boutonEnfonce_ = false;

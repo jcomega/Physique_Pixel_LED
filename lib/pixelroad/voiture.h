@@ -15,7 +15,9 @@ constexpr float DEMI_LARGEUR = 2.5f;
 struct Commande {
   float gaz = 0;     // > 0 accélérer, < 0 freiner puis reculer
   float volant = 0;  // > 0 tourner à droite
+  float turbo = 0;   // 0 à 1 : en marche avant, vitesse maxi et accélération x (1 + TURBO_MAX x turbo)
 };
+constexpr float TURBO_MAX = 0.4f;  // +40 % avec le turbo à fond (levier de la télécommande)
 
 // Comportement d'un sol
 struct Adherence {

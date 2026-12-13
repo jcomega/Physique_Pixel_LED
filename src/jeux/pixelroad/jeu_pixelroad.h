@@ -6,7 +6,9 @@
 //   2. Chaque joueur connecté (J1 -> J4) à son tour, voiture à sa couleur, même monde pour
 //      tous : le chrono de 60 s part à sa première accélération. Flèches de SON téléphone
 //      gardées enfoncées (▲ accélère, ▼ freine puis recule, ◀ ▶ tournent) ou inclinaison
-//      (conduite absolue : la voiture va vers le côté le plus bas de l'écran). Son Valider,
+//      (conduite absolue : la voiture va vers le côté le plus bas de l'écran). En mode flèches, un
+//      joueur à la télécommande conduit avec ses joysticks, comme une voiture radiocommandée
+//      (gauche vertical = gaz, droit horizontal = volant, levier vers le haut = turbo). Son Valider,
 //      BOOT ou une tape sur le plateau, juste après un choc = dépannage gratuit sur une route dégagée proche.
 //      Téléphone déconnecté = abandon (0 point).
 //   3. Fin du tour : score 3 s (Valider pour passer), applaudissements.

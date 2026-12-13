@@ -44,7 +44,7 @@ Animations pilotées par accéléromètre, boutons, micros.
   de la fin de l'image affichée, jusqu'à 8,3 ms à 120 Hz : on ne peut pas la supprimer, seulement l'occuper)
 
 ## Build (PlatformIO + pioarduino 55.03.37 = Arduino core 3.3.7)
-- Environnements : diag_capteurs, diag_ecran, diag_ecran_128, diag_audio, diag_sd, diag_sd_debit, diag_sd_debit_psram, diag_wifi, diag_wifi_psram, diag_couleurs, diag_couleurs_interne, pixel (projet principal), native (tests unitaires sur le Mac)
+- Environnements : diag_capteurs, diag_ecran, diag_ecran_128, diag_audio, diag_sd, diag_sd_debit, diag_sd_debit_psram, diag_wifi, diag_wifi_psram, diag_couleurs, diag_couleurs_interne, diag_telecommande, pixel (projet principal), native (tests unitaires sur le Mac)
 - Compiler : `pio run -e <env>`
 - Téléverser : `pio run -e <env> -t upload` (toujours demander avant)
 - Fichiers LittleFS (data/) : `uploadfs` ÉCHOUE sur cette carte (image presque vide trop compressée, l'USB décroche).

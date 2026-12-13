@@ -88,11 +88,26 @@ par entrée. Connecteurs SH1.0 3 broches : signal, 3,3 V, masse (ordre supposé)
   **gauche = X positif** (~+2000), droite = X négatif (X à retourner pour l'écran). Levier droit : bas ~-1890, haut ~+2200.
   Le repos dérive jusqu'à ~60 après un mouvement : zone morte d'environ 150.
 
-## Prochaine étape : 3
-Bibliothèque de décodage dans `lib/` (testée en native : trame, flèches avec hystérésis, maintenus, appui long = Menu,
-levier haut = Dé), réception dans le noyau, canal du point d'accès PixelLED fixé au canal de la télécommande, essai avec
-écran, SD, audio et Wi-Fi actifs. Puis : 4 place de joueur, couleur, 2 télécommandes ; 5 commandes analogiques dans
-Pixel Road. Une étape à la fois, accord avant chaque étape.
+## Étape 3 (faite le 2026-12-13) : réception dans le programme principal
+- `lib/telecommande` (C++ pur, 11 tests native) : lecture de la trame ; `Interprete` = flèches du joystick gauche
+  (enfoncée au-delà de 1200, relâchée en deçà de 600, X retourné, diagonale = 2 flèches), bouton relâché avant 2 s =
+  Valider, tenu 2 s = Menu tout de suite (pas de Valider ensuite), levier droit au-delà de +1500 = Dé une fois par
+  poussée, trame en double ignorée, 0,5 s sans trame = tout relâché.
+- `noyau::Reseau` : point d'accès fixé sur le canal 1 (`Reseau::CANAL`), ESP-NOW démarré juste après (pas fatal s'il
+  échoue), minuterie de 100 ms pour le silence. Événements avec le **joueur 0** (comme la table) : la télécommande
+  commande le menu et les écrans sans joueur ; elle n'a pas encore de place J1-J4 ni de flèches maintenues lisibles.
+  Port série : « Telecommande : trames recues », trames reçues/perdues toutes les 2 s, « silence, tout relache ».
+- Essais avec le programme `pixel` (écran, SD, audio, Wi-Fi, un téléphone en même temps) : menu, Labyrinthe, Reglages,
+  Test (Dé), appui long = Menu, télécommande éteinte puis rallumée : tout fonctionne ; ~50 trames/s, au plus 1 perdue
+  par 2 s ; menu toujours à 51 images/s sans téléphone.
+- Vocabulaire de l'utilisateur : le levier droit (GPIO 3) est le « joystick droit à une position ».
+- Une fois, juste après un téléversement, la table est restée bloquée (rien sur le port série, injoignable par USB)
+  jusqu'à une coupure d'alimentation ; pas reproduit depuis.
+
+## Prochaine étape : 4
+Place de joueur J1 à J4 pour chaque télécommande (comme un téléphone : connexion, déconnexion, flèches maintenues),
+NeoPixel à la couleur du joueur, 2 télécommandes. Puis 5 : commandes analogiques dans Pixel Road. Une étape à la fois,
+accord avant chaque étape.
 
 ## Sources
 - [Forum Bambu : documentation pour développer](https://forum.bambulab.com/t/where-is-documentation-on-building-applications-for-cyberbrick/172330)

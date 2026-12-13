@@ -1,0 +1,88 @@
+#include "telecommande.h"
+
+namespace telecommande {
+
+namespace {
+int16_t lire16(const uint8_t* p) { return (int16_t)(uint16_t)(p[0] | (p[1] << 8)); }
+
+// Flèches enfoncées après cette trame, avec hystérésis : une flèche enfoncée le reste tant que
+// l'axe n'est pas revenu en deçà de SEUIL_RELACHE ; une flèche relâchée s'enfonce au-delà de
+// SEUIL_APPUI. valeurPositive = valeur de l'axe dans le sens de la flèche.
+bool enfoncee(bool avant, int valeurPositive) {
+  return avant ? valeurPositive > SEUIL_RELACHE : valeurPositive > SEUIL_APPUI;
+}
+}  // namespace
+
+bool lire(const uint8_t* donnees, size_t taille, Trame& trame) {
+  if (!donnees || taille != TAILLE_TRAME || donnees[0] != 'P' || donnees[1] != 'X' || donnees[2] != VERSION)
+    return false;
+  trame.numero = donnees[3];
+  for (int i = 0; i < NB_AXES; i++) trame.axes[i] = lire16(donnees + 4 + 2 * i);
+  trame.interrupteur = (uint16_t)lire16(donnees + 14);
+  trame.boutons = donnees[16];
+  return true;
+}
+
+void Interprete::oublier() {
+  fleches_ = 0;
+  boutonEnfonce_ = false;
+  menuEnvoye_ = false;
+  levierArme_ = true;
+}
+
+Sortie Interprete::recevoir(const Trame& trame, uint32_t maintenantMs) {
+  Sortie s;
+  if (active_ && trame.numero == numero_) return s;  // même trame reçue deux fois : ignorée
+  if (active_) perdues_ += (uint8_t)(trame.numero - numero_ - 1);
+  active_ = true;
+  numero_ = trame.numero;
+  derniere_ = maintenantMs;
+  recues_++;
+
+  // Flèches (joystick gauche ; X retourné : gauche = X positif)
+  const int x = trame.axes[JOY_G_X], y = trame.axes[JOY_G_Y];
+  uint8_t f = 0;
+  if (enfoncee(fleches_ & FLECHE_HAUT, -y)) f |= FLECHE_HAUT;
+  if (enfoncee(fleches_ & FLECHE_BAS, y)) f |= FLECHE_BAS;
+  if (enfoncee(fleches_ & FLECHE_GAUCHE, x)) f |= FLECHE_GAUCHE;
+  if (enfoncee(fleches_ & FLECHE_DROITE, -x)) f |= FLECHE_DROITE;
+  s.appuyees = f & ~fleches_;
+  s.relachees = fleches_ & ~f;
+  fleches_ = f;
+  s.maintenues = f;
+
+  // Bouton : Valider au relâchement, Menu après un appui long
+  const bool bouton = trame.boutons & 1;
+  if (bouton && !boutonEnfonce_) {
+    boutonEnfonce_ = true;
+    menuEnvoye_ = false;
+    debutAppui_ = maintenantMs;
+  } else if (bouton && !menuEnvoye_ && maintenantMs - debutAppui_ >= DUREE_APPUI_LONG_MS) {
+    menuEnvoye_ = true;
+    s.menu = true;
+  } else if (!bouton && boutonEnfonce_) {
+    boutonEnfonce_ = false;
+    if (!menuEnvoye_) s.valider = true;
+  }
+
+  // Levier vers le haut : Dé, une fois par poussée
+  const int levier = trame.axes[LEVIER];
+  if (levierArme_ && levier > SEUIL_LEVIER) {
+    levierArme_ = false;
+    s.de = true;
+  } else if (!levierArme_ && levier < SEUIL_RELACHE) {
+    levierArme_ = true;
+  }
+  return s;
+}
+
+Sortie Interprete::silence(uint32_t maintenantMs) {
+  Sortie s;
+  if (!active_ || maintenantMs - derniere_ < DELAI_SILENCE_MS) return s;
+  active_ = false;
+  s.relachees = fleches_;  // bouton tenu : ni Valider ni Menu
+  oublier();
+  return s;
+}
+
+}  // namespace telecommande

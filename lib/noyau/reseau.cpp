@@ -4,12 +4,15 @@
 #include <ESPAsyncWebServer.h>
 #include <LittleFS.h>
 #include <WiFi.h>
+#include <esp_now.h>
+#include <esp_timer.h>
 
 namespace noyau {
 
 namespace {
 AsyncWebServer serveur(80);
 AsyncWebSocket ws("/ws");
+Reseau* instance = nullptr;  // pour les rappels ESP-NOW et la minuterie
 
 const char* const PAGE_ABSENTE =
     "<!DOCTYPE html><html lang=\"fr\"><meta charset=\"utf-8\"><body style=\"font-family:sans-serif\">"
@@ -32,7 +35,18 @@ bool Reseau::demarrer(const char* nomWifi, const char* motDePasse, Entrees& entr
   pageOk_ = LittleFS.begin(false) && LittleFS.exists("/index.html");
 
   WiFi.mode(WIFI_AP);
-  if (!WiFi.softAP(nomWifi, motDePasse)) return false;
+  if (!WiFi.softAP(nomWifi, motDePasse, CANAL)) return false;
+
+  // Télécommande : ESP-NOW sur le canal du point d'accès (pas fatal s'il ne démarre pas)
+  instance = this;
+  if (esp_now_init() == ESP_OK && esp_now_register_recv_cb(surTrame) == ESP_OK) {
+    const esp_timer_create_args_t args = {.callback = surMinuterie, .arg = this, .name = "telecommande"};
+    esp_timer_handle_t minuterie = nullptr;
+    if (esp_timer_create(&args, &minuterie) == ESP_OK) esp_timer_start_periodic(minuterie, 100000);  // 100 ms
+    Serial.printf("Reseau : telecommande ESP-NOW en ecoute, canal %u\n", CANAL);
+  } else {
+    Serial.println("Reseau : ESP-NOW n'a pas demarre (pas de telecommande)");
+  }
 
   ws.onEvent([this](AsyncWebSocket*, AsyncWebSocketClient* client, AwsEventType type, void* arg, uint8_t* data,
                     size_t len) {
@@ -207,7 +221,64 @@ void Reseau::deTous(uint8_t valeur) {
   envoyer(0, "de", v);
 }
 
+void Reseau::surTrame(const esp_now_recv_info_t*, const uint8_t* donnees, int taille) {
+  telecommande::Trame trame;
+  if (!instance || taille < 0 || !telecommande::lire(donnees, (size_t)taille, trame)) return;
+  portENTER_CRITICAL(&instance->verrou_);
+  const bool nouvelle = !instance->interprete_.active();
+  const telecommande::Sortie sortie = instance->interprete_.recevoir(trame, millis());
+  portEXIT_CRITICAL(&instance->verrou_);
+  if (nouvelle) Serial.println("Telecommande : trames recues");
+  instance->appliquer(sortie);
+}
+
+void Reseau::surMinuterie(void* moi) {
+  Reseau* r = static_cast<Reseau*>(moi);
+  portENTER_CRITICAL(&r->verrou_);
+  const bool avant = r->interprete_.active();
+  const telecommande::Sortie sortie = r->interprete_.silence(millis());
+  const bool apres = r->interprete_.active();
+  portEXIT_CRITICAL(&r->verrou_);
+  if (avant && !apres) Serial.println("Telecommande : silence, tout relache");
+  r->appliquer(sortie);
+}
+
+void Reseau::appliquer(const telecommande::Sortie& s) {
+  constexpr uint8_t j = JOUEUR_TELECOMMANDE;
+  static const struct {
+    uint8_t bit;
+    TypeEvenement type;
+  } fleches[] = {{telecommande::FLECHE_HAUT, TypeEvenement::Haut},
+                 {telecommande::FLECHE_BAS, TypeEvenement::Bas},
+                 {telecommande::FLECHE_GAUCHE, TypeEvenement::Gauche},
+                 {telecommande::FLECHE_DROITE, TypeEvenement::Droite}};
+  // Bits des flèches = Entrees::MAINTENU_* (sans effet pour le joueur 0 : prévu pour l'étape 4)
+  if (s.relachees) entrees_->maintenir(j, s.relachees, false);
+  if (s.appuyees) entrees_->maintenir(j, s.appuyees, true);
+  for (const auto& f : fleches)
+    if (s.appuyees & f.bit) entrees_->envoyer({f.type, j});
+  if (s.valider) entrees_->envoyer({TypeEvenement::Valider, j});
+  if (s.de) entrees_->envoyer({TypeEvenement::De, j});
+  if (s.menu) entrees_->envoyer({TypeEvenement::Menu, j});
+}
+
+bool Reseau::telecommandeActive() const {
+  portENTER_CRITICAL(&verrou_);
+  const bool a = interprete_.active();
+  portEXIT_CRITICAL(&verrou_);
+  return a;
+}
+
 void Reseau::entretien() {
+  portENTER_CRITICAL(&verrou_);
+  const uint32_t recues = interprete_.recues(), perdues = interprete_.perdues();
+  portEXIT_CRITICAL(&verrou_);
+  if (recues != recuesAffichees_)
+    Serial.printf("Telecommande : %lu trame(s) recue(s), %lu perdue(s)\n",
+                  (unsigned long)(recues - recuesAffichees_), (unsigned long)(perdues - perduesAffichees_));
+  recuesAffichees_ = recues;
+  perduesAffichees_ = perdues;
+
   // Joueurs muets (téléphone verrouillé) : place libérée tout de suite (le jeton reste), puis
   // connexion fermée ; sa fin, plus tard, ne correspondra plus à aucun joueur
   uint32_t aFermer[MAX_JOUEURS] = {};

@@ -201,6 +201,12 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   après 40 s. Dans le jeu (4c, la nuit seulement) : bleu nuit à toit blanc, gyrophare clignotant, halo au sol (5 px, en
   entiers), « POLICE -5s » + secousse + son de collision ; sirène en boucle sur la voix 3, volume 0,03 à 0,5 au carré
   de la proximité (200 à 30 px)
+- Arène Combat (étape 11, en cours ; règles et étapes a à e dans PLAN.md) : 2 joueurs à la télécommande en voiture,
+  canon et mines. Étape a : lib/arenecombat (namespace arenecombat, testée en native ; lib/arene = mémoire des jeux) :
+  arènes de 128 x 128 px = 2 x 2 cases du Monde de Pixel Road, la suivante collée à la sortie (entrée = même ouverture
+  de 20 px), à sens unique (jamais de sortie à gauche), grille de cellules de 2 px (EAU, OBJET, MUR de 4 px, PISTE),
+  passage garanti pour une voiture (sinon piste de terre / pont par le centre), 2 places de départ devant l'entrée
+  (sinon clairière) ; peindreArene() peint mur et piste sur les tuiles. ~0,5 ms par arène sur le Mac (~100 ms sur l'ESP32)
 - Toile (lib/noyau/toile.h) : Adafruit GFX sur une image RGB565 en mémoire (texte, formes) pour les jeux plein
   écran avant envoyerImage() ; texteContour() = texte lisible sur n'importe quel fond
 - Formats (lib/formats, namespace formats, C++ pur sans allocation, testé en native) : wav.h, melangeur.h, ini.h (LecteurIni,

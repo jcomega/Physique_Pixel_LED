@@ -520,6 +520,25 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
       sous 45 ms dans 90 % des cas (pire 68 ms, au lieu de 108 et 187), ~36 images/s ; plus
       fluide à l'œil. Reste : un morceau de 8 à 16 ms par tuile (sans doute la préparation des
       routes de la tuile, `ZoneSol::preparer`, ou l'ombre d'un grand bâtiment).
+    - Étape 2, **trafic**, décidée le 2026-12-17 : jusqu'à 6 voitures, même densité partout,
+      à droite dans leur voie, vitesse selon la route (plus lentes que le joueur), freinage
+      derrière le joueur ou une autre voiture, route au hasard à chaque carrefour, tour de
+      l'anneau aux ronds-points ; choc = comme un obstacle (-2 s, son, secousse, rien sous
+      25 px/s) et la voiture heurtée s'arrête 1 s ; dessinées comme la voiture du joueur, en
+      10 x 5, couleurs différentes de celles des joueurs ; même trafic au départ de chaque tour.
+      - 2026-12-17 : **2a, logique** (`lib/pixelroad/trafic.h`, testée en native, pas encore
+        dans le jeu). Voie décalée de max(largeur / 4 ; 2,2) px ; carrefour = courbe de Bézier,
+        rond-point = tour de l'anneau (rayon changé au début et à la fin, angle au milieu :
+        aucune sortie de route depuis les chemins étroits). Apparition hors de l'écran (76 à
+        139 px, toutes les 0,85 s), disparition au-delà de 165 px ; recherche d'une route
+        étalée sur 7 images (d'un coup : ~15 ms sur l'ESP32). Aperçu sur le Mac : bouchons au
+        bout des culs-de-sac et face à face bloqué sur un chemin (les deux voies à 4,4 px :
+        chacune freinait pour l'autre, au ralenti sans fin) ; corrigés (routes vers un
+        cul-de-sac évitées, voitures d'en face ignorées pour le freinage, moins de 1 px/s =
+        bloquée, passe à travers au bout de 3 s). Simulation de 3 mondes : 0 sortie de route,
+        0 chevauchement, arrêt à 10 px derrière le joueur ; ~1 µs par image sur le Mac
+        (pire 24 µs, soit environ 0,2 ms et 5 ms sur l'ESP32). Reste 2b : dessin, chocs,
+        mesure sur la carte.
 
 ### Configuration de l'écran (décidée le 2026-12-06)
 

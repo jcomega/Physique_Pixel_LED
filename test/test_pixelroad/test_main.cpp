@@ -14,6 +14,7 @@
 #include "effets.h"
 #include "monde.h"
 #include "tour.h"
+#include "trafic.h"
 #include "tuiles.h"
 #include "voiture.h"
 
@@ -710,6 +711,129 @@ void test_peinture_en_morceaux() {
          total / morceaux, pire);
 }
 
+// ---------- Trafic ----------
+namespace {
+// Joueur arrêté successivement en plusieurs endroits du monde (10 s chacun) ; à chaque pas : voitures
+// hors de la route, chevauchements entre elles (hors celles qui passent à travers après BLOQUEE_S)
+// et avec le joueur, distance parcourue. Durée de actualiser() mesurée
+struct BilanTrafic {
+  int pas = 0, horsRoute = 0, chevauchements = 0, surJoueur = 0, voitures = 0, carrefours = 0;
+  float immobileMax = 0;  // s : la plus longue immobilité d'une voiture, à moins de 1 px/s (hors derrière le joueur)
+  double distance = 0, usMax = 0, usTotal = 0;
+  float premierX = 0, premierY = 0;
+};
+BilanTrafic simulerTrafic(uint32_t graine, float secondesParEndroit = 10) {
+  static Monde m;
+  m.initialiser(graine);
+  static Trafic t;
+  BilanTrafic b;
+  const float endroits[][2] = {{32, 0}, {200, 130}, {-300, 70}, {500, -400}, {-150, -600}, {900, 250}};
+  bool premier = true;
+  for (const auto& e : endroits) {
+    Voiture joueur;
+    joueur.x = e[0];
+    joueur.y = e[1];
+    if (premier) t.commencer(m, joueur.x, joueur.y);
+    float avant[MAX_TRAFIC][2] = {}, immobile[MAX_TRAFIC] = {};
+    for (int k = 0; k < MAX_TRAFIC; k++) { avant[k][0] = t.voiture(k).x; avant[k][1] = t.voiture(k).y; }
+    for (float s = 0; s < secondesParEndroit; s += 1 / 60.0f) {
+      const auto a = std::chrono::steady_clock::now();
+      t.actualiser(1 / 60.0f, joueur);
+      const double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - a).count();
+      b.usTotal += us;
+      if (us > b.usMax) b.usMax = us;
+      b.pas++;
+      for (int k = 0; k < MAX_TRAFIC; k++) {
+        const VoitureTrafic& v = t.voiture(k);
+        if (!v.active) continue;
+        if (premier && b.voitures == 0) { b.premierX = v.x; b.premierY = v.y; }
+        b.voitures++;
+        b.carrefours += v.carrefour;
+        if (!estRoute(m.sol(v.x, v.y))) b.horsRoute++;
+        const float dx = v.x - avant[k][0], dy = v.y - avant[k][1];
+        if (dx * dx + dy * dy < 100) b.distance += sqrtf(dx * dx + dy * dy);  // pas une nouvelle voiture
+        const bool derriereJoueur = hypotf(v.x - joueur.x, v.y - joueur.y) < 25;
+        // Immobile ou presque (moins de 1 px/s : une voiture peut s'approcher au ralenti sans fin)
+        immobile[k] = dx * dx + dy * dy < (1 / 60.0f) * (1 / 60.0f) && !derriereJoueur ? immobile[k] + 1 / 60.0f : 0;
+        if (immobile[k] > b.immobileMax) b.immobileMax = immobile[k];
+        avant[k][0] = v.x;
+        avant[k][1] = v.y;
+        if (chevauchent(v.x, v.y, v.angle, TRAFIC_DEMI_L, TRAFIC_DEMI_W, joueur.x, joueur.y, joueur.angle,
+                        DEMI_LONGUEUR, DEMI_LARGEUR))
+          b.surJoueur++;
+        for (int l = k + 1; l < MAX_TRAFIC; l++) {
+          const VoitureTrafic& o = t.voiture(l);
+          if (o.active && v.bloquee < BLOQUEE_S && o.bloquee < BLOQUEE_S &&
+              chevauchent(v.x, v.y, v.angle, TRAFIC_DEMI_L, TRAFIC_DEMI_W, o.x, o.y, o.angle, TRAFIC_DEMI_L, TRAFIC_DEMI_W))
+            b.chevauchements++;
+        }
+      }
+    }
+    premier = false;
+  }
+  return b;
+}
+}  // namespace
+
+// Les voitures roulent (en moyenne plus de 15 px/s), toujours sur la route (anneau des ronds-points
+// compris), sans se chevaucher ni chevaucher le joueur, et passent des carrefours
+void test_trafic_roule_sur_la_route() {
+  for (uint32_t graine : {GRAINE, 1344382309u, 2331257827u}) {
+    const BilanTrafic b = simulerTrafic(graine);
+    const double secondesVoiture = b.voitures / 60.0;
+    printf("  graine %u : %.0f s de voiture, %.1f px/s en moyenne, %d pas hors route, %d chevauchements, "
+           "%d sur le joueur, %.0f %% en carrefour, immobile %.1f s au plus | actualiser %.1f us en moyenne, %.1f au pire (Mac)\n",
+           (unsigned)graine, secondesVoiture, b.distance / secondesVoiture, b.horsRoute, b.chevauchements,
+           b.surJoueur, 100.0 * b.carrefours / b.voitures, b.immobileMax, b.usTotal / b.pas, b.usMax);
+    TEST_ASSERT_TRUE(secondesVoiture > 100);
+    TEST_ASSERT_TRUE(b.distance / secondesVoiture > 15);
+    TEST_ASSERT_EQUAL_INT(0, b.horsRoute);
+    TEST_ASSERT_EQUAL_INT(0, b.chevauchements);
+    TEST_ASSERT_EQUAL_INT(0, b.surJoueur);
+    TEST_ASSERT_TRUE(b.carrefours > 0);
+    TEST_ASSERT_TRUE(b.immobileMax < 2 * BLOQUEE_S);  // jamais de bouchon sans fin (file : un peu plus que BLOQUEE_S)
+  }
+}
+
+// Même graine, même joueur : même trafic
+void test_trafic_meme_graine() {
+  const BilanTrafic a = simulerTrafic(GRAINE, 3), b = simulerTrafic(GRAINE, 3);
+  TEST_ASSERT_EQUAL_INT(a.voitures, b.voitures);
+  TEST_ASSERT_EQUAL_FLOAT(a.premierX, b.premierX);
+  TEST_ASSERT_EQUAL_FLOAT(a.premierY, b.premierY);
+  TEST_ASSERT_EQUAL_FLOAT((float)a.distance, (float)b.distance);
+}
+
+// Le joueur garé sur la voie d'une voiture : elle freine et s'arrête derrière lui
+void test_trafic_freine_derriere_le_joueur() {
+  static Monde m;
+  m.initialiser(GRAINE);
+  static Trafic t;
+  Voiture loin;
+  loin.x = 1e5f;
+  t.commencer(m, loin.x, loin.y);  // pas de voiture au départ (trop loin)
+  // Une voiture sur la grande route j = 0 (bord (0, 0) - (1, 0)), vers la droite, joueur devant elle
+  t.commencer(m, 32, -200);
+  int k = -1;
+  for (int i = 0; i < MAX_TRAFIC; i++)
+    if (t.voiture(i).active) k = i;
+  if (k < 0) TEST_IGNORE_MESSAGE("pas de voiture au depart de cette graine");
+  const VoitureTrafic v0 = t.voiture(k);
+  Voiture joueur;
+  joueur.x = v0.x + sinf(v0.angle) * 25;
+  joueur.y = v0.y - cosf(v0.angle) * 25;
+  joueur.angle = v0.angle;
+  float plusPres = 1e9f;
+  for (int s = 0; s < 600; s++) {
+    t.actualiser(1 / 60.0f, joueur);
+    const VoitureTrafic& v = t.voiture(k);
+    plusPres = fminf(plusPres, hypotf(v.x - joueur.x, v.y - joueur.y));
+  }
+  printf("  voiture arretee a %.1f px du joueur (vitesse %.1f px/s)\n", plusPres, t.voiture(k).v);
+  TEST_ASSERT_TRUE(plusPres >= 9);
+  TEST_ASSERT_FLOAT_WITHIN(0.5f, 0, t.voiture(k).v);
+}
+
 // Marquer : seulement le sol nu d'une tuile prête (ni décor, ni ombre, ni eau), couleur fixe
 // (repasser ne change rien)
 void test_marquer_les_tuiles() {
@@ -970,6 +1094,9 @@ int main(int, char**) {
   RUN_TEST(test_tuile_route_et_herbe_differentes);
   RUN_TEST(test_eau_animee);
   RUN_TEST(test_peinture_en_morceaux);
+  RUN_TEST(test_trafic_roule_sur_la_route);
+  RUN_TEST(test_trafic_meme_graine);
+  RUN_TEST(test_trafic_freine_derriere_le_joueur);
   RUN_TEST(test_traces_selon_le_sol);
   RUN_TEST(test_traces_avec_la_conduite);
   RUN_TEST(test_marquer_les_tuiles);

@@ -182,7 +182,11 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   (collision 10 x 5), contour sombre, vitres claires, ombre, à la couleur du joueur ; sons coin01 (pièce),
   applaudissements (fin du tour et classement), laser (choix) sur la voix 0 ; moteur en boucle (voix 1, volume et
   vitesse selon régime et gaz, coupé en fin de tour), collision aux chocs pénalisés et test.wav au dépannage (voix 2). Flèche au bord de l'écran vers la pièce
-  la plus proche (à sa couleur) quand aucune pièce n'est visible ; « +3s +1 », « +10s +1 », « -2s »
+  la plus proche (à sa couleur) quand aucune pièce n'est visible ; « +3s +1 », « +10s +1 », « -2s ».
+  Trafic (étape 2) : trafic.h (Trafic : 6 voitures au plus autour du joueur, à droite, route au hasard aux
+  carrefours sans aller vers un cul-de-sac si possible, tour de l'anneau aux ronds-points, freinent derrière le
+  joueur ou une voiture, pas pour celles d'en face ; bloquées 3 s = passent à travers ; touche(), heurtee() ;
+  recherche d'apparition étalée sur 7 images ; COULEURS_TRAFIC). 2a (logique, aperçu Mac) faite, 2b (jeu) à venir
 - Toile (lib/noyau/toile.h) : Adafruit GFX sur une image RGB565 en mémoire (texte, formes) pour les jeux plein
   écran avant envoyerImage() ; texteContour() = texte lisible sur n'importe quel fond
 - Formats (lib/formats, namespace formats, C++ pur sans allocation, testé en native) : wav.h, melangeur.h, ini.h (LecteurIni,

@@ -566,6 +566,19 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
         était arrêtée de nouveau à chaque instant de contact et bloquait tout (le dépannage,
         qui ignore le trafic, laissait le joueur sur place) ; arrêtée seulement au début du
         choc maintenant (test native).
+      - 2026-12-17 : **4b, logique de la police** (`lib/pixelroad/police.h`, testée en native,
+        pas encore dans le jeu). La conduite sur les routes (voie, carrefours, ronds-points) est
+        sortie du trafic dans `routes.h` (`SurRoute`, `Aiguillage` qui choisit la route à chaque
+        nœud) : trafic identique (mêmes mesures). Patrouilles : la 1re après 5 s de course (sinon
+        capturé 2 s après le départ en restant arrêté), la 2e après 30 s ; apparition hors de
+        l'écran (90 à 140 px) ; plus court chemin en temps vers le joueur sur 15 x 15 nœuds,
+        recalculé toutes les 0,5 s, demi-tour permis ; 60 / 50 / 38 px/s ; traversent le trafic,
+        jamais hors de la route ; capture (contact à 1,5 px près) -> `Tour::capturer()` -5 s,
+        `EVT_POLICE`, demi-tour et 3 s de répit. Première version : ~9 ms par image sur l'ESP32
+        (cache des routes du Monde trop petit, 128 pour 450 : tout était recalculé) ; la police
+        garde sa propre carte des routes de la fenêtre, remplie 8 routes par image au plus :
+        ~1,3 µs en moyenne sur le Mac en roulant (pire 21 µs, ~4 ms sur l'ESP32). Aperçu sur le
+        Mac : patrouille qui rattrape le joueur par derrière, dans sa voie.
 
 ### Configuration de l'écran (décidée le 2026-12-06)
 

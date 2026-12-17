@@ -13,6 +13,7 @@
 #include <cstdint>
 
 #include "monde.h"
+#include "routes.h"
 #include "voiture.h"
 
 namespace pixelroad {
@@ -28,30 +29,15 @@ constexpr int RAYON_RECHERCHE_TRAFIC = 3;     // cases autour du joueur où cher
 constexpr float ARRET_CHOC_S = 1;      // voiture heurtée par le joueur : arrêtée 1 s
 constexpr float BLOQUEE_S = 3;         // bloquée par une autre voiture du trafic : elle passe
 
-struct VoitureTrafic {
+// Voiture du trafic : position sur le réseau (SurRoute, routes.h) et état
+struct VoitureTrafic : SurRoute {
   bool active = false;
   float x = 0, y = 0, angle = 0;  // angle : 0 = vers le haut, pi/2 = vers la droite
   float v = 0;                    // px/s
   uint8_t couleur = 0;            // 0 à NB_COULEURS_TRAFIC - 1
-  // Position : sur une route (u de 0 à 1, sens +1 = du nœud de départ vers celui d'arrivée), ou
-  // dans un carrefour (liaison entre deux routes, avancement t de 0 à 1)
-  Route route;
-  float u = 0;
-  int8_t sens = 1;
-  bool carrefour = false;
-  float t = 0;
-  // Liaison en cours ou à venir : route suivante, point de sortie et forme du chemin
-  Route suivante;
-  int8_t sensSuivant = 1;
-  bool anneau = false;   // rond-point : tour de l'anneau (sinon courbe de Bézier)
-  float ax = 0, ay = 0, cx = 0, cy = 0, bx = 0, by = 0;  // Bézier : départ, contrôle, arrivée
-  float a0 = 0, a1 = 0, r0 = 0, r1 = 0;                   // anneau : angles et rayons (centre cx, cy)
-  float longueur = 1;    // de la liaison (px)
-  float uFin = 1;        // fin de la route (avant le carrefour : plus tôt devant un rond-point)
   float arret = 0;       // s : arrêtée après un choc
   float bloquee = 0;     // s : bloquée par une autre voiture du trafic
   uint16_t id = 0;       // hasard des choix aux carrefours
-  uint16_t sauts = 0;    // carrefours passés
 };
 
 // Couleurs des voitures du trafic (r, g, b), distinctes de celles des joueurs (rouge, bleu, vert, jaune)
@@ -81,13 +67,18 @@ class Trafic {
   int nombre() const;
 
  private:
+  // Route au hasard à chaque nœud, en évitant les culs-de-sac s'il y a un autre choix
+  class AuHasard : public Aiguillage {
+   public:
+    const Monde* monde = nullptr;
+    int choisir(const SurRoute& v, int32_t ni, int32_t nj, const Route* routes, const int8_t* sens, int n) override;
+  };
+
   bool ajouter(const Route& r, float u, int8_t sens, float jx, float jy);
-  void preparerLiaison(VoitureTrafic& v);
-  void poser(const VoitureTrafic& v, float& x, float& y, float& angle) const;  // pose à sa position
-  void avancer(VoitureTrafic& v, float d);  // d px le long du chemin (carrefours compris)
   float vitesseVisee(const VoitureTrafic& v) const;
 
   const Monde* monde_ = nullptr;
+  AuHasard auHasard_;
   VoitureTrafic voitures_[MAX_TRAFIC];
   float horloge_ = 0;     // prochaine apparition
   uint32_t compteur_ = 0;  // apparitions (hasard des suivantes)

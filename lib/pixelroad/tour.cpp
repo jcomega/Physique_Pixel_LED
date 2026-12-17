@@ -140,6 +140,13 @@ void Tour::heurter(uint32_t cleObstacle, float vitesse) {
   evenements_ |= EVT_COLLISION;
 }
 
+void Tour::capturer() {
+  if (etat_ != Etat::COURSE) return;
+  temps_ -= PENALITE_POLICE_S;
+  if (temps_ < 0) temps_ = 0;
+  evenements_ |= EVT_POLICE;
+}
+
 bool Tour::depanner() {
   if (etat_ != Etat::COURSE || !contactConnu_) return false;
   const float ex = voiture_.x - xContact_, ey = voiture_.y - yContact_;

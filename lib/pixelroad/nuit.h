@@ -20,6 +20,7 @@ uint16_t fenetreDeNuit(int32_t x, int32_t y, uint32_t graine);
 // lumière plus forte près de la voiture et au milieu du faisceau
 constexpr float PORTEE_PHARES = 50;          // voiture du joueur
 constexpr float PORTEE_PHARES_TRAFIC = 24;   // voitures du trafic
+constexpr float PORTEE_PHARES_POLICE = 30;   // patrouilles
 constexpr float OUVERTURE_PHARES = 0.45f;    // demi-angle du faisceau (rad)
 void eclairerPhares(uint16_t* image, int largeur, int hauteur, float x, float y, float angle, float portee);
 

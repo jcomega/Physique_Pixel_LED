@@ -53,6 +53,7 @@ class Tour {
   Etat etat() const { return etat_; }
   const Voiture& voiture() const { return voiture_; }
   float temps() const { return temps_; }          // secondes restantes
+  float ecoule() const { return ecoule_; }        // secondes de course (depuis la première accélération)
   int points() const { return points_; }
   int pieces() const { return pieces_; }          // pièces ramassées
   int combo() const { return combo_; }            // pièces enchaînées en cours

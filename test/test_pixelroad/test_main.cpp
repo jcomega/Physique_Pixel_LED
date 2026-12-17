@@ -691,7 +691,9 @@ void test_police_rejoint_le_joueur() {
         if (p.capture(joueur)) {
           captures++;
           if (premiere < 0) premiere = course;
-          TEST_ASSERT_TRUE(course - derniere > 0.5f);  // pas deux captures de suite
+          // Avant la 2e patrouille : la suivante n'arrive que DELAI_RETOUR_POLICE_S après une capture
+          if (course < SECONDE_PATROUILLE_S) TEST_ASSERT_TRUE(course - derniere > DELAI_RETOUR_POLICE_S);
+          else TEST_ASSERT_TRUE(course - derniere > 0.5f);  // pas deux captures de suite
           derniere = course;
         }
       }

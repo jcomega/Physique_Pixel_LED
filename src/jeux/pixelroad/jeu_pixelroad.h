@@ -62,7 +62,11 @@ class JeuPixelRoad : public noyau::Jeu {
   void dessinerPieces(int32_t ox, int32_t oy);
   void dessinerPoussiere(int32_t ox, int32_t oy);
   // Voiture en (x, y, angle) du monde ; echelle 1 = 12 x 6 px ; couleur (r, g, b) de la carrosserie
-  void dessinerVoiture(int32_t ox, int32_t oy, float x, float y, float angle, float echelle, const uint8_t* couleur);
+  // toit : couleur (r, g, b) du toit, sinon la carrosserie éclaircie
+  void dessinerVoiture(int32_t ox, int32_t oy, float x, float y, float angle, float echelle, const uint8_t* couleur,
+                       const uint8_t* toit = nullptr);
+  void dessinerPolice(int32_t ox, int32_t oy);
+  void actualiserPolice(float dt);
   void dessinerTrafic(int32_t ox, int32_t oy);
   void dessinerPhares(int32_t ox, int32_t oy);
   void dessinerAnnonces(int32_t ox, int32_t oy);
@@ -79,6 +83,8 @@ class JeuPixelRoad : public noyau::Jeu {
   pixelroad::Monde monde_;
   pixelroad::Tour tour_;
   pixelroad::Trafic trafic_;        // voitures autour du joueur (obstacles du tour)
+  pixelroad::Police police_;        // patrouilles, seulement la nuit
+  bool sirene_ = false;             // sirène en cours (voix 3)
   pixelroad::Tuiles tuiles_;
   pixelroad::Camera camera_;        // regarde devant la voiture, tremble aux chocs
   pixelroad::Traces traces_;        // traces de pneus peintes dans les tuiles
@@ -104,7 +110,7 @@ class JeuPixelRoad : public noyau::Jeu {
   uint32_t finPhase_ = 0;           // millis : fin de l'affichage du score du tour
   uint32_t secondesAnnoncees_ = 0;  // chrono envoyé aux téléphones
 
-  noyau::Son sonPiece_, sonVictoire_, sonFleche_, sonMoteur_, sonCollision_, sonDepannage_;
+  noyau::Son sonPiece_, sonVictoire_, sonFleche_, sonMoteur_, sonCollision_, sonDepannage_, sonSirene_;
 
   // Mesures (remises à zéro toutes les 2 s)
   uint32_t debutMesure_ = 0, nbImages_ = 0;
@@ -113,4 +119,5 @@ class JeuPixelRoad : public noyau::Jeu {
   uint32_t usRechercheMax_ = 0;  // recherche de la pièce la plus proche, par image (journal)
   uint32_t usTuilesMax_ = 0;     // préparation des tuiles la plus longue sur une image (journal)
   uint32_t usTrafic_ = 0, usTraficMax_ = 0;  // trafic (calcul), total et plus long sur une image
+  uint32_t usPolice_ = 0, usPoliceMax_ = 0;  // police (calcul), idem
 };

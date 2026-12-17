@@ -176,73 +176,122 @@ void peindreObjet(const Pinceau& pin, const Objet& o, float x, float y, uint32_t
 }
 }  // namespace
 
-void peindreTuile(const Monde& monde, int32_t i, int32_t j, const uint8_t* sols, uint16_t* pixels) {
-  const uint32_t graine = monde.graine();
-  const int32_t ox = i * CASE, oy = j * CASE;
+void PeintureTuile::commencer(const Monde& monde, int32_t i, int32_t j) {
+  monde_ = &monde;
+  i_ = i;
+  j_ = j;
+  etape_ = SOL;
+  ligne_ = voisine_ = objet_ = 0;
+  nbObjets_ = -1;
+  memset(masque_, 0, sizeof(masque_));
+}
 
-  // 1) Sol : nuances au hasard (grain), sillons des champs, bords des routes et de l'eau
-  for (int y = 0; y < CASE; y++) {
-    const uint8_t* ligne = sols + (y + 1) * COTE_SOL + 1;
-    for (int x = 0; x < CASE; x++) {
-      const Sol s = (Sol)ligne[x];
-      const Teintes& t = TEINTES[(int)s];
-      const uint32_t h = hacher(graine, ox + x, oy + y, SEL_GRAIN) & 31;
-      uint16_t c = h < 5 ? t.sombre : h < 8 ? t.clair : t.base;
-      if (s == Sol::CHAMP && ((oy + y) & 3) == 0) c = t.sombre;          // sillons
-      if (s == Sol::PONT && ((ox + x + oy + y) & 3) == 0) c = t.sombre;  // planches
-      if (s == Sol::EAU && h == 31 && (hacher(graine, ox + x, oy + y, SEL_GRAIN + 1) & 3) == 0) c = rgb565(138, 203, 192);
-      // Bord : un voisin (4 directions) d'un autre genre de sol
-      const Sol n[4] = {(Sol)ligne[x - COTE_SOL], (Sol)ligne[x + COTE_SOL], (Sol)ligne[x - 1], (Sol)ligne[x + 1]};
-      bool bord = false;
-      for (Sol v : n) {
-        if (estRoute(s) && s != Sol::PONT) bord |= !estRoute(v);
-        else if (s == Sol::PONT) bord |= v == Sol::EAU || v == Sol::GLACE;  // garde-corps
-        else if (s == Sol::EAU || s == Sol::GLACE) bord |= v != Sol::EAU && v != Sol::GLACE && v != Sol::PONT;
-      }
-      if (bord) c = t.bord;
-      else if (s == Sol::EAU && c != rgb565(138, 203, 192)) c = EAU_REPERE | phaseEau(ox + x, oy + y, h);
-      pixels[y * CASE + x] = c;
-    }
-  }
-
-  // 2) Ombres portées vers le bas à droite (lumière du haut à gauche), longueur selon la hauteur de
-  // l'objet ; aussi celles des objets des cases voisines en haut et à gauche qui débordent ici.
-  // Masque : chaque pixel n'est assombri qu'une fois
-  Objet objets[MAX_OBJETS];
-  uint8_t masque[CASE * CASE / 8] = {};
-  for (int di = -1; di <= 0; di++)
-    for (int dj = -1; dj <= 0; dj++) {
-      const int nv = monde.objets(i + di, j + dj, objets);
-      for (int k = 0; k < nv; k++) {
-        const Objet& o = objets[k];
-        const float cx = o.x - ox, cy = o.y - oy;
-        const int longueur = longueurOmbre(o);
-        if (cx + o.demiL + longueur < 0 || cy + o.demiH + longueur < 0) continue;  // n'atteint pas la tuile
-        for (int d = 1; d <= longueur; d++) {
-          const float sx = cx + d, sy = cy + d;
-          const int x0 = (int)floorf(sx - o.demiL), x1 = (int)ceilf(sx + o.demiL);
-          const int y0 = (int)floorf(sy - o.demiH), y1 = (int)ceilf(sy + o.demiH);
-          for (int y = y0 < 0 ? 0 : y0; y <= y1 && y < CASE; y++)
-            for (int x = x0 < 0 ? 0 : x0; x <= x1 && x < CASE; x++) {
-              const float dx = x + 0.5f - sx, dy = y + 0.5f - sy;
-              const bool dedans = o.rond ? dx * dx + dy * dy <= o.demiL * o.demiL
-                                         : fabsf(dx) <= o.demiL && fabsf(dy) <= o.demiH;
-              if (dedans) masque[(y * CASE + x) >> 3] |= (uint8_t)(1 << (x & 7));
-            }
+bool PeintureTuile::morceau(const uint8_t* sols, uint16_t* pixels) {
+  if (etape_ == FINIE) return true;
+  const uint32_t graine = monde_->graine();
+  const int32_t ox = i_ * CASE, oy = j_ * CASE;
+  switch (etape_) {
+    case SOL: {
+      // 1) Sol : nuances au hasard (grain), sillons des champs, bords des routes et de l'eau
+      const int fin = ligne_ + LIGNES_PEINTES_PAR_MORCEAU < CASE ? ligne_ + LIGNES_PEINTES_PAR_MORCEAU : CASE;
+      for (int y = ligne_; y < fin; y++) {
+        const uint8_t* ligne = sols + (y + 1) * COTE_SOL + 1;
+        for (int x = 0; x < CASE; x++) {
+          const Sol s = (Sol)ligne[x];
+          const Teintes& t = TEINTES[(int)s];
+          const uint32_t h = hacher(graine, ox + x, oy + y, SEL_GRAIN) & 31;
+          uint16_t c = h < 5 ? t.sombre : h < 8 ? t.clair : t.base;
+          if (s == Sol::CHAMP && ((oy + y) & 3) == 0) c = t.sombre;          // sillons
+          if (s == Sol::PONT && ((ox + x + oy + y) & 3) == 0) c = t.sombre;  // planches
+          if (s == Sol::EAU && h == 31 && (hacher(graine, ox + x, oy + y, SEL_GRAIN + 1) & 3) == 0) c = rgb565(138, 203, 192);
+          // Bord : un voisin (4 directions) d'un autre genre de sol
+          const Sol n[4] = {(Sol)ligne[x - COTE_SOL], (Sol)ligne[x + COTE_SOL], (Sol)ligne[x - 1], (Sol)ligne[x + 1]};
+          bool bord = false;
+          for (Sol v : n) {
+            if (estRoute(s) && s != Sol::PONT) bord |= !estRoute(v);
+            else if (s == Sol::PONT) bord |= v == Sol::EAU || v == Sol::GLACE;  // garde-corps
+            else if (s == Sol::EAU || s == Sol::GLACE) bord |= v != Sol::EAU && v != Sol::GLACE && v != Sol::PONT;
+          }
+          if (bord) c = t.bord;
+          else if (s == Sol::EAU && c != rgb565(138, 203, 192)) c = EAU_REPERE | phaseEau(ox + x, oy + y, h);
+          pixels[y * CASE + x] = c;
         }
       }
+      ligne_ = fin;
+      if (ligne_ == CASE) etape_ = OMBRES;
+      return false;
     }
-  for (int p = 0; p < CASE * CASE; p++)
-    if (masque[p >> 3] & (1 << (p & 7))) {
-      const uint16_t c = pixels[p];  // r, g, b x 0,55
-      pixels[p] = (uint16_t)(((((c >> 11) & 31) * 35 / 64) << 11) | ((((c >> 5) & 63) * 35 / 64) << 5) |
-                             ((c & 31) * 35 / 64));
+    case OMBRES: {
+      // 2) Ombres portées vers le bas à droite (lumière du haut à gauche), longueur selon la hauteur
+      // de l'objet ; aussi celles des objets des cases voisines en haut et à gauche qui débordent
+      // ici. Un objet qui projette une ombre dans la tuile par morceau (ceux qui n'y arrivent pas
+      // sont passés dans le même morceau)
+      while (voisine_ < 4) {
+        const int32_t vi = i_ + (voisine_ >> 1) - 1, vj = j_ + (voisine_ & 1) - 1;  // ordre d'origine : di puis dj
+        if (nbObjets_ < 0) {
+          nbObjets_ = monde_->objets(vi, vj, objets_);
+          objet_ = 0;
+        }
+        while (objet_ < nbObjets_) {
+          const Objet& o = objets_[objet_++];
+          const float cx = o.x - ox, cy = o.y - oy;
+          const int longueur = longueurOmbre(o);
+          if (cx + o.demiL + longueur < 0 || cy + o.demiH + longueur < 0) continue;  // n'atteint pas la tuile
+          for (int d = 1; d <= longueur; d++) {
+            const float sx = cx + d, sy = cy + d;
+            const int x0 = (int)floorf(sx - o.demiL), x1 = (int)ceilf(sx + o.demiL);
+            const int y0 = (int)floorf(sy - o.demiH), y1 = (int)ceilf(sy + o.demiH);
+            for (int y = y0 < 0 ? 0 : y0; y <= y1 && y < CASE; y++)
+              for (int x = x0 < 0 ? 0 : x0; x <= x1 && x < CASE; x++) {
+                const float dx = x + 0.5f - sx, dy = y + 0.5f - sy;
+                const bool dedans = o.rond ? dx * dx + dy * dy <= o.demiL * o.demiL
+                                           : fabsf(dx) <= o.demiL && fabsf(dy) <= o.demiH;
+                if (dedans) masque_[(y * CASE + x) >> 3] |= (uint8_t)(1 << (x & 7));
+              }
+          }
+          return false;
+        }
+        voisine_++;
+        nbObjets_ = -1;
+      }
+      etape_ = ASSOMBRIR;
+      return false;
     }
+    case ASSOMBRIR:
+      for (int p = 0; p < CASE * CASE; p++)
+        if (masque_[p >> 3] & (1 << (p & 7))) {
+          const uint16_t c = pixels[p];  // r, g, b x 0,55
+          pixels[p] = (uint16_t)(((((c >> 11) & 31) * 35 / 64) << 11) | ((((c >> 5) & 63) * 35 / 64) << 5) |
+                                 ((c & 31) * 35 / 64));
+        }
+      etape_ = DECOR;
+      nbObjets_ = -1;
+      return false;
+    case DECOR: {
+      // 3) Décor : un objet par morceau
+      if (nbObjets_ < 0) {
+        nbObjets_ = monde_->objets(i_, j_, objets_);
+        objet_ = 0;
+      }
+      if (objet_ < nbObjets_) {
+        const Objet& o = objets_[objet_++];
+        peindreObjet(Pinceau{pixels}, o, o.x - ox, o.y - oy, graine, i_, j_);
+      }
+      if (objet_ < nbObjets_) return false;
+      etape_ = FINIE;
+      return true;
+    }
+    case FINIE:
+      break;
+  }
+  return true;
+}
 
-  // 3) Décor
-  const int n = monde.objets(i, j, objets);
-  const Pinceau pin{pixels};
-  for (int k = 0; k < n; k++) peindreObjet(pin, objets[k], objets[k].x - ox, objets[k].y - oy, graine, i, j);
+void peindreTuile(const Monde& monde, int32_t i, int32_t j, const uint8_t* sols, uint16_t* pixels) {
+  PeintureTuile p;
+  p.commencer(monde, i, j);
+  while (!p.morceau(sols, pixels)) {
+  }
 }
 
 // ---------- Tuiles ----------
@@ -257,6 +306,7 @@ void Tuiles::initialiser(const Monde* monde, void* memoire) {
 void Tuiles::vider() {
   if (!tuiles_) return;
   for (int k = 0; k < NB_TUILES; k++) tuiles_[k].etape = LIBRE;
+  peinture_.abandonner();
 }
 
 void Tuiles::fenetre(int32_t ci, int32_t cj) {
@@ -294,6 +344,7 @@ Tuiles::Tuile* Tuiles::place(int32_t i, int32_t j) {
   choix->i = i;
   choix->j = j;
   choix->etape = 0;
+  if (peinture_.pour(i, j)) peinture_.abandonner();  // tuile reprise depuis le début : sa peinture aussi
   return choix;
 }
 
@@ -306,7 +357,9 @@ void Tuiles::morceau(Tuile& t) {
     zone_.lignes(t.etape, fin, t.sols + t.etape * COTE_SOL);
     t.etape = (int16_t)fin;
   } else {
-    peindreTuile(*monde_, t.i, t.j, t.sols, t.pixels);
+    // Peinture : un morceau (commencée ici si ce n'est pas la peinture en cours)
+    if (!peinture_.pour(t.i, t.j)) peinture_.commencer(*monde_, t.i, t.j);
+    if (!peinture_.morceau(t.sols, t.pixels)) return;
     t.eau = false;
     for (int p = 0; p < CASE * CASE && !t.eau; p++) t.eau = estEau(t.pixels[p]);
     t.etape = PRETE;
@@ -371,12 +424,31 @@ const uint16_t* Tuiles::exiger(int32_t i, int32_t j) {
   Tuile* t = trouver(i, j);
   if (!t) t = place(i, j);
   if (!t) return nullptr;
-  while (t->etape != PRETE) morceau(*t);
+  while (t->etape < COTE_SOL) morceau(*t);
+  if (t->etape == PRETE) return t->pixels;
+  if (peinture_.pour(i, j)) {
+    while (t->etape != PRETE) morceau(*t);  // reprend la peinture en cours
+  } else {
+    // Peinte d'un coup à part : la peinture en cours (une autre tuile) reste où elle en est
+    peindreTuile(*monde_, i, j, t->sols, t->pixels);
+    t->eau = false;
+    for (int p = 0; p < CASE * CASE && !t->eau; p++) t->eau = estEau(t->pixels[p]);
+    t->etape = PRETE;
+    nbFinies_++;
+  }
   return t->pixels;
 }
 
 bool Tuiles::avancer(float vx, float vy) {
   if (!tuiles_) return false;
+  // Peinture en cours d'abord (une seule à la fois), si sa tuile est encore dans la fenêtre
+  for (int k = 0; k < NB_TUILES; k++) {
+    Tuile& t = tuiles_[k];
+    if (t.etape == COTE_SOL && peinture_.pour(t.i, t.j) && dansFenetre(t.i, t.j)) {
+      morceau(t);
+      return true;
+    }
+  }
   // Case de la fenêtre pas encore prête dont le centre est le plus proche du point visé
   int32_t bi = 0, bj = 0;
   float meilleure = -1;

@@ -648,6 +648,68 @@ void test_traces_avec_la_conduite() {
   }
 }
 
+// Peinture en morceaux (Tuiles::avancer) : chaque tuile identique, pixel pour pixel, à la peinture
+// d'un coup ; la fenêtre bouge en route (tuiles abandonnées puis reprises) et une urgence (exiger)
+// tombe au milieu d'une peinture. Durée de chaque morceau de peinture affichée
+void test_peinture_en_morceaux() {
+  static Monde m;
+  m.initialiser(GRAINE);
+  static std::vector<uint8_t> mem(Tuiles::tailleMemoire());
+  static Tuiles t;
+  t.initialiser(&m, mem.data());
+  static uint8_t sols[COTE_SOL * COTE_SOL];
+  static uint16_t attendu[CASE * CASE];
+  static ZoneSol zone;
+  int comparees = 0;
+  auto comparer = [&](int32_t i, int32_t j) {
+    const uint16_t* px = t.pixels(i, j);
+    TEST_ASSERT_NOT_NULL(px);
+    zone.preparer(m, i * CASE - 1 + 0.5f, j * CASE - 1 + 0.5f, COTE_SOL, COTE_SOL);
+    zone.lignes(0, COTE_SOL, sols);
+    peindreTuile(m, i, j, sols, attendu);
+    char message[48];
+    snprintf(message, sizeof(message), "tuile %d, %d", (int)i, (int)j);
+    TEST_ASSERT_EQUAL_UINT16_ARRAY_MESSAGE(attendu, px, CASE * CASE, message);
+    comparees++;
+  };
+  const int32_t centres[][2] = {{0, 0}, {1, 0}, {1, 1}, {3, -2}, {3, -1}};
+  int appels = 0;
+  for (const auto& c : centres) {
+    t.fenetre(c[0], c[1]);
+    // Quelques morceaux seulement (peinture interrompue par le déplacement), puis une urgence
+    for (int k = 0; k < 150 && t.avancer(c[0] * CASE, c[1] * CASE); k++) appels++;
+    t.exiger(c[0] + 2, c[1] - 2);
+    comparer(c[0] + 2, c[1] - 2);
+  }
+  while (t.avancer(3 * CASE, -1 * CASE)) appels++;
+  for (int32_t j = -3; j <= 1; j++)
+    for (int32_t i = 1; i <= 5; i++) comparer(i, j);
+  printf("  %d tuiles comparees, %d appels a avancer()\n", comparees, appels);
+
+  // Durée des morceaux de peinture (sur le Mac ; l'ESP32 est environ 200 fois plus lent)
+  static uint16_t px[CASE * CASE];
+  double pire = 0, total = 0;
+  int morceaux = 0;
+  for (int32_t j = -5; j <= 5; j++)
+    for (int32_t i = -5; i <= 5; i++) {
+      zone.preparer(m, i * CASE - 1 + 0.5f, j * CASE - 1 + 0.5f, COTE_SOL, COTE_SOL);
+      zone.lignes(0, COTE_SOL, sols);
+      PeintureTuile p;
+      p.commencer(m, i, j);
+      bool fini = false;
+      while (!fini) {
+        const auto a = std::chrono::steady_clock::now();
+        fini = p.morceau(sols, px);
+        const double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - a).count();
+        if (us > pire) pire = us;
+        total += us;
+        morceaux++;
+      }
+    }
+  printf("  peinture : %d morceaux pour 121 tuiles, %.1f us en moyenne, %.1f us au pire\n", morceaux,
+         total / morceaux, pire);
+}
+
 // Marquer : seulement le sol nu d'une tuile prête (ni décor, ni ombre, ni eau), couleur fixe
 // (repasser ne change rien)
 void test_marquer_les_tuiles() {
@@ -907,6 +969,7 @@ int main(int, char**) {
   RUN_TEST(test_duree_de_generation);
   RUN_TEST(test_tuile_route_et_herbe_differentes);
   RUN_TEST(test_eau_animee);
+  RUN_TEST(test_peinture_en_morceaux);
   RUN_TEST(test_traces_selon_le_sol);
   RUN_TEST(test_traces_avec_la_conduite);
   RUN_TEST(test_marquer_les_tuiles);

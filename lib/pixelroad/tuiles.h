@@ -39,25 +39,30 @@ void copierAvecEau(uint16_t* dest, const uint16_t* source, int n, const uint16_t
 
 // Peint la case (i, j) dans pixels (CASE x CASE) à partir de son sol (COTE_SOL x COTE_SOL,
 // marge comprise, valeurs de Sol) : couleurs du sol, bords, puis décor (tous les morceaux de
-// PeintureTuile d'un coup)
-void peindreTuile(const Monde& monde, int32_t i, int32_t j, const uint8_t* sols, uint16_t* pixels);
+// PeintureTuile d'un coup) ; nuit : version de nuit (voir nuit.h)
+void peindreTuile(const Monde& monde, int32_t i, int32_t j, const uint8_t* sols, uint16_t* pixels, bool nuit = false);
+
+// Fenêtres des bâtiments (le jour) : la nuit, allumées ou éteintes (fenetreDeNuit())
+constexpr uint16_t FENETRE_MAISON = rgb565(150, 200, 235), FENETRE_IMMEUBLE = rgb565(160, 196, 226);
 
 // Peinture d'une case en petits morceaux (quelques ms au plus sur l'ESP32 chacun) : sol par bandes
 // de LIGNES_PEINTES_PAR_MORCEAU lignes, ombres portées un objet à la fois (le sien et ceux des cases
-// voisines en haut et à gauche), assombrissement, puis décor un objet à la fois. Même résultat
+// voisines en haut et à gauche), assombrissement, puis décor un objet à la fois, et la nuit toute
+// la tuile passée en couleurs de nuit (sauf l'eau, animée à l'assemblage). Même résultat
 // que d'un coup. sols et pixels doivent rester les mêmes jusqu'à la fin
 constexpr int LIGNES_PEINTES_PAR_MORCEAU = 16;
 class PeintureTuile {
  public:
-  void commencer(const Monde& monde, int32_t i, int32_t j);
+  void commencer(const Monde& monde, int32_t i, int32_t j, bool nuit = false);
   // Un morceau ; true quand la tuile est finie
   bool morceau(const uint8_t* sols, uint16_t* pixels);
   bool pour(int32_t i, int32_t j) const { return etape_ != FINIE && i_ == i && j_ == j; }
   void abandonner() { etape_ = FINIE; }  // sa tuile est à refaire (place reprise, nouveau monde)
 
  private:
-  enum Etape : uint8_t { SOL, OMBRES, ASSOMBRIR, DECOR, FINIE };
+  enum Etape : uint8_t { SOL, OMBRES, ASSOMBRIR, DECOR, NUIT, FINIE };
   const Monde* monde_ = nullptr;
+  bool nuit_ = false;
   int32_t i_ = 0, j_ = 0;
   Etape etape_ = FINIE;
   int ligne_ = 0;    // SOL : prochaine ligne
@@ -78,6 +83,9 @@ class Tuiles {
   // memoire : tailleMemoire() octets alignés sur 4 (dans l'arène)
   void initialiser(const Monde* monde, void* memoire);
   void vider();  // nouveau monde : toutes les tuiles à refaire
+  // Tuiles de nuit ou de jour (changer vide tout : à faire écran fixe, avant la manche)
+  void nuit(bool nuit);
+  bool nuit() const { return nuit_; }
 
   // Centre de la fenêtre (case de la caméra) : à donner à chaque image avant le reste
   void fenetre(int32_t ci, int32_t cj);
@@ -114,6 +122,7 @@ class Tuiles {
   void morceau(Tuile& t);              // une étape (quelques lignes de sol ou un morceau de peinture)
 
   const Monde* monde_ = nullptr;
+  bool nuit_ = false;
   ZoneSol zone_;  // sol de la tuile en cours (préparé une fois pour toute la tuile)
   // Peinture en cours : finie avant d'en commencer une autre (avancer() la reprend d'abord) ;
   // exiger() d'une autre tuile la peint d'un coup à part

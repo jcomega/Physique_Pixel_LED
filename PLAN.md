@@ -548,6 +548,24 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
         (5 min à la télécommande) : 5,2 voitures en moyenne, trafic 0,26 ms par image (pire
         2 ms), ~36 images/s, image la plus longue de chaque période sous 47 ms dans 90 % des
         cas (pire 61 ms), aucune urgence : aussi fluide qu'avant.
+    - Étape 4, **nuit et police**, décidée le 2026-12-17 : nuit choisie au dé sur l'écran de
+      choix, pour toute la manche ; police seulement la nuit (1 patrouille, 2 après 30 s de
+      course) qui rejoint le joueur par les routes et traverse le trafic ; capture -5 s,
+      « Police », 3 s de répit pendant lesquels elle recule ; sirène (voix 3) plus forte quand
+      elle approche. Découpage : 4a nuit, 4b logique de la police, 4c police dans le jeu.
+      - 2026-12-17 : **4a, nuit** (`lib/pixelroad/nuit.h`, testée en native). Tuiles peintes
+        directement en version nuit (étape NUIT de `PeintureTuile`, `Tuiles::nuit()` : repeint
+        tout, ~0,5 s au départ, écran fixe) : couleurs assombries et bleutées (`enNuit`), eau
+        animée assombrie à l'assemblage, 65 % des fenêtres allumées en jaune chaud. Phares à
+        chaque image (`eclairerPhares`, cône éclairci devant chaque voiture : 50 px pour le
+        joueur, 24 px pour le trafic, première portée de 38 / 20 px jugée trop faible) ;
+        voitures plus sombres, phares et feux vifs. Écran de choix : « De : jour / nuit ».
+        Mesure sur la carte : assemblage 6,8 ms au lieu de ~4,5 ms (phares ~2,3 ms), ~34
+        images/s, image la plus longue de chaque période sous 49 ms dans 90 % des cas.
+        Corrigé en même temps (trafic, 2b) : une voiture du trafic poussée par le joueur
+        était arrêtée de nouveau à chaque instant de contact et bloquait tout (le dépannage,
+        qui ignore le trafic, laissait le joueur sur place) ; arrêtée seulement au début du
+        choc maintenant (test native).
 
 ### Configuration de l'écran (décidée le 2026-12-06)
 

@@ -126,10 +126,12 @@ void Tour::heurter(uint32_t cleObstacle, float vitesse) {
   xContact_ = voiture_.x;
   yContact_ = voiture_.y;
   contactConnu_ = true;
-  if (trafic_ && cleObstacle >= CLE_TRAFIC && cleObstacle < CLE_TRAFIC + MAX_TRAFIC)
-    trafic_->heurtee((int)(cleObstacle - CLE_TRAFIC));  // la voiture touchée s'arrête
   if (cleObstacle == contact_) return;  // toujours le même choc
-  contact_ = cleObstacle;  // choc lent : le même contact ne sera pas pénalisé en accélérant ensuite
+  contact_ = cleObstacle;
+  // Voiture du trafic touchée : elle s'arrête, seulement au début du choc (en la poussant ensuite,
+  // elle ne restait jamais arrêtée : bloquée avec celles de derrière)
+  if (trafic_ && cleObstacle >= CLE_TRAFIC && cleObstacle < CLE_TRAFIC + MAX_TRAFIC)
+    trafic_->heurtee((int)(cleObstacle - CLE_TRAFIC));  // choc lent : le même contact ne sera pas pénalisé en accélérant ensuite
   if (delaiChoc_ > 0 || vitesse < VITESSE_CHOC_MIN) return;
   temps_ -= PENALITE_S;
   if (temps_ < 0) temps_ = 0;

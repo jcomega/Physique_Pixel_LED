@@ -121,9 +121,10 @@ void JeuPixelRoad::preparerDepart() {
 }
 
 void JeuPixelRoad::annoncerChoix() {
-  c_->reseau->texteTous(parInclinaison_
-                            ? "Pixel Road : commandes = inclinaison de la table (◀ ▶ changer, Valider = jouer)"
-                            : "Pixel Road : commandes = flèches du téléphone (◀ ▶ changer, Valider = jouer)");
+  char texte[128];
+  snprintf(texte, sizeof(texte), "Pixel Road : commandes = %s, %s (◀ ▶ commandes, dé jour/nuit, Valider = jouer)",
+           parInclinaison_ ? "inclinaison de la table" : "flèches du téléphone", nuit_ ? "de nuit" : "de jour");
+  c_->reseau->texteTous(texte);
 }
 
 void JeuPixelRoad::nouvelleManche() {
@@ -222,6 +223,13 @@ void JeuPixelRoad::evenement(const noyau::Evenement& e) {
       if (e.type == TypeEvenement::Gauche || e.type == TypeEvenement::Droite) {
         parInclinaison_ = !parInclinaison_;
         noyau::sons::jouer(*c_->audio, sonFleche_);
+        annoncerChoix();
+      } else if (e.type == TypeEvenement::De) {
+        // Jour / nuit pour toute la manche : tuiles repeintes (écran fixe, ~0,6 s)
+        nuit_ = !nuit_;
+        tuiles_.nuit(nuit_);
+        noyau::sons::jouer(*c_->audio, sonFleche_);
+        preparerDepart();
         annoncerChoix();
       } else if (valider) {
         nouvelleManche();
@@ -412,6 +420,7 @@ void JeuPixelRoad::dessiner() {
   assembler(ox, oy);
   dessinerPieces(ox, oy);
   dessinerPoussiere(ox, oy);
+  if (tuiles_.nuit()) dessinerPhares(ox, oy);
   dessinerTrafic(ox, oy);
   {
     const Voiture& v = tour_.voiture();
@@ -437,6 +446,8 @@ void JeuPixelRoad::assembler(int32_t ox, int32_t oy) {
   // Eau animée : nuances des 4 repères pour cette image ; les tuiles sans eau sont copiées d'un bloc
   uint16_t eau[4];
   couleursEau(temps_, eau);
+  if (tuiles_.nuit())
+    for (uint16_t& c : eau) c = enNuit(c);
   for (int16_t y = 0; y < H; y++) {
     const int32_t wy = oy + y, tj = caseDe(wy), ly = wy - tj * CASE;
     uint16_t* ligne = image_ + y * L;
@@ -563,6 +574,19 @@ void JeuPixelRoad::dessinerTrafic(int32_t ox, int32_t oy) {
   }
 }
 
+// Nuit : cônes de lumière devant chaque voiture, sur le sol (avant de dessiner les voitures)
+void JeuPixelRoad::dessinerPhares(int32_t ox, int32_t oy) {
+  for (int k = 0; k < MAX_TRAFIC; k++) {
+    const VoitureTrafic& t = trafic_.voiture(k);
+    if (!t.active || t.x < ox - 30 || t.y < oy - 30 || t.x > ox + L + 30 || t.y > oy + H + 30) continue;
+    eclairerPhares(image_, L, H, t.x - ox + sinf(t.angle) * 4.5f, t.y - oy - cosf(t.angle) * 4.5f, t.angle,
+                   PORTEE_PHARES_TRAFIC);
+  }
+  const Voiture& v = tour_.voiture();
+  eclairerPhares(image_, L, H, v.x - ox + sinf(v.angle) * 5.5f, v.y - oy - cosf(v.angle) * 5.5f, v.angle,
+                 PORTEE_PHARES);
+}
+
 void JeuPixelRoad::dessinerVoiture(int32_t ox, int32_t oy, float x, float y, float angle, float e,
                                    const uint8_t* couleur) {
   // Dessinée plus grande que sa boîte de collision (joueur : 12 x 6 px au lieu de 10 x 5) pour être bien
@@ -573,9 +597,15 @@ void JeuPixelRoad::dessinerVoiture(int32_t ox, int32_t oy, float x, float y, flo
   const float cx = x - ox, cy = y - oy;
   const float fx = sinf(angle), fy = -cosf(angle);  // vers l'avant
   const float rx = cosf(angle), ry = sinf(angle);   // vers la droite
-  const uint16_t carrosserie = teinte(couleur, 0.9f), cote = teinte(couleur, 0.55f), toit = teinte(couleur, 1, 0.3f);
-  const uint16_t vitre = rgb565(150, 210, 255), reflet = rgb565(220, 240, 255), lunette = rgb565(110, 170, 225),
-                 phare = rgb565(255, 250, 200), feu = rgb565(200, 20, 20), contour = rgb565(20, 20, 28);
+  // La nuit : carrosserie et vitres plus sombres, phares et feux bien visibles
+  const bool nuit = tuiles_.nuit();
+  const float f = nuit ? 0.6f : 1;
+  const uint16_t carrosserie = teinte(couleur, 0.9f * f), cote = teinte(couleur, 0.55f * f),
+                 toit = teinte(couleur, f, 0.3f * f);
+  const uint16_t vitre = nuit ? rgb565(60, 84, 110) : rgb565(150, 210, 255),
+                 reflet = nuit ? rgb565(90, 110, 130) : rgb565(220, 240, 255),
+                 lunette = nuit ? rgb565(44, 68, 90) : rgb565(110, 170, 225), phare = rgb565(255, 250, 200),
+                 feu = nuit ? rgb565(255, 40, 40) : rgb565(200, 20, 20), contour = rgb565(20, 20, 28);
   const int x0 = (int)floorf(cx - DEMI_L - CONTOUR), x1 = (int)ceilf(cx + DEMI_L + CONTOUR + OMBRE);
   const int y0 = (int)floorf(cy - DEMI_L - CONTOUR), y1 = (int)ceilf(cy + DEMI_L + CONTOUR + OMBRE);
   // Ombre : le sol assombri sous la voiture décalée
@@ -618,13 +648,14 @@ void JeuPixelRoad::texteCentre(int16_t y, const char* texte, uint16_t couleur) {
 }
 
 void JeuPixelRoad::dessinerChoix() {
-  cadre(28, 72);
+  cadre(24, 82);
   toile_.setTextSize(2);
-  texteCentre(36, "PIXEL", JAUNE);
-  texteCentre(54, "ROAD", JAUNE);
+  texteCentre(31, "PIXEL", JAUNE);
+  texteCentre(49, "ROAD", JAUNE);
   toile_.setTextSize(1);
-  texteCentre(74, parInclinaison_ ? "< Inclinaison >" : "< Fleches >", BLANC);
-  texteCentre(88, "Valider : jouer", GRIS);
+  texteCentre(69, parInclinaison_ ? "< Inclinaison >" : "< Fleches >", BLANC);
+  texteCentre(81, nuit_ ? "De : nuit" : "De : jour", nuit_ ? CYAN : JAUNE);
+  texteCentre(93, "Valider : jouer", GRIS);
 }
 
 void JeuPixelRoad::dessinerClassement() {

@@ -12,8 +12,14 @@ const char* const SON_PIECE = "/sons/coin01.wav";
 const char* const SON_MOTEUR = "/sons/moteur.wav";        // en boucle, plus aigu avec la vitesse
 const char* const SON_COLLISION = "/sons/collision.wav";  // choc qui coûte du temps
 const char* const SON_DEPANNAGE = "/sons/test.wav";
+const char* const SON_SIRENE = "/sons/sirene.wav";        // en boucle tant qu'une patrouille est là
 // Voix du mélangeur (la voix 0 garde les sons d'avant : pièce, applaudissements, laser)
-constexpr uint8_t VOIX_MOTEUR = 1, VOIX_EFFET = 2;
+constexpr uint8_t VOIX_MOTEUR = 1, VOIX_EFFET = 2, VOIX_SIRENE = 3;
+// Police : couleurs (carrosserie bleu nuit, toit blanc), volume de la sirène selon la distance
+const uint8_t COULEUR_POLICE[3] = {30, 46, 120}, TOIT_POLICE[3] = {235, 235, 240};
+// (au carré : presque rien au loin, le quart du maximum vers 120 px, fort tout près)
+constexpr float SIRENE_LOIN = 200, SIRENE_PRES = 30;  // px : presque muette, la plus forte
+constexpr float SIRENE_MIN = 0.03f, SIRENE_MAX = 0.5f;
 constexpr float REGIME_PX_S = 70;  // vitesse du moteur à fond (comme Pixel Road 192)
 // Inclinaison : angle (degrés) pour les gaz à fond, zone morte autour de la position à plat
 constexpr float ANGLE_MAX = 15.0f, ZONE_MORTE = 2.0f;
@@ -81,6 +87,7 @@ void JeuPixelRoad::init(noyau::Contexte& contexte) {
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_MOTEUR, sonMoteur_);
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_COLLISION, sonCollision_);
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_DEPANNAGE, sonDepannage_);
+  noyau::sons::charger(*c_->stockage, *c_->arene, SON_SIRENE, sonSirene_);
   Serial.printf("[pixelroad] memoire : image %u Ko, tuiles %u Ko\n", (unsigned)(L * H * 2 / 1024),
                 (unsigned)(Tuiles::tailleMemoire() / 1024));
   nouveauMonde();
@@ -99,6 +106,7 @@ void JeuPixelRoad::nouveauMonde() {
   monde_.initialiser(graine);
   tour_.commencer(monde_);
   trafic_.commencer(monde_, tour_.voiture().x, tour_.voiture().y);
+  police_.commencer(monde_);
   tuiles_.vider();
   Serial.printf("[pixelroad] monde %lu\n", (unsigned long)graine);
   preparerDepart();
@@ -150,6 +158,7 @@ void JeuPixelRoad::commencerTour() {
   phase_ = Phase::Course;
   tour_.commencer(monde_);  // même monde pour tous : retour au départ, chrono plein
   trafic_.commencer(monde_, tour_.voiture().x, tour_.voiture().y);  // même trafic au départ
+  police_.commencer(monde_);
   preparerDepart();
   traces_.oublier();
   poussiere_.vider();
@@ -175,6 +184,8 @@ void JeuPixelRoad::terminerTour(bool abandon) {
   phase_ = Phase::FinTour;
   finPhase_ = millis() + DUREE_FIN_TOUR_MS;
   c_->audio->arreterVoix(VOIX_MOTEUR);  // les applaudissements s'entendent seuls
+  c_->audio->arreterVoix(VOIX_SIRENE);
+  sirene_ = false;
   char texte[64];
   if (abandon) snprintf(texte, sizeof(texte), "J%u : abandon", joueurDuTour());
   else snprintf(texte, sizeof(texte), "J%u : %d points (%d pièces)", joueurDuTour(), tour_.points(), tour_.pieces());
@@ -329,6 +340,7 @@ void JeuPixelRoad::actualiser(uint32_t dtMs) {
         const uint32_t us = micros() - t0;
         usTrafic_ += us;
         if (us > usTraficMax_) usTraficMax_ = us;
+        if (tuiles_.nuit()) actualiserPolice(dt);
       }
       traces_.avancer(v, commande, tour_.sol(), tuiles_);
       poussiere_.emettre(v, tour_.sol(), derape(v, commande, tour_.sol()), dt);
@@ -357,6 +369,18 @@ void JeuPixelRoad::actualiser(uint32_t dtMs) {
         char texte[12];
         snprintf(texte, sizeof(texte), "-%ds", (int)PENALITE_S);
         annonces_.ajouter(v.x, v.y - 10, texte, ROUGE);
+      }
+      if (evt & EVT_POLICE) {
+        char texte[16];
+        snprintf(texte, sizeof(texte), "POLICE -%ds", (int)PENALITE_POLICE_S);
+        annonces_.ajouter(v.x, v.y - 10, texte, CYAN);
+        camera_.secouer();
+        if (sonCollision_.donnees) c_->audio->jouer(sonCollision_, VOIX_EFFET, 1.0f);
+        snprintf(texte, sizeof(texte), "J%u", joueurDuTour());
+        char message[64];
+        snprintf(message, sizeof(message), "%s : arrêté par la police (-%d s)", texte, (int)PENALITE_POLICE_S);
+        c_->reseau->texteTous(message);
+        Serial.printf("[pixelroad] capture par la police : %.1f s restantes\n", tour_.temps());
       }
       chercherPiece();
       if (tour_.etat() == Etat::FINI) {
@@ -422,6 +446,7 @@ void JeuPixelRoad::dessiner() {
   dessinerPoussiere(ox, oy);
   if (tuiles_.nuit()) dessinerPhares(ox, oy);
   dessinerTrafic(ox, oy);
+  dessinerPolice(ox, oy);
   {
     const Voiture& v = tour_.voiture();
     const uint8_t j = phase_ == Phase::Course || phase_ == Phase::FinTour ? joueurDuTour() : 0;
@@ -565,6 +590,70 @@ void JeuPixelRoad::dessinerPoussiere(int32_t ox, int32_t oy) {
   }
 }
 
+// Police (la nuit) : patrouilles, capture (-5 s : Tour::capturer()), sirène selon la distance
+void JeuPixelRoad::actualiserPolice(float dt) {
+  const Voiture& v = tour_.voiture();
+  const uint32_t t0 = micros();
+  police_.actualiser(dt, v, tour_.ecoule());
+  if (police_.capture(v)) tour_.capturer();
+  const uint32_t us = micros() - t0;
+  usPolice_ += us;
+  if (us > usPoliceMax_) usPoliceMax_ = us;
+  if (!sonSirene_.donnees) return;
+  if (police_.nombre() == 0) {
+    if (sirene_) c_->audio->arreterVoix(VOIX_SIRENE);
+    sirene_ = false;
+    return;
+  }
+  const float d = police_.plusProche(v.x, v.y);
+  const float proche = fmaxf(0, fminf(1, (SIRENE_LOIN - d) / (SIRENE_LOIN - SIRENE_PRES)));
+  const float volume = SIRENE_MIN + (SIRENE_MAX - SIRENE_MIN) * proche * proche;
+  if (!sirene_) sirene_ = c_->audio->jouer(sonSirene_, VOIX_SIRENE, volume, true);
+  else c_->audio->regler(VOIX_SIRENE, volume, 1.0f);
+}
+
+// Patrouilles : halo rouge ou bleu au sol (la nuit), voiture bleu nuit à toit blanc, gyrophare de
+// 2 pixels sur le toit qui alterne rouge et bleu 4 fois par seconde
+void JeuPixelRoad::dessinerPolice(int32_t ox, int32_t oy) {
+  const bool rougeAGauche = (int)(temps_ * 8) & 1;
+  for (int k = 0; k < MAX_POLICE; k++) {
+    const Patrouille& p = police_.patrouille(k);
+    if (!p.active || p.x < ox - 10 || p.y < oy - 10 || p.x > ox + L + 10 || p.y > oy + H + 10) continue;
+    const float cx = p.x - ox, cy = p.y - oy;
+    if (tuiles_.nuit()) {
+      // Halo : la couleur allumée ajoutée au sol, plus forte près de la voiture (en entiers)
+      constexpr int R = 5;
+      const int px = (int)floorf(cx), py = (int)floorf(cy);
+      for (int y = py - R; y <= py + R; y++)
+        for (int x = px - R; x <= px + R; x++) {
+          if (x < 0 || y < 0 || x >= L || y >= H) continue;
+          const int d2 = (x - px) * (x - px) + (y - py) * (y - py);
+          if (d2 >= R * R) continue;
+          const uint32_t f = (uint32_t)(16 * (R * R - d2) / (R * R));  // jusqu'à +16 (sur 31)
+          uint16_t& c = image_[y * L + x];
+          uint32_t r = (c >> 11) & 31, b = c & 31;
+          if (rougeAGauche) r = r + f > 31 ? 31 : r + f;
+          else b = b + f > 31 ? 31 : b + f;
+          c = (uint16_t)((r << 11) | (c & 0x07E0) | b);
+        }
+    }
+    dessinerVoiture(ox, oy, p.x, p.y, p.angle, 1, COULEUR_POLICE, TOIT_POLICE);
+    // Gyrophare : au milieu du toit, un feu de 2 pixels (dans la longueur) de chaque côté, rouge à
+    // gauche et bleu à droite ; le feu allumé très vif, l'autre sombre (il clignote)
+    const float fx = sinf(p.angle), fy = -cosf(p.angle), rx = cosf(p.angle), ry = sinf(p.angle);
+    const uint16_t rougeVif = rgb565(255, 90, 80), rougeEteint = rgb565(120, 0, 0);
+    const uint16_t bleuVif = rgb565(110, 170, 255), bleuEteint = rgb565(0, 20, 120);
+    for (int cote = -1; cote <= 1; cote += 2)
+      for (float u : {-1.0f, 0.0f}) {
+        const int x = (int)floorf(cx + cote * rx + u * fx), y = (int)floorf(cy + cote * ry + u * fy);
+        if (x < 0 || y < 0 || x >= L || y >= H) continue;
+        const bool rouge = cote < 0;
+        const bool allume = rouge == rougeAGauche;
+        image_[y * L + x] = rouge ? (allume ? rougeVif : rougeEteint) : (allume ? bleuVif : bleuEteint);
+      }
+  }
+}
+
 // Voitures du trafic : même dessin que celle du joueur, en 10 x 5 (collision 9 x 4), à leurs couleurs
 void JeuPixelRoad::dessinerTrafic(int32_t ox, int32_t oy) {
   for (int k = 0; k < MAX_TRAFIC; k++) {
@@ -582,13 +671,19 @@ void JeuPixelRoad::dessinerPhares(int32_t ox, int32_t oy) {
     eclairerPhares(image_, L, H, t.x - ox + sinf(t.angle) * 4.5f, t.y - oy - cosf(t.angle) * 4.5f, t.angle,
                    PORTEE_PHARES_TRAFIC);
   }
+  for (int k = 0; k < MAX_POLICE; k++) {
+    const Patrouille& p = police_.patrouille(k);
+    if (!p.active || p.x < ox - 36 || p.y < oy - 36 || p.x > ox + L + 36 || p.y > oy + H + 36) continue;
+    eclairerPhares(image_, L, H, p.x - ox + sinf(p.angle) * 5.5f, p.y - oy - cosf(p.angle) * 5.5f, p.angle,
+                   PORTEE_PHARES_POLICE);
+  }
   const Voiture& v = tour_.voiture();
   eclairerPhares(image_, L, H, v.x - ox + sinf(v.angle) * 5.5f, v.y - oy - cosf(v.angle) * 5.5f, v.angle,
                  PORTEE_PHARES);
 }
 
 void JeuPixelRoad::dessinerVoiture(int32_t ox, int32_t oy, float x, float y, float angle, float e,
-                                   const uint8_t* couleur) {
+                                   const uint8_t* couleur, const uint8_t* toitCouleur) {
   // Dessinée plus grande que sa boîte de collision (joueur : 12 x 6 px au lieu de 10 x 5) pour être bien
   // visible, avec un contour sombre, des vitres claires et une ombre portée vers le bas à droite ;
   // e : échelle des longueurs (1 = voiture du joueur)
@@ -601,7 +696,7 @@ void JeuPixelRoad::dessinerVoiture(int32_t ox, int32_t oy, float x, float y, flo
   const bool nuit = tuiles_.nuit();
   const float f = nuit ? 0.6f : 1;
   const uint16_t carrosserie = teinte(couleur, 0.9f * f), cote = teinte(couleur, 0.55f * f),
-                 toit = teinte(couleur, f, 0.3f * f);
+                 toit = toitCouleur ? teinte(toitCouleur, 0.9f * f) : teinte(couleur, f, 0.3f * f);
   const uint16_t vitre = nuit ? rgb565(60, 84, 110) : rgb565(150, 210, 255),
                  reflet = nuit ? rgb565(90, 110, 130) : rgb565(220, 240, 255),
                  lunette = nuit ? rgb565(44, 68, 90) : rgb565(110, 170, 225), phare = rgb565(255, 250, 200),
@@ -722,14 +817,15 @@ void JeuPixelRoad::journal() {
   Serial.printf(
       "[pixelroad] tuiles : %lu faites, %.1f ms chacune, %.1f ms/image (max %.1f) dont urgences %lu (%.1f ms) | "
       "assemblage %.2f ms, envoi %.1f ms, fleche %.2f ms max | trafic %d voitures, %.2f ms/image (max %.1f) | "
+      "police %d, %.2f ms/image (max %.1f) | "
       "x %.0f y %.0f, %.0f px/s, %s\n",
       (unsigned long)finies, finies ? usTuiles_ / 1000.0f / finies : 0.0f, usTuiles_ / 1000.0f / nbImages_,
       usTuilesMax_ / 1000.0f,
       (unsigned long)nbUrgences_, usUrgence_ / 1000.0f, usAssemblage_ / 1000.0f / nbImages_,
       usEnvoi_ / 1000.0f / nbImages_, usRechercheMax_ / 1000.0f, trafic_.nombre(), usTrafic_ / 1000.0f / nbImages_,
-      usTraficMax_ / 1000.0f, v.x, v.y, sqrtf(v.vx * v.vx + v.vy * v.vy), NOMS_SOL[(int)tour_.sol()]);
+      usTraficMax_ / 1000.0f, police_.nombre(), usPolice_ / 1000.0f / nbImages_, usPoliceMax_ / 1000.0f, v.x, v.y, sqrtf(v.vx * v.vx + v.vy * v.vy), NOMS_SOL[(int)tour_.sol()]);
   debutMesure_ = maintenant;
   finiesAvant_ = tuiles_.nbFinies();
   nbImages_ = usTuiles_ = usUrgence_ = nbUrgences_ = usAssemblage_ = usEnvoi_ = usRechercheMax_ = usTuilesMax_ = usTrafic_ =
-      usTraficMax_ = 0;
+      usTraficMax_ = usPolice_ = usPoliceMax_ = 0;
 }

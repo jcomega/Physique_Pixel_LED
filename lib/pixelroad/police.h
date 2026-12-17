@@ -9,7 +9,9 @@
 // route coûte ~120 µs sur l'ESP32) ; à chaque nœud, la route qui rapproche
 // le plus du joueur (demi-tour permis). Elles vont à ~80 % de la vitesse maximale du joueur et
 // traversent le trafic. Une patrouille qui touche le joueur le capture (Tour::capturer() : -5 s),
-// puis fait demi-tour et s'éloigne pendant REPIT_POLICE_S sans pouvoir le capturer. Trop loin
+// puis s'en va pour de bon : demi-tour, elle s'éloigne (au moins REPIT_POLICE_S, sans pouvoir le
+// capturer) et disparaît une fois hors de l'écran ; la suivante n'apparaît que DELAI_RETOUR_POLICE_S
+// plus tard (plus de patrouilles à chaque fois sinon : 5 captures par minute à l'essai). Trop loin
 // (au-delà de POLICE_TROP_LOIN), elle disparaît et réapparaît plus près. Même graine et mêmes
 // mouvements du joueur = même poursuite.
 #include <cstdint>
@@ -23,8 +25,10 @@ namespace pixelroad {
 constexpr int MAX_POLICE = 2;
 constexpr float POLICE_DEMI_L = 5;           // comme la voiture du joueur (dessin 12 x 6)
 constexpr float POLICE_DEMI_W = 2.5f;
-constexpr float PREMIERE_PATROUILLE_S = 5;   // s de course : 1re patrouille (le temps de démarrer)
-constexpr float SECONDE_PATROUILLE_S = 30;   // s de course : 2e patrouille
+constexpr float PREMIERE_PATROUILLE_S = 15;  // s de course : 1re patrouille
+constexpr float SECONDE_PATROUILLE_S = 40;   // s de course : 2e patrouille
+constexpr float DELAI_RETOUR_POLICE_S = 15;  // après une capture, avant une nouvelle patrouille
+constexpr float HORS_ECRAN_POLICE = 80;      // px (dans un axe) : partie, elle disparaît au-delà
 constexpr float POLICE_APPARITION_MIN = 90;  // px du joueur (dans les deux axes : hors de l'écran)
 constexpr float POLICE_APPARITION_MAX = 140;
 constexpr float POLICE_TROP_LOIN = 250;
@@ -40,7 +44,8 @@ struct Patrouille : SurRoute {
   bool active = false;
   float x = 0, y = 0, angle = 0;
   float v = 0;          // px/s
-  float repit = 0;      // s : après une capture, elle s'éloigne
+  float repit = 0;      // s : après une capture, elle s'éloigne au moins ce temps
+  bool partie = false;  // a capturé le joueur : elle s'en va et disparaîtra hors de l'écran
   uint16_t id = 0;
 };
 
@@ -80,6 +85,7 @@ class Police {
   VersJoueur versJoueur_;
   Patrouille patrouilles_[MAX_POLICE];
   uint32_t compteur_ = 0;
+  float attente_ = 0;  // s avant qu'une nouvelle patrouille puisse apparaître (après une capture)
   // Plus court chemin (s) de chaque nœud de la fenêtre jusqu'au joueur
   int32_t ci_ = 0, cj_ = 0;           // nœud du coin haut gauche de la fenêtre
   float temps_[COTE * COTE];

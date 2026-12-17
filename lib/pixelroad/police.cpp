@@ -133,6 +133,7 @@ void Police::commencer(const Monde& monde) {
   fenetrePlacee_ = false;
   for (Patrouille& p : patrouilles_) p.active = false;
   compteur_ = 0;
+  attente_ = 0;
   cheminsValides_ = false;
   horlogeChemins_ = 0;
   rangee_ = -1;
@@ -225,7 +226,7 @@ int Police::VersJoueur::choisir(const SurRoute& v, int32_t, int32_t, const Route
   float meilleur = 0;
   for (int c = 0; c < n; c++) {
     float t = police.cout(routes[c], sens[c]);
-    if (p.repit > 0) t = memeRoute(routes[c], p.route) ? -1 : -t;
+    if (p.partie) t = memeRoute(routes[c], p.route) ? -1 : -t;
     if (c == 0 || t < meilleur) {
       meilleur = t;
       k = c;
@@ -261,12 +262,23 @@ void Police::actualiser(float dt, const Voiture& joueur, float course) {
     horlogeChemins_ = PERIODE_CHEMINS_S;
     calculerChemins(joueur);
   }
-  // Trop loin : disparaît (réapparaîtra plus près)
-  for (Patrouille& p : patrouilles_)
-    if (p.active && hypotf(p.x - joueur.x, p.y - joueur.y) > POLICE_TROP_LOIN) p.active = false;
+  // Trop loin : disparaît (réapparaîtra plus près) ; partie après une capture : disparaît hors de
+  // l'écran, et la suivante attendra DELAI_RETOUR_POLICE_S
+  attente_ -= dt;
+  for (Patrouille& p : patrouilles_) {
+    if (!p.active) continue;
+    const float dx = p.x - joueur.x, dy = p.y - joueur.y;
+    if (p.partie && p.repit <= 0 && fmaxf(fabsf(dx), fabsf(dy)) > HORS_ECRAN_POLICE) {
+      p.active = false;
+      attente_ = DELAI_RETOUR_POLICE_S;
+    } else if (dx * dx + dy * dy > POLICE_TROP_LOIN * POLICE_TROP_LOIN) {
+      p.active = false;
+      if (p.partie) attente_ = DELAI_RETOUR_POLICE_S;
+    }
+  }
   // Apparition : une route hors de l'écran, cherchée une rangée de cases par image
   const int voulues = course >= SECONDE_PATROUILLE_S ? MAX_POLICE : course >= PREMIERE_PATROUILLE_S ? 1 : 0;
-  if (rangee_ < 0 && nombre() < voulues) {
+  if (rangee_ < 0 && nombre() < voulues && attente_ <= 0) {
     rangee_ = 0;
     nbCandidates_ = 0;
     ri_ = (int32_t)floorf(joueur.x / CASE);
@@ -321,11 +333,12 @@ void Police::actualiser(float dt, const Voiture& joueur, float course) {
 
 bool Police::capture(const Voiture& joueur) {
   for (Patrouille& p : patrouilles_) {
-    if (!p.active || p.repit > 0) continue;
+    if (!p.active || p.partie) continue;
     if (!chevauchent(joueur.x, joueur.y, joueur.angle, DEMI_LONGUEUR, DEMI_LARGEUR, p.x, p.y, p.angle, POLICE_DEMI_L,
                      POLICE_DEMI_W, MARGE_CAPTURE))
       continue;
     p.repit = REPIT_POLICE_S;
+    p.partie = true;
     demiTour(*monde_, p);  // s'éloigne (dans un carrefour : en choisissant la route la plus loin)
     p.v *= 0.5f;
     return true;

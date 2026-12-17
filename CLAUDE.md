@@ -196,7 +196,11 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   (SurRoute, Aiguillage = choix de la route à chaque nœud, avancerSurRoute, demiTour). Police (4b) : police.h
   (Police : 1 patrouille après 5 s de course, 2 après 30 s, plus court chemin vers le joueur sur sa propre carte des
   routes remplie 8 routes par image — le cache du Monde, 128 routes, est trop petit —, jamais hors de la route,
-  traverse le trafic ; capture() puis Tour::capturer() -5 s EVT_POLICE, 3 s de répit). 4c (dans le jeu, sirène) à venir
+  traverse le trafic ; capture() puis Tour::capturer() -5 s EVT_POLICE). Après une capture, la patrouille s'en va
+  (3 s au moins) et disparaît hors de l'écran, la suivante 15 s plus tard ; 1re patrouille après 15 s de course, 2e
+  après 40 s. Dans le jeu (4c, la nuit seulement) : bleu nuit à toit blanc, gyrophare clignotant, halo au sol (5 px, en
+  entiers), « POLICE -5s » + secousse + son de collision ; sirène en boucle sur la voix 3, volume 0,03 à 0,5 au carré
+  de la proximité (200 à 30 px)
 - Toile (lib/noyau/toile.h) : Adafruit GFX sur une image RGB565 en mémoire (texte, formes) pour les jeux plein
   écran avant envoyerImage() ; texteContour() = texte lisible sur n'importe quel fond
 - Formats (lib/formats, namespace formats, C++ pur sans allocation, testé en native) : wav.h, melangeur.h, ini.h (LecteurIni,

@@ -579,6 +579,19 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
         garde sa propre carte des routes de la fenêtre, remplie 8 routes par image au plus :
         ~1,3 µs en moyenne sur le Mac en roulant (pire 21 µs, ~4 ms sur l'ESP32). Aperçu sur le
         Mac : patrouille qui rattrape le joueur par derrière, dans sa voie.
+      - 2026-12-17 : **4c, police dans le jeu** (la nuit seulement). Patrouille dessinée en
+        12 x 6, bleu nuit à toit blanc, gyrophare de 2 feux de 2 pixels (l'un vif, l'autre
+        sombre, 4 fois par seconde), halo rouge ou bleu au sol, phares de 30 px. Capture :
+        -5 s (`Tour::capturer()`, temps de course par `Tour::ecoule()`), « POLICE -5s »,
+        secousse, son de collision, message aux téléphones. Sirène en boucle sur la voix 3,
+        volume selon la distance de la plus proche. Après le premier essai (5 captures par
+        manche, sirène trop forte et qui variait peu, gyrophares sombres, halo coûteux :
+        assemblage 10,4 ms) : 1re patrouille après 15 s, 2e après 40 s ; après une capture la
+        patrouille s'en va (au moins 3 s) et disparaît hors de l'écran, la suivante 15 s plus
+        tard ; sirène de 0,03 à 0,5, au carré entre 200 et 30 px ; halo de 5 px en entiers ;
+        feux plus vifs. Second essai : 3 captures (dont 2 par les deux patrouilles à moins
+        d'1 s d'écart), assemblage 7,3 ms, police 0,17 ms par image, ~34 images/s, image la
+        plus longue de chaque période sous 45 ms.
 
 ### Configuration de l'écran (décidée le 2026-12-06)
 

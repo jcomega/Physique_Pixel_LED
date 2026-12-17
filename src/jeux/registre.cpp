@@ -2,6 +2,7 @@
 // la SD, nom affiché si jeu.ini est absent, fabrique) + son dossier src/jeux/<id>/.
 #include "registre.h"
 
+#include "arenecombat/jeu_arenecombat.h"
 #include "balles/jeu_balles.h"
 #include "evasion/jeu_evasion.h"
 #include "labyrinthe/jeu_labyrinthe.h"
@@ -15,6 +16,7 @@ const noyau::DescriptionJeu JEUX[] = {
     {"plateau", "Plateau", noyau::fabriquer<JeuPlateau>},
     {"evasion", "Evasion", noyau::fabriquer<JeuEvasion>},
     {"pixelroad", "Pixel Road", noyau::fabriquer<JeuPixelRoad>},
+    {"arenecombat", "Arene Combat", noyau::fabriquer<JeuAreneCombat>},
     {"balles", "Balles", noyau::fabriquer<JeuBalles>},
     {"test", "Test", noyau::fabriquer<JeuTest>},
     {"reglages", "Reglages", noyau::fabriquer<JeuReglages>},

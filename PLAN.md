@@ -623,6 +623,24 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
         0,4-0,5 ms sur le Mac (1 ms au pire : ~100 à 200 ms sur l'ESP32) : l'arène suivante
         sera préparée en morceaux pendant la partie (étape b). Ouvertures peu visibles : à
         marquer à l'étape b.
+      - 2026-12-17 : **b, jeu** (`src/jeux/arenecombat/`, entrée du menu « ARENE COMBAT » et
+        icône dans `sdcard/jeux/arenecombat/`). Écran d'attente (J1 vs J2 = les 2 premiers
+        connectés, Valider = jouer) ; conduite de Pixel Road (télécommande sans turbo, ou
+        flèches du téléphone) ; `lib/arenecombat/duel.h` (testé en native) : glissement le long
+        du décor, pivot sur place, rebond entre les voitures (vitesse le long du choc partagée,
+        restitution 0,6), sortie = voiture cachée, changement quand l'autre suit ou 10 s plus
+        tard ; fuyard réapparu à ~30 px de l'entrée, poursuivant 16 px derrière
+        (`Arene::arrivees`). Entrée fermée par une barrière rayée, sortie marquée par 3 chevrons
+        jaunes animés ; l'image glisse en 0,5 s vers l'arène suivante. Arène préparée en
+        morceaux (`PreparationArene` : rangées de sol, cases de décor, une sortie essayée par
+        morceau ; recherche du passage par érosion séparable), puis ses 4 tuiles (Tuiles) et
+        son fond peint (128 x 128, mur et piste), 4 ms par image au plus ; chaque image = fond
+        avec l'eau animée + chevrons + voitures. Dessin de la voiture sorti de Pixel Road dans
+        `lib/pixelroad/dessin_voiture.h` (commun aux deux jeux, identique). Mesures sur la
+        carte (6 sorties, 3 suivies, 2 au bout de 10 s, chocs) : 50,9 images/s, assemblage 2,7
+        à 3,8 ms, duel 0,2 à 0,4 ms ; arène suivante prête en 1,3 à 1,8 s (270 à 330 ms de
+        calcul en ~55 images, morceau le plus long 13 ms), jamais finie d'un coup ; première
+        arène 0,3 s.
 
 ### Configuration de l'écran (décidée le 2026-12-06)
 

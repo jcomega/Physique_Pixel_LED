@@ -1,9 +1,11 @@
 // Tests de la suite des arènes d'Arène Combat (pio test -e native)
 #include <unity.h>
 
+#include <cmath>
 #include <cstring>
 
 #include "arenes.h"
+#include "duel.h"
 
 using namespace arenecombat;
 
@@ -88,7 +90,7 @@ void test_murs_et_ouvertures() {
     TEST_ASSERT_EQUAL(MUR, a.cellule(a.x0() + COTE_ARENE - 1, a.y0() + COTE_ARENE - 1));
     // Hors de l'arène : mur
     TEST_ASSERT_EQUAL(MUR, a.cellule(a.x0() - 1, a.y0() + 64));
-    // Milieu de l'entrée : pas de mur
+    // Milieu de l'entrée : la barrière, qui bloque les voitures
     float x = a.x0(), y = a.y0();
     switch (a.entree.bord) {
       case HAUT: x += a.entree.centre; y += 1; break;
@@ -96,8 +98,57 @@ void test_murs_et_ouvertures() {
       case DROITE: x += COTE_ARENE - 1; y += a.entree.centre; break;
       default: x += 1; y += a.entree.centre; break;
     }
-    TEST_ASSERT_NOT_EQUAL(MUR, a.cellule(x, y));
+    TEST_ASSERT_EQUAL(BARRIERE, a.cellule(x, y));
+    TEST_ASSERT_FALSE(a.libre(x, y));
+    // Milieu de la sortie : ouvert, et libre juste derrière (pour la franchir), pas plus loin
+    float sx = a.x0(), sy = a.y0(), dx = 0, dy = 0;
+    switch (a.sortie.bord) {
+      case HAUT: sx += a.sortie.centre; sy += 1; dy = -1; break;
+      case BAS: sx += a.sortie.centre; sy += COTE_ARENE - 1; dy = 1; break;
+      case DROITE: sx += COTE_ARENE - 1; sy += a.sortie.centre; dx = 1; break;
+      default: sx += 1; sy += a.sortie.centre; dx = -1; break;
+    }
+    TEST_ASSERT_TRUE(a.libre(sx, sy));
+    TEST_ASSERT_FALSE(a.sorti(sx, sy));
+    TEST_ASSERT_TRUE(a.libre(sx + dx * 8, sy + dy * 8));
+    TEST_ASSERT_TRUE(a.sorti(sx + dx * 8, sy + dy * 8));
+    TEST_ASSERT_FALSE(a.libre(sx + dx * (PROFONDEUR_SORTIE + 3), sy + dy * (PROFONDEUR_SORTIE + 3)));
+    // À côté de la sortie, dehors : pas libre
+    const float cote = LARGEUR_OUVERTURE / 2.0f + 4;
+    TEST_ASSERT_FALSE(a.libre(sx + dx * 8 + dy * cote, sy + dy * 8 + dx * cote));
   });
+}
+
+void test_arrivees_libres_l_une_derriere_l_autre() {
+  int alignees = 0;
+  parcourir(GRAINE, NB_ARENES, [&](const Arene& a, const Arene*) {
+    for (const Place& p : a.arrivees)
+      for (int dy = -4; dy <= 4; dy += 2)
+        for (int dx = -4; dx <= 4; dx += 2) TEST_ASSERT_TRUE(a.libre(p.x + dx, p.y + dy));
+    const float dx = a.arrivees[0].x - a.arrivees[1].x, dy = a.arrivees[0].y - a.arrivees[1].y;
+    TEST_ASSERT_TRUE(dx * dx + dy * dy >= 9 * 9);
+    if (fabsf(sqrtf(dx * dx + dy * dy) - ECART_POURSUIVANT) < 0.01f) alignees++;
+  });
+  // Presque toujours le fuyard devant, le poursuivant derrière (sinon les places de départ)
+  TEST_ASSERT_GREATER_THAN(NB_ARENES * 8 / 10, alignees);
+}
+
+void test_preparation_en_morceaux() {
+  // Même arène qu'en une fois ; une centaine de morceaux au plus
+  static Arene morceaux, dun;
+  static PreparationArene p;
+  monde.initialiser(GRAINE);
+  preparerArene(monde, GRAINE, nullptr, arenes[0]);
+  preparerArene(monde, GRAINE, &arenes[0], dun);
+  p.commencer(monde, GRAINE, &arenes[0], morceaux);
+  int n = 1;
+  while (!p.avancer()) n++;
+  TEST_ASSERT_TRUE(p.prete());
+  TEST_ASSERT_LESS_OR_EQUAL(64 + 16 + 10 + 1, n);
+  TEST_ASSERT_EQUAL(0, memcmp(dun.grille, morceaux.grille, sizeof(dun.grille)));
+  TEST_ASSERT_EQUAL(dun.sortie.bord, morceaux.sortie.bord);
+  TEST_ASSERT_EQUAL(dun.sortie.centre, morceaux.sortie.centre);
+  TEST_ASSERT_EQUAL_FLOAT(dun.arrivees[0].x, morceaux.arrivees[0].x);
 }
 
 void test_meme_graine_memes_arenes() {
@@ -134,6 +185,198 @@ void test_autres_graines() {
     parcourir(g * 7919, 60, [&](const Arene& a, const Arene*) { TEST_ASSERT_TRUE(passage(a)); });
 }
 
+
+// ---------- Duel : les 2 voitures ----------
+namespace {
+Duel duel;
+// Angle d'une voiture qui regarde dans la direction (dx, dy)
+float angleVers(float dx, float dy) { return atan2f(dx, -dy); }
+// Point au milieu de la sortie (px du monde) et direction vers l'extérieur
+void milieuSortie(const Arene& a, float& x, float& y, float& dx, float& dy) {
+  x = a.x0();
+  y = a.y0();
+  dx = dy = 0;
+  switch (a.sortie.bord) {
+    case HAUT: x += a.sortie.centre; dy = -1; break;
+    case BAS: x += a.sortie.centre; y += COTE_ARENE; dy = 1; break;
+    case DROITE: x += COTE_ARENE; y += a.sortie.centre; dx = 1; break;
+    default: y += a.sortie.centre; dx = -1; break;
+  }
+}
+// Arène dont la sortie est dégagée sur 36 px devant (voitures posées face à la sortie)
+const Arene& areneSortieDegagee(float& x, float& y, float& dx, float& dy) {
+  monde.initialiser(GRAINE);
+  for (int n = 0;; n++) {
+    Arene& a = arenes[n & 1];
+    preparerArene(monde, GRAINE, n ? &arenes[(n - 1) & 1] : nullptr, a);
+    milieuSortie(a, x, y, dx, dy);
+    bool ok = true;
+    for (int l = 2; l <= 36 && ok; l += 2)
+      for (int t = -5; t <= 5 && ok; t++) ok = a.libre(x - dx * l + dy * t, y - dy * l + dx * t);
+    if (ok) return a;
+  }
+}
+}  // namespace
+
+void test_duel_depart_et_conduite() {
+  monde.initialiser(GRAINE);
+  preparerArene(monde, GRAINE, nullptr, arenes[0]);
+  const Arene& a = arenes[0];
+  duel.commencer(monde, a);
+  for (int k = 0; k < 2; k++) {
+    TEST_ASSERT_EQUAL_FLOAT(a.departs[k].x, duel.voiture(k).x);
+    TEST_ASSERT_FALSE(duel.contreDecor(duel.voiture(k).x, duel.voiture(k).y, duel.voiture(k).angle));
+  }
+  TEST_ASSERT_FALSE(Duel::chevauchent(a.departs[0].x, a.departs[0].y, a.departs[0].angle, a.departs[1].x,
+                                      a.departs[1].y, a.departs[1].angle));
+  // Les deux accélèrent tout droit 1 s : elles avancent, sans jamais toucher le décor
+  Commande c[2];
+  c[0].gaz = c[1].gaz = 1;
+  const float x0 = duel.voiture(0).x, y0 = duel.voiture(0).y;
+  for (int i = 0; i < 60; i++) {
+    duel.actualiser(1 / 60.0f, c);
+    for (int k = 0; k < 2; k++) TEST_ASSERT_FALSE(duel.contreDecor(duel.voiture(k).x, duel.voiture(k).y, duel.voiture(k).angle));
+  }
+  const float d = hypotf(duel.voiture(0).x - x0, duel.voiture(0).y - y0);
+  TEST_ASSERT_GREATER_THAN(10, (int)d);
+}
+
+void test_duel_murs_et_barriere() {
+  // Toutes les arènes : chaque voiture fonce 6 s en tournant (gaz et volant au hasard par
+  // moments) ; jamais dans le décor, jamais sortie par l'entrée ni hors de l'arène
+  monde.initialiser(GRAINE);
+  for (int n = 0; n < 30; n++) {
+    Arene& a = arenes[n & 1];
+    preparerArene(monde, GRAINE, n ? &arenes[(n - 1) & 1] : nullptr, a);
+    duel.commencer(monde, a);
+    Commande c[2];
+    for (int i = 0; i < 360; i++) {
+      for (int k = 0; k < 2; k++) {
+        c[k].gaz = (i / 40 + k) % 4 == 3 ? -1.0f : 1.0f;
+        c[k].volant = ((i / 25 + n + k) % 3) - 1.0f;
+      }
+      duel.actualiser(1 / 60.0f, c);
+      for (int k = 0; k < 2; k++) {
+        if (duel.cachee(k)) continue;
+        const Voiture& v = duel.voiture(k);
+        TEST_ASSERT_FALSE(duel.contreDecor(v.x, v.y, v.angle));
+        TEST_ASSERT_TRUE(v.x > a.x0() - PROFONDEUR_SORTIE && v.x < a.x0() + COTE_ARENE + PROFONDEUR_SORTIE);
+        TEST_ASSERT_TRUE(v.y > a.y0() - PROFONDEUR_SORTIE && v.y < a.y0() + COTE_ARENE + PROFONDEUR_SORTIE);
+      }
+      TEST_ASSERT_FALSE(Duel::chevauchent(duel.voiture(0).x, duel.voiture(0).y, duel.voiture(0).angle,
+                                          duel.voiture(1).x, duel.voiture(1).y, duel.voiture(1).angle) &&
+                        !duel.cachee(0) && !duel.cachee(1));
+      if (duel.changementDemande()) break;
+    }
+  }
+}
+
+void test_duel_choc_entre_voitures() {
+  // Face à face à 30 px, toutes deux à fond : choc, elles ne se chevauchent jamais et repartent
+  // en arrière l'une de l'autre
+  float x, y, dx, dy;
+  const Arene& a = areneSortieDegagee(x, y, dx, dy);
+  duel.commencer(monde, a);
+  // Au centre de l'arène, sur un axe libre
+  float cx = 0, cy = 0;
+  bool trouve = false;
+  for (int gy = 10; gy < 54 && !trouve; gy++)
+    for (int gx = 10; gx < 54 && !trouve; gx++) {
+      cx = a.x0() + gx * PAS_GRILLE;
+      cy = a.y0() + gy * PAS_GRILLE;
+      trouve = true;
+      for (int l = -24; l <= 24 && trouve; l++)
+        for (int t = -4; t <= 4 && trouve; t++) trouve = a.libre(cx + l, cy + t);
+    }
+  TEST_ASSERT_TRUE(trouve);
+  duel.placer(0, cx - 15, cy, angleVers(1, 0));
+  duel.placer(1, cx + 15, cy, angleVers(-1, 0));
+  Commande c[2];
+  c[0].gaz = c[1].gaz = 1;
+  bool choc = false;
+  for (int i = 0; i < 60; i++) {
+    duel.actualiser(1 / 60.0f, c);
+    choc |= (duel.evenements() & EVT_CHOC) != 0;
+    TEST_ASSERT_FALSE(Duel::chevauchent(duel.voiture(0).x, duel.voiture(0).y, duel.voiture(0).angle,
+                                        duel.voiture(1).x, duel.voiture(1).y, duel.voiture(1).angle));
+    if (choc) break;
+  }
+  TEST_ASSERT_TRUE(choc);
+  // Après le choc (sans gaz) : elles s'écartent
+  c[0].gaz = c[1].gaz = 0;
+  TEST_ASSERT_TRUE(duel.voiture(0).vx < 0 || duel.voiture(1).vx > 0);
+}
+
+void test_duel_pousser() {
+  // Une voiture à l'arrêt poussée par l'autre avance
+  float x, y, dx, dy;
+  const Arene& a = areneSortieDegagee(x, y, dx, dy);
+  duel.commencer(monde, a);
+  // Poussée vers la sortie, sur 20 px dégagés : la poussée (derrière) recule, la poussante avance
+  duel.placer(1, x - dx * 14, y - dy * 14, angleVers(dx, dy));
+  duel.placer(0, x - dx * 26, y - dy * 26, angleVers(dx, dy));
+  const float depart = duel.voiture(1).x * dx + duel.voiture(1).y * dy;
+  Commande c[2];
+  c[0].gaz = 1;
+  for (int i = 0; i < 60; i++) duel.actualiser(1 / 60.0f, c);
+  TEST_ASSERT_GREATER_THAN(4, (int)(duel.voiture(1).x * dx + duel.voiture(1).y * dy - depart));
+}
+
+void test_duel_sortie_et_changement() {
+  float x, y, dx, dy;
+  const Arene& a = areneSortieDegagee(x, y, dx, dy);
+  duel.commencer(monde, a);
+  duel.placer(0, x - dx * 8, y - dy * 8, angleVers(dx, dy));
+  Commande c[2];
+  c[0].gaz = 1;
+  bool sortie = false;
+  for (int i = 0; i < 120 && !duel.cachee(0); i++) {
+    duel.actualiser(1 / 60.0f, c);
+    sortie |= (duel.evenements() & EVT_SORTIE) != 0;
+  }
+  TEST_ASSERT_TRUE(duel.cachee(0));
+  TEST_ASSERT_TRUE(sortie);
+  TEST_ASSERT_EQUAL(0, duel.fuyard());
+  TEST_ASSERT_FALSE(duel.cachee(1));
+  TEST_ASSERT_FALSE(duel.changementDemande());
+  // Le poursuivant ne suit pas : changement au bout de DELAI_POURSUITE_S
+  c[0].gaz = 0;
+  for (int i = 0; i < (int)(DELAI_POURSUITE_S * 60) - 30; i++) duel.actualiser(1 / 60.0f, c);
+  TEST_ASSERT_FALSE(duel.changementDemande());
+  for (int i = 0; i < 60; i++) duel.actualiser(1 / 60.0f, c);
+  TEST_ASSERT_TRUE(duel.changementDemande());
+  // Arène suivante : fuyard devant, poursuivant derrière, visibles, à l'arrêt
+  static Arene suivante;
+  preparerArene(monde, GRAINE, &a, suivante);
+  duel.changerArene(suivante);
+  TEST_ASSERT_FALSE(duel.changementDemande());
+  TEST_ASSERT_EQUAL(-1, duel.fuyard());
+  TEST_ASSERT_EQUAL_FLOAT(suivante.arrivees[0].x, duel.voiture(0).x);
+  TEST_ASSERT_EQUAL_FLOAT(suivante.arrivees[1].y, duel.voiture(1).y);
+  TEST_ASSERT_FALSE(duel.cachee(0) || duel.cachee(1));
+  TEST_ASSERT_EQUAL_FLOAT(0, duel.voiture(0).vx);
+}
+
+void test_duel_les_deux_sortent() {
+  float x, y, dx, dy;
+  const Arene& a = areneSortieDegagee(x, y, dx, dy);
+  duel.commencer(monde, a);
+  duel.placer(1, x - dx * 8, y - dy * 8, angleVers(dx, dy));
+  duel.placer(0, x - dx * 20, y - dy * 20, angleVers(dx, dy));
+  Commande c[2];
+  c[0].gaz = c[1].gaz = 1;
+  for (int i = 0; i < 240 && !duel.changementDemande(); i++) duel.actualiser(1 / 60.0f, c);
+  TEST_ASSERT_TRUE(duel.changementDemande());
+  TEST_ASSERT_EQUAL(1, duel.fuyard());  // le premier sorti
+  TEST_ASSERT_LESS_THAN(3, (int)duel.attente());
+  // Pendant le changement, plus rien ne bouge
+  static Arene suivante;
+  preparerArene(monde, GRAINE, &a, suivante);
+  duel.changerArene(suivante);
+  TEST_ASSERT_EQUAL_FLOAT(suivante.arrivees[0].x, duel.voiture(1).x);  // le fuyard devant
+  TEST_ASSERT_EQUAL_FLOAT(suivante.arrivees[1].x, duel.voiture(0).x);
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_passage_toujours);
@@ -143,5 +386,13 @@ int main() {
   RUN_TEST(test_murs_et_ouvertures);
   RUN_TEST(test_meme_graine_memes_arenes);
   RUN_TEST(test_autres_graines);
+  RUN_TEST(test_arrivees_libres_l_une_derriere_l_autre);
+  RUN_TEST(test_preparation_en_morceaux);
+  RUN_TEST(test_duel_depart_et_conduite);
+  RUN_TEST(test_duel_murs_et_barriere);
+  RUN_TEST(test_duel_choc_entre_voitures);
+  RUN_TEST(test_duel_pousser);
+  RUN_TEST(test_duel_sortie_et_changement);
+  RUN_TEST(test_duel_les_deux_sortent);
   return UNITY_END();
 }

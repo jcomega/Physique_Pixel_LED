@@ -96,7 +96,7 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   et après ; destructeur appelé à la main). Registre src/jeux/registre.cpp, un dossier par jeu src/jeux/<id>/. Le
   programme principal lit les événements et les passe au jeu (Menu = retour au menu, intercepté). Menu (lib/noyau/menu.h) :
   un jeu à la fois, nom/icône lus dans /jeux/<id>/jeu.ini et icone.raw, dernier jeu en NVS ; tous les joueurs commandent.
-  Jeux actuels : Labyrinthe, Plateau, Evasion, Pixel Road (en cours), Balles, Test (ancienne démo), Reglages (écran de réglages rangé comme un jeu). Modèle de la SD dans sdcard/, icônes PNG -> .raw avec tools/png2raw.py
+  Jeux actuels : Labyrinthe, Plateau, Evasion, Pixel Road (en cours), Arene Combat (en cours), Balles, Test (ancienne démo), Reglages (écran de réglages rangé comme un jeu). Modèle de la SD dans sdcard/, icônes PNG -> .raw avec tools/png2raw.py
 - Télécommande CyberBrick (telecommande/NOTES.md, étapes 1 à 5 faites, 2 télécommandes validées) : télécommande « bête » (telecommande/pixelled.py,
   MicroPython, état brut en ESP-NOW 50 fois/s, canal 1), interprétée dans lib/telecommande (namespace telecommande,
   testée en native : flèches du joystick gauche avec hystérésis 1200/600 et X retourné, bouton = Valider au relâchement,
@@ -206,7 +206,14 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   arènes de 128 x 128 px = 2 x 2 cases du Monde de Pixel Road, la suivante collée à la sortie (entrée = même ouverture
   de 20 px), à sens unique (jamais de sortie à gauche), grille de cellules de 2 px (EAU, OBJET, MUR de 4 px, PISTE),
   passage garanti pour une voiture (sinon piste de terre / pont par le centre), 2 places de départ devant l'entrée
-  (sinon clairière) ; peindreArene() peint mur et piste sur les tuiles. ~0,5 ms par arène sur le Mac (~100 ms sur l'ESP32)
+  (sinon clairière), barrière à l'entrée, arrivées (fuyard ~30 px devant, poursuivant 16 px derrière) ;
+  peindreArene() peint mur, barrière et piste sur les tuiles, dessinerSortie() les chevrons ; PreparationArene = en
+  morceaux (~300 ms de calcul sur l'ESP32 étalés sur ~1,5 s). Étape b : duel.h (Duel : 2 voitures, conduire() de
+  Pixel Road, glissement le long du décor, rebond entre voitures, sortie = cachée, changement quand l'autre suit
+  ou DELAI_POURSUITE_S = 10 s). Jeu src/jeux/arenecombat/ : attente (2 premiers connectés, Valider), télécommande
+  sans turbo ou flèches, fond de chaque arène peint une fois (128 x 128) + eau + chevrons + voitures, glissement de
+  0,5 s vers la suivante, préparée pendant la partie (4 ms par image) ; 50,9 images/s sur la carte. Dessin de la
+  voiture commun : lib/pixelroad/dessin_voiture.h
 - Toile (lib/noyau/toile.h) : Adafruit GFX sur une image RGB565 en mémoire (texte, formes) pour les jeux plein
   écran avant envoyerImage() ; texteContour() = texte lisible sur n'importe quel fond
 - Formats (lib/formats, namespace formats, C++ pur sans allocation, testé en native) : wav.h, melangeur.h, ini.h (LecteurIni,

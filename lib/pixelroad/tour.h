@@ -12,6 +12,7 @@
 //   FINI    : chrono à zéro.
 // La distance parcourue départage les égalités ; le meilleur combo sert au résumé.
 #include "monde.h"
+#include "police.h"
 #include "trafic.h"
 #include "voiture.h"
 
@@ -35,7 +36,8 @@ enum class Etat : uint8_t { ATTENTE, COURSE, FINI };
 
 // Ce qui s'est passé pendant le dernier actualiser() (sons, affichage)
 enum Evenement : uint8_t {
-  EVT_PIECE = 1, EVT_TRIPLE = 2, EVT_CHRONO = 4, EVT_COLLISION = 8, EVT_DEPART = 16, EVT_FIN = 32, EVT_DEPANNAGE = 64
+  EVT_PIECE = 1, EVT_TRIPLE = 2, EVT_CHRONO = 4, EVT_COLLISION = 8, EVT_DEPART = 16, EVT_FIN = 32, EVT_DEPANNAGE = 64,
+  EVT_POLICE = 128
 };
 
 class Tour {
@@ -80,6 +82,8 @@ class Tour {
   // Règles, publiques pour les tests (appelées par actualiser())
   void ramasser(const Piece& p);
   void heurter(uint32_t cleObstacle, float vitesse);  // vitesse de la voiture au choc (px/s)
+  // Capturé par la police (Police::capture()) : -PENALITE_POLICE_S, pendant la course seulement
+  void capturer();
   // Collision de la voiture placée en (x, y, angle) : 0 si rien, sinon une clé (eau ou objet)
   uint32_t collision(float x, float y, float angle);
 

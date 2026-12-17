@@ -14,6 +14,7 @@
 #include "effets.h"
 #include "monde.h"
 #include "nuit.h"
+#include "police.h"
 #include "tour.h"
 #include "trafic.h"
 #include "tuiles.h"
@@ -653,6 +654,97 @@ void test_traces_avec_la_conduite() {
 // Peinture en morceaux (Tuiles::avancer) : chaque tuile identique, pixel pour pixel, à la peinture
 // d'un coup ; la fenêtre bouge en route (tuiles abandonnées puis reprises) et une urgence (exiger)
 // tombe au milieu d'une peinture. Durée de chaque morceau de peinture affichée
+// ---------- Police ----------
+// Joueur arrêté au départ (sur la route), 2 patrouilles (course après 30 s) : elles restent sur la
+// route et le capturent ; après une capture, pas d'autre par la même patrouille pendant le répit.
+// Puis le joueur arrêté à plusieurs endroits (sur la route ou non) : toujours sur la route
+void test_police_rejoint_le_joueur() {
+  for (uint32_t graine : {GRAINE, 1344382309u, 2331257827u}) {
+    static Monde m;
+    m.initialiser(graine);
+    static Police p;
+    p.commencer(m);
+    const Depart d = m.depart();
+    Voiture joueur;
+    joueur.x = d.x;
+    joueur.y = d.y;
+    joueur.angle = d.angle;
+    int horsRoute = 0, captures = 0, pas = 0;
+    float premiere = -1, derniere = -100;
+    double usMax = 0, usTotal = 0;
+    const float endroits[][2] = {{d.x, d.y}, {200, 130}, {-300, 70}, {500, -400}};
+    float course = 0;
+    for (const auto& e : endroits) {
+      joueur.x = e[0];
+      joueur.y = e[1];
+      for (float s = 0; s < 30; s += 1 / 60.0f, course += 1 / 60.0f) {
+        const auto a = std::chrono::steady_clock::now();
+        p.actualiser(1 / 60.0f, joueur, course);
+        const double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - a).count();
+        usTotal += us;
+        usMax = us > usMax ? us : usMax;
+        pas++;
+        for (int k = 0; k < MAX_POLICE; k++) {
+          const Patrouille& q = p.patrouille(k);
+          if (q.active && !estRoute(m.sol(q.x, q.y))) horsRoute++;
+        }
+        if (p.capture(joueur)) {
+          captures++;
+          if (premiere < 0) premiere = course;
+          TEST_ASSERT_TRUE(course - derniere > 0.5f);  // pas deux captures de suite
+          derniere = course;
+        }
+      }
+    }
+    printf("  graine %u : 1re capture a %.1f s, %d captures en %.0f s, %d pas hors route, %d patrouille(s) | "
+           "actualiser %.1f us en moyenne, %.1f au pire (Mac)\n",
+           graine, premiere, captures, course, horsRoute, p.nombre(), usTotal / pas, usMax);
+    TEST_ASSERT_EQUAL_INT(0, horsRoute);
+    TEST_ASSERT_TRUE(premiere > PREMIERE_PATROUILLE_S && premiere < 25);  // rejoint, pas avant la 1re patrouille
+  }
+}
+
+// Même graine, mêmes mouvements du joueur : même poursuite
+void test_police_meme_graine() {
+  static Monde m;
+  m.initialiser(GRAINE);
+  static Police a, b;
+  a.commencer(m);
+  b.commencer(m);
+  Voiture joueur;
+  joueur.x = m.depart().x;
+  joueur.y = m.depart().y;
+  for (int s = 0; s < 40 * 60; s++) {
+    a.actualiser(1 / 60.0f, joueur, s / 60.0f);
+    b.actualiser(1 / 60.0f, joueur, s / 60.0f);
+    a.capture(joueur);
+    b.capture(joueur);
+  }
+  for (int k = 0; k < MAX_POLICE; k++) {
+    TEST_ASSERT_EQUAL(a.patrouille(k).active, b.patrouille(k).active);
+    TEST_ASSERT_EQUAL_FLOAT(a.patrouille(k).x, b.patrouille(k).x);
+    TEST_ASSERT_EQUAL_FLOAT(a.patrouille(k).y, b.patrouille(k).y);
+  }
+}
+
+// Capture : -5 s pendant la course seulement, événement EVT_POLICE
+void test_capture_police() {
+  static Monde m;
+  m.initialiser(GRAINE);
+  static Tour t;
+  t.commencer(m);
+  t.capturer();  // pas encore parti : rien
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, DUREE_TOUR_S, t.temps());
+  Commande gaz;
+  gaz.gaz = 1;
+  t.actualiser(PAS_S, gaz);
+  TEST_ASSERT_TRUE(t.etat() == Etat::COURSE);
+  const float avant = t.temps();
+  t.capturer();
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, avant - PENALITE_POLICE_S, t.temps());
+  TEST_ASSERT_TRUE(t.evenements() & EVT_POLICE);
+}
+
 // Tuile de nuit : chaque pixel = celui du jour passé en nuit, sauf l'eau (repères gardés) et les
 // fenêtres (allumées ou éteintes) ; en morceaux dans Tuiles comme d'un coup
 void test_tuile_de_nuit() {
@@ -1224,6 +1316,9 @@ int main(int, char**) {
   RUN_TEST(test_trafic_freine_derriere_le_joueur);
   RUN_TEST(test_choc_contre_le_trafic);
   RUN_TEST(test_trafic_pousse_repart);
+  RUN_TEST(test_police_rejoint_le_joueur);
+  RUN_TEST(test_police_meme_graine);
+  RUN_TEST(test_capture_police);
   RUN_TEST(test_tuile_de_nuit);
   RUN_TEST(test_phares);
   RUN_TEST(test_traces_selon_le_sol);

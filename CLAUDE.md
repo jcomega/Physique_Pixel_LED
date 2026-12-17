@@ -192,7 +192,11 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   ~0,3 ms par image sur l'ESP32 ; voiture touchée arrêtée seulement au début du choc (sinon, poussée, elle bloquait tout).
   Nuit (étape 4a) : nuit.h (enNuit, fenetreDeNuit, eclairerPhares) ; dé sur l'écran de choix = jour / nuit pour la
   manche, Tuiles::nuit() repeint les tuiles en version nuit (étape NUIT de PeintureTuile, rien de plus par image),
-  phares éclaircis à chaque image (~2,3 ms). Police (4b, 4c) à venir : seulement la nuit
+  phares éclaircis à chaque image (~2,3 ms). Conduite sur les routes commune au trafic et à la police : routes.h
+  (SurRoute, Aiguillage = choix de la route à chaque nœud, avancerSurRoute, demiTour). Police (4b) : police.h
+  (Police : 1 patrouille après 5 s de course, 2 après 30 s, plus court chemin vers le joueur sur sa propre carte des
+  routes remplie 8 routes par image — le cache du Monde, 128 routes, est trop petit —, jamais hors de la route,
+  traverse le trafic ; capture() puis Tour::capturer() -5 s EVT_POLICE, 3 s de répit). 4c (dans le jeu, sirène) à venir
 - Toile (lib/noyau/toile.h) : Adafruit GFX sur une image RGB565 en mémoire (texte, formes) pour les jeux plein
   écran avant envoyerImage() ; texteContour() = texte lisible sur n'importe quel fond
 - Formats (lib/formats, namespace formats, C++ pur sans allocation, testé en native) : wav.h, melangeur.h, ini.h (LecteurIni,

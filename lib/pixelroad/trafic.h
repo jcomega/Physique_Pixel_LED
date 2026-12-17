@@ -8,7 +8,7 @@
 // Les voitures qui viennent en face ne font pas freiner (sur un chemin, l'autre voie est tout
 // près) ; arrêtée ou presque (< 1 px/s) par le trafic pendant BLOQUEE_S : elle passe à travers. Elles apparaissent hors de l'écran (entre APPARITION_MIN et APPARITION_MAX px du
 // joueur) et disparaissent au-delà de DISPARITION px. La recherche d'une route où apparaître est
-// étalée sur RAYON_RECHERCHE * 2 + 1 images (une rangée de cases par image : d'un coup, ~15 ms sur l'ESP32). Même graine et mêmes mouvements du joueur =
+// étalée sur RAYON_RECHERCHE_TRAFIC * 2 + 1 images (une rangée de cases par image : d'un coup, ~15 ms sur l'ESP32). Même graine et mêmes mouvements du joueur =
 // même trafic (chaque tour commence avec le même trafic au départ).
 #include <cstdint>
 
@@ -24,7 +24,7 @@ constexpr float APPARITION_MIN = 76;   // px du joueur (dans les deux axes : hor
 constexpr float APPARITION_MAX = 139;
 constexpr float DISPARITION = 165;
 constexpr float PERIODE_APPARITION_S = 0.85f;
-constexpr int RAYON_RECHERCHE = 3;     // cases autour du joueur où chercher une route
+constexpr int RAYON_RECHERCHE_TRAFIC = 3;     // cases autour du joueur où chercher une route
 constexpr float ARRET_CHOC_S = 1;      // voiture heurtée par le joueur : arrêtée 1 s
 constexpr float BLOQUEE_S = 3;         // bloquée par une autre voiture du trafic : elle passe
 

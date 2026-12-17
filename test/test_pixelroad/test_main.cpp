@@ -13,6 +13,7 @@
 #include "camera.h"
 #include "effets.h"
 #include "monde.h"
+#include "nuit.h"
 #include "tour.h"
 #include "trafic.h"
 #include "tuiles.h"
@@ -652,6 +653,66 @@ void test_traces_avec_la_conduite() {
 // Peinture en morceaux (Tuiles::avancer) : chaque tuile identique, pixel pour pixel, à la peinture
 // d'un coup ; la fenêtre bouge en route (tuiles abandonnées puis reprises) et une urgence (exiger)
 // tombe au milieu d'une peinture. Durée de chaque morceau de peinture affichée
+// Tuile de nuit : chaque pixel = celui du jour passé en nuit, sauf l'eau (repères gardés) et les
+// fenêtres (allumées ou éteintes) ; en morceaux dans Tuiles comme d'un coup
+void test_tuile_de_nuit() {
+  static Monde m;
+  m.initialiser(GRAINE);
+  static uint8_t sols[COTE_SOL * COTE_SOL];
+  static uint16_t jour[CASE * CASE], nuit[CASE * CASE];
+  static ZoneSol zone;
+  static std::vector<uint8_t> mem(Tuiles::tailleMemoire());
+  static Tuiles t;
+  t.initialiser(&m, mem.data());
+  t.nuit(true);
+  int eau = 0, fenetres = 0, allumees = 0;
+  for (int32_t j = -2; j <= 2; j++)
+    for (int32_t i = -2; i <= 2; i++) {
+      zone.preparer(m, i * CASE - 1 + 0.5f, j * CASE - 1 + 0.5f, COTE_SOL, COTE_SOL);
+      zone.lignes(0, COTE_SOL, sols);
+      peindreTuile(m, i, j, sols, jour);
+      peindreTuile(m, i, j, sols, nuit, true);
+      for (int p = 0; p < CASE * CASE; p++) {
+        const uint16_t d = jour[p], n = nuit[p];
+        if (estEau(d)) {
+          TEST_ASSERT_EQUAL_UINT16(d, n);
+          eau++;
+        } else if (d == FENETRE_MAISON || d == FENETRE_IMMEUBLE) {
+          TEST_ASSERT_EQUAL_UINT16(fenetreDeNuit(i * CASE + p % CASE, j * CASE + p / CASE, m.graine()), n);
+          fenetres++;
+          allumees += n == FENETRE_ALLUMEE;
+        } else {
+          TEST_ASSERT_EQUAL_UINT16(enNuit(d), n);
+          TEST_ASSERT_FALSE(estEau(n));
+        }
+      }
+      t.fenetre(i, j);
+      TEST_ASSERT_EQUAL_UINT16_ARRAY(nuit, t.exiger(i, j), CASE * CASE);
+    }
+  printf("  %d pixels d'eau, %d fenetres dont %d allumees\n", eau, fenetres, allumees);
+  TEST_ASSERT_TRUE(fenetres > 0);
+}
+
+// Phares : seulement devant la voiture, dans le cône, jamais plus sombre
+void test_phares() {
+  static uint16_t image[64 * 64], avant[64 * 64];
+  for (int p = 0; p < 64 * 64; p++) image[p] = avant[p] = enNuit(rgb565(90, 92, 98));
+  eclairerPhares(image, 64, 64, 32, 40, 0, 30);  // vers le haut
+  int eclaires = 0;
+  for (int y = 0; y < 64; y++)
+    for (int x = 0; x < 64; x++) {
+      const uint16_t a = avant[y * 64 + x], c = image[y * 64 + x];
+      TEST_ASSERT_TRUE(((c >> 11) & 31) >= ((a >> 11) & 31) && ((c >> 5) & 63) >= ((a >> 5) & 63) && (c & 31) >= (a & 31));
+      if (c != a) {
+        eclaires++;
+        TEST_ASSERT_TRUE(y < 40 && y > 40 - 30);  // devant, dans la portée
+      }
+    }
+  TEST_ASSERT_TRUE(image[30 * 64 + 32] != avant[30 * 64 + 32]);  // dans l'axe
+  TEST_ASSERT_EQUAL_UINT16(avant[30 * 64 + 5], image[30 * 64 + 5]);  // loin sur le côté
+  printf("  %d pixels eclaires\n", eclaires);
+}
+
 void test_peinture_en_morceaux() {
   static Monde m;
   m.initialiser(GRAINE);
@@ -836,6 +897,37 @@ void test_trafic_freine_derriere_le_joueur() {
 
 // Voiture du trafic = obstacle du tour : choc rapide -2 s et voiture arrêtée, choc lent sans pénalité,
 // rien sans trafic branché
+// Contact maintenu avec une voiture du trafic (le joueur la pousse) : elle ne s'arrête qu'au début
+// du choc, puis repart (avant : arrêtée de nouveau à chaque instant de contact, bloquée pour toujours)
+void test_trafic_pousse_repart() {
+  static Monde m;
+  m.initialiser(GRAINE);
+  static Trafic t;
+  t.commencer(m, 32, -200);
+  int k = -1;
+  for (int i = 0; i < MAX_TRAFIC; i++)
+    if (t.voiture(i).active) k = i;
+  if (k < 0) TEST_IGNORE_MESSAGE("pas de voiture au depart de cette graine");
+  const VoitureTrafic v0 = t.voiture(k);
+  static Tour tour;
+  tour.commencer(m);
+  tour.trafic(&t);
+  tour.placer(v0.x, v0.y, v0.angle);
+  const uint32_t cle = tour.collision(v0.x, v0.y, v0.angle);
+  TEST_ASSERT_NOT_EQUAL(0, cle);
+  Voiture loin;  // joueur arrêté 40 px derrière : il ne la gêne pas et elle ne disparaît pas
+  loin.x = v0.x - sinf(v0.angle) * 40;
+  loin.y = v0.y + cosf(v0.angle) * 40;
+  for (int s = 0; s < 3 * 60; s++) {
+    tour.heurter(cle, 40);  // même contact à chaque image
+    t.actualiser(1 / 60.0f, loin);
+  }
+  const float parcouru = hypotf(t.voiture(k).x - v0.x, t.voiture(k).y - v0.y);
+  printf("  voiture poussee : %.0f px parcourus en 3 s\n", parcouru);
+  TEST_ASSERT_TRUE(t.voiture(k).active);
+  TEST_ASSERT_TRUE(parcouru > 20);  // arrêtée 1 s puis repartie (34 px mesurés)
+}
+
 void test_choc_contre_le_trafic() {
   static Monde m;
   m.initialiser(GRAINE);
@@ -1131,6 +1223,9 @@ int main(int, char**) {
   RUN_TEST(test_trafic_meme_graine);
   RUN_TEST(test_trafic_freine_derriere_le_joueur);
   RUN_TEST(test_choc_contre_le_trafic);
+  RUN_TEST(test_trafic_pousse_repart);
+  RUN_TEST(test_tuile_de_nuit);
+  RUN_TEST(test_phares);
   RUN_TEST(test_traces_selon_le_sol);
   RUN_TEST(test_traces_avec_la_conduite);
   RUN_TEST(test_marquer_les_tuiles);

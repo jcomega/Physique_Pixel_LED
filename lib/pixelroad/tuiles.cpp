@@ -8,6 +8,7 @@
 #include <cstring>
 
 #include "bruit.h"
+#include "nuit.h"
 
 namespace pixelroad {
 
@@ -142,8 +143,8 @@ void peindreObjet(const Pinceau& pin, const Objet& o, float x, float y, uint32_t
       const int porte = (x0 + x1) / 2;
       pin.rect(porte, bas, porte + (o.type == TypeObjet::FERME ? 3 : 1), y1, rgb565(90, 60, 44));
       if (o.type == TypeObjet::MAISON) {
-        pin.point(x0 + 2, bas, rgb565(150, 200, 235));  // fenêtres
-        pin.point(x1 - 3, bas, rgb565(150, 200, 235));
+        pin.point(x0 + 2, bas, FENETRE_MAISON);
+        pin.point(x1 - 3, bas, FENETRE_MAISON);
         const int cx = x0 + 2 + (int)(hacher(graine, i, j, SEL_TOIT + (uint32_t)x) % (uint32_t)(x1 - x0 - 4));
         pin.rect(cx, faite - 3, cx + 2, faite - 1, rgb565(90, 60, 50));  // cheminée
       }
@@ -166,7 +167,7 @@ void peindreObjet(const Pinceau& pin, const Objet& o, float x, float y, uint32_t
       }
       pin.rect(x0, bas, x1, y1, rgb565(84, 88, 100));
       for (int fy = bas + 1; fy < y1 - 1; fy += 2)
-        for (int fx = x0 + 1; fx < x1 - 1; fx += 2) pin.point(fx, fy, rgb565(160, 196, 226));
+        for (int fx = x0 + 1; fx < x1 - 1; fx += 2) pin.point(fx, fy, FENETRE_IMMEUBLE);
       pin.rect(x0, y1 - 1, x1, y1, rgb565(50, 52, 60));  // pied
       break;
     }
@@ -176,8 +177,9 @@ void peindreObjet(const Pinceau& pin, const Objet& o, float x, float y, uint32_t
 }
 }  // namespace
 
-void PeintureTuile::commencer(const Monde& monde, int32_t i, int32_t j) {
+void PeintureTuile::commencer(const Monde& monde, int32_t i, int32_t j, bool nuit) {
   monde_ = &monde;
+  nuit_ = nuit;
   i_ = i;
   j_ = j;
   etape_ = SOL;
@@ -278,18 +280,28 @@ bool PeintureTuile::morceau(const uint8_t* sols, uint16_t* pixels) {
         peindreObjet(Pinceau{pixels}, o, o.x - ox, o.y - oy, graine, i_, j_);
       }
       if (objet_ < nbObjets_) return false;
+      etape_ = nuit_ ? NUIT : FINIE;
+      return !nuit_;
+    }
+    case NUIT:
+      // 4) Nuit : tout assombri (l'eau garde ses repères), fenêtres allumées ou éteintes
+      for (int p = 0; p < CASE * CASE; p++) {
+        const uint16_t c = pixels[p];
+        if (estEau(c)) continue;
+        pixels[p] = c == FENETRE_MAISON || c == FENETRE_IMMEUBLE ? fenetreDeNuit(ox + p % CASE, oy + p / CASE, graine)
+                                                                 : enNuit(c);
+      }
       etape_ = FINIE;
       return true;
-    }
     case FINIE:
       break;
   }
   return true;
 }
 
-void peindreTuile(const Monde& monde, int32_t i, int32_t j, const uint8_t* sols, uint16_t* pixels) {
+void peindreTuile(const Monde& monde, int32_t i, int32_t j, const uint8_t* sols, uint16_t* pixels, bool nuit) {
   PeintureTuile p;
-  p.commencer(monde, i, j);
+  p.commencer(monde, i, j, nuit);
   while (!p.morceau(sols, pixels)) {
   }
 }
@@ -307,6 +319,12 @@ void Tuiles::vider() {
   if (!tuiles_) return;
   for (int k = 0; k < NB_TUILES; k++) tuiles_[k].etape = LIBRE;
   peinture_.abandonner();
+}
+
+void Tuiles::nuit(bool nuit) {
+  if (nuit == nuit_) return;
+  nuit_ = nuit;
+  vider();
 }
 
 void Tuiles::fenetre(int32_t ci, int32_t cj) {
@@ -358,7 +376,7 @@ void Tuiles::morceau(Tuile& t) {
     t.etape = (int16_t)fin;
   } else {
     // Peinture : un morceau (commencée ici si ce n'est pas la peinture en cours)
-    if (!peinture_.pour(t.i, t.j)) peinture_.commencer(*monde_, t.i, t.j);
+    if (!peinture_.pour(t.i, t.j)) peinture_.commencer(*monde_, t.i, t.j, nuit_);
     if (!peinture_.morceau(t.sols, t.pixels)) return;
     t.eau = false;
     for (int p = 0; p < CASE * CASE && !t.eau; p++) t.eau = estEau(t.pixels[p]);
@@ -377,9 +395,13 @@ void Tuiles::marquer(float x, float y, GenreTrace genre) {
   if (s == Sol::EAU || s == Sol::PONT) return;
   uint16_t& p = t->pixels[ly * CASE + lx];
   const Teintes& te = TEINTES[(int)s];
-  const uint16_t marque = genre == GenreTrace::GOMME ? te.gomme : te.legere;
+  // La nuit, les mêmes couleurs passées en nuit
+  auto vu = [this](uint16_t c) { return nuit_ ? enNuit(c) : c; };
+  const uint16_t marque = vu(genre == GenreTrace::GOMME ? te.gomme : te.legere);
   // Seulement le sol nu (ses nuances, son bord ou une trace déjà là) : ni décor, ni ombre
-  if (p == te.base || p == te.sombre || p == te.clair || p == te.bord || p == te.legere || p == te.gomme) p = marque;
+  if (p == vu(te.base) || p == vu(te.sombre) || p == vu(te.clair) || p == vu(te.bord) || p == vu(te.legere) ||
+      p == vu(te.gomme))
+    p = marque;
 }
 
 const uint16_t* Tuiles::pixels(int32_t i, int32_t j, bool* avecEau) const {
@@ -430,7 +452,7 @@ const uint16_t* Tuiles::exiger(int32_t i, int32_t j) {
     while (t->etape != PRETE) morceau(*t);  // reprend la peinture en cours
   } else {
     // Peinte d'un coup à part : la peinture en cours (une autre tuile) reste où elle en est
-    peindreTuile(*monde_, i, j, t->sols, t->pixels);
+    peindreTuile(*monde_, i, j, t->sols, t->pixels, nuit_);
     t->eau = false;
     for (int p = 0; p < CASE * CASE && !t->eau; p++) t->eau = estEau(t->pixels[p]);
     t->etape = PRETE;

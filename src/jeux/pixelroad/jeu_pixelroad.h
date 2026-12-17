@@ -24,6 +24,7 @@
 #include "camera.h"
 #include "effets.h"
 #include "jeu.h"
+#include "nuit.h"
 #include "toile.h"
 #include "tour.h"
 #include "tuiles.h"
@@ -63,6 +64,7 @@ class JeuPixelRoad : public noyau::Jeu {
   // Voiture en (x, y, angle) du monde ; echelle 1 = 12 x 6 px ; couleur (r, g, b) de la carrosserie
   void dessinerVoiture(int32_t ox, int32_t oy, float x, float y, float angle, float echelle, const uint8_t* couleur);
   void dessinerTrafic(int32_t ox, int32_t oy);
+  void dessinerPhares(int32_t ox, int32_t oy);
   void dessinerAnnonces(int32_t ox, int32_t oy);
   void dessinerFleche(int32_t ox, int32_t oy);
   void chercherPiece();
@@ -93,6 +95,7 @@ class JeuPixelRoad : public noyau::Jeu {
 
   Phase phase_ = Phase::Choix;
   bool parInclinaison_ = false;             // commandes de la manche
+  bool nuit_ = false;                       // manche de nuit (dé sur l'écran de choix)
   uint8_t participants_[MAX_JOUEURS] = {};  // numéros des joueurs (0 = sans téléphone)
   int points_[MAX_JOUEURS] = {};
   float distances_[MAX_JOUEURS] = {};

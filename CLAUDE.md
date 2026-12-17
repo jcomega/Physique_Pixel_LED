@@ -189,7 +189,10 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   recherche d'apparition étalée sur 7 images ; COULEURS_TRAFIC). Dans le jeu : Tour::trafic() = obstacles du tour
   (même règle de choc, voiture touchée arrêtée 1 s, ignorées par le dépannage), trafic arrêté jusqu'à la première
   accélération et remis en place à chaque tour, dessiné en 10 x 5 (dessinerVoiture avec échelle et couleur) ;
-  ~0,3 ms par image sur l'ESP32
+  ~0,3 ms par image sur l'ESP32 ; voiture touchée arrêtée seulement au début du choc (sinon, poussée, elle bloquait tout).
+  Nuit (étape 4a) : nuit.h (enNuit, fenetreDeNuit, eclairerPhares) ; dé sur l'écran de choix = jour / nuit pour la
+  manche, Tuiles::nuit() repeint les tuiles en version nuit (étape NUIT de PeintureTuile, rien de plus par image),
+  phares éclaircis à chaque image (~2,3 ms). Police (4b, 4c) à venir : seulement la nuit
 - Toile (lib/noyau/toile.h) : Adafruit GFX sur une image RGB565 en mémoire (texte, formes) pour les jeux plein
   écran avant envoyerImage() ; texteContour() = texte lisible sur n'importe quel fond
 - Formats (lib/formats, namespace formats, C++ pur sans allocation, testé en native) : wav.h, melangeur.h, ini.h (LecteurIni,

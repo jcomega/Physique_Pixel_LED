@@ -592,6 +592,37 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
         feux plus vifs. Second essai : 3 captures (dont 2 par les deux patrouilles à moins
         d'1 s d'écart), assemblage 7,3 ms, police 0,17 ms par image, ~34 images/s, image la
         plus longue de chaque période sous 45 ms.
+11. **Arène Combat** (décidé le 2026-12-17) : 2 joueurs en même temps, chacun avec une
+    télécommande CyberBrick, se combattent en voiture dans des arènes fixes tirées du monde de
+    Pixel Road. Nom dans le menu : **ARENE COMBAT**.
+    - Chaque arène a une entrée et une sortie ; les deux joueurs commencent dans la même. Le
+      joueur qui sort disparaît (caché, invulnérable, sans se soigner) ; quand l'autre le suit,
+      l'arène suivante se charge : le fuyard réapparaît à l'entrée ~30 px devant, le poursuivant
+      juste derrière. Si le poursuivant ne suit pas en 10 s, l'arène suivante se charge quand
+      même, poursuivant à l'entrée. Arènes à sens unique, chacune avec ses bonus.
+    - 3 points de vie (obus = 1, mine = 1) ; à 0 l'adversaire gagne la manche ; manche suivante
+      dans une nouvelle arène, vie pleine ; le premier à 3 manches gagne.
+    - Commandes : comme la voiture radiocommandée de Pixel Road, sans turbo ; le levier droit
+      (revient seul au milieu) tire : vers le haut = canon, vers le bas = mine ; bouton tenu 2 s
+      = Menu. Munitions séparées (canon 5, mines 3, à confirmer à l'étape d).
+    - Étapes (une PR et un aperçu sur le Mac chacune) : a) arènes ; b) jeu : 2 voitures qui
+      roulent et se heurtent, passage d'une arène à l'autre, entrée du menu et icône ; c) vie,
+      manches, score ; d) bonus, canon, mines ; e) sons, effets, essai à 2 télécommandes.
+      - 2026-12-17 : **a, arènes** (`lib/arenecombat`, namespace `arenecombat`, testée en
+        native ; `lib/arene` est déjà la mémoire des jeux). Arène = 128 x 128 px = 2 x 2 cases
+        du Monde ; la suivante est collée à la sortie de la précédente (son entrée = la même
+        ouverture de 20 px) ; jamais de sortie à gauche ni de demi-tour vertical sans passer
+        à droite : on ne revient jamais dans une arène traversée. Grille de 64 x 64 cellules
+        de 2 px (eau, objets bloquants, mur de 4 px) ; parcours en largeur de l'entrée à la
+        sortie pour une voiture (2 cellules libres autour) ; jusqu'à 9 sorties essayées
+        (bords permis x 3 positions, ordre tiré de la graine) ; sinon piste de terre de 14 px
+        entrée -> centre -> sortie (planches et garde-corps sur l'eau). 2 places de départ
+        côte à côte devant l'entrée, cherchées dans la partie atteinte depuis l'entrée, sinon
+        clairière de terre. `peindreArene()` peint mur et piste sur les tuiles. Sur 3 graines
+        x 200 arènes : passage toujours, 14 à 18 % avec piste ou clairière, préparation
+        0,4-0,5 ms sur le Mac (1 ms au pire : ~100 à 200 ms sur l'ESP32) : l'arène suivante
+        sera préparée en morceaux pendant la partie (étape b). Ouvertures peu visibles : à
+        marquer à l'étape b.
 
 ### Configuration de l'écran (décidée le 2026-12-06)
 

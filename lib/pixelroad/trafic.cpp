@@ -353,8 +353,8 @@ void Trafic::actualiser(float dt, const Voiture& joueur) {
   }
   if (rangee_ >= 0) {
     // Routes dont le milieu est hors de l'écran mais pas trop loin
-    const int32_t j = cj_ - RAYON_RECHERCHE + rangee_;
-    for (int32_t i = ci_ - RAYON_RECHERCHE; i <= ci_ + RAYON_RECHERCHE; i++)
+    const int32_t j = cj_ - RAYON_RECHERCHE_TRAFIC + rangee_;
+    for (int32_t i = ci_ - RAYON_RECHERCHE_TRAFIC; i <= ci_ + RAYON_RECHERCHE_TRAFIC; i++)
       for (int axe = 0; axe < 2 && nbCandidates_ < 64; axe++) {
         Route r;
         if (!m.route(i, j, (Axe)axe, r)) continue;
@@ -365,7 +365,7 @@ void Trafic::actualiser(float dt, const Voiture& joueur) {
         if (dx * dx + dy * dy >= APPARITION_MAX * APPARITION_MAX) continue;
         candidates_[nbCandidates_++] = r;
       }
-    if (++rangee_ > 2 * RAYON_RECHERCHE) {
+    if (++rangee_ > 2 * RAYON_RECHERCHE_TRAFIC) {
       rangee_ = -1;
       const int n = nbCandidates_;
       if (n > 0) {

@@ -539,6 +539,15 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
         0 chevauchement, arrêt à 10 px derrière le joueur ; ~1 µs par image sur le Mac
         (pire 24 µs, soit environ 0,2 ms et 5 ms sur l'ESP32). Reste 2b : dessin, chocs,
         mesure sur la carte.
+      - 2026-12-17 : **2b, dans le jeu**. Le Tour reçoit le trafic (`Tour::trafic()`) : une
+        voiture du trafic est un obstacle comme les autres (glisser, pivoter, -2 s au-dessus de
+        25 px/s), la voiture touchée s'arrête 1 s ; le dépannage l'ignore. Trafic remis en
+        place à chaque monde et au départ de chaque tour, arrêté jusqu'à la première
+        accélération (le même pour tous). `dessinerVoiture` généralisée (position, angle,
+        échelle, couleur) : trafic en 10 x 5 sous la voiture du joueur. Mesure sur la carte
+        (5 min à la télécommande) : 5,2 voitures en moyenne, trafic 0,26 ms par image (pire
+        2 ms), ~36 images/s, image la plus longue de chaque période sous 47 ms dans 90 % des
+        cas (pire 61 ms), aucune urgence : aussi fluide qu'avant.
 
 ### Configuration de l'écran (décidée le 2026-12-06)
 

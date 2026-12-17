@@ -60,7 +60,9 @@ class JeuPixelRoad : public noyau::Jeu {
   void assembler(int32_t ox, int32_t oy);
   void dessinerPieces(int32_t ox, int32_t oy);
   void dessinerPoussiere(int32_t ox, int32_t oy);
-  void dessinerVoiture(int32_t ox, int32_t oy);
+  // Voiture en (x, y, angle) du monde ; echelle 1 = 12 x 6 px ; couleur (r, g, b) de la carrosserie
+  void dessinerVoiture(int32_t ox, int32_t oy, float x, float y, float angle, float echelle, const uint8_t* couleur);
+  void dessinerTrafic(int32_t ox, int32_t oy);
   void dessinerAnnonces(int32_t ox, int32_t oy);
   void dessinerFleche(int32_t ox, int32_t oy);
   void chercherPiece();
@@ -74,6 +76,7 @@ class JeuPixelRoad : public noyau::Jeu {
   noyau::Contexte* c_ = nullptr;
   pixelroad::Monde monde_;
   pixelroad::Tour tour_;
+  pixelroad::Trafic trafic_;        // voitures autour du joueur (obstacles du tour)
   pixelroad::Tuiles tuiles_;
   pixelroad::Camera camera_;        // regarde devant la voiture, tremble aux chocs
   pixelroad::Traces traces_;        // traces de pneus peintes dans les tuiles
@@ -106,4 +109,5 @@ class JeuPixelRoad : public noyau::Jeu {
   uint32_t usAssemblage_ = 0, usEnvoi_ = 0;
   uint32_t usRechercheMax_ = 0;  // recherche de la pièce la plus proche, par image (journal)
   uint32_t usTuilesMax_ = 0;     // préparation des tuiles la plus longue sur une image (journal)
+  uint32_t usTrafic_ = 0, usTraficMax_ = 0;  // trafic (calcul), total et plus long sur une image
 };

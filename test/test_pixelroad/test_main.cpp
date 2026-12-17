@@ -834,6 +834,39 @@ void test_trafic_freine_derriere_le_joueur() {
   TEST_ASSERT_FLOAT_WITHIN(0.5f, 0, t.voiture(k).v);
 }
 
+// Voiture du trafic = obstacle du tour : choc rapide -2 s et voiture arrêtée, choc lent sans pénalité,
+// rien sans trafic branché
+void test_choc_contre_le_trafic() {
+  static Monde m;
+  m.initialiser(GRAINE);
+  static Trafic t;
+  t.commencer(m, 32, -200);  // même voiture que test_trafic_freine_derriere_le_joueur
+  int k = -1;
+  for (int i = 0; i < MAX_TRAFIC; i++)
+    if (t.voiture(i).active) k = i;
+  if (k < 0) TEST_IGNORE_MESSAGE("pas de voiture au depart de cette graine");
+  const VoitureTrafic v0 = t.voiture(k);
+  // Joueur posé à côté de la voiture du trafic (de travers, sur elle)
+  static Tour tour;
+  tour.commencer(m);
+  tour.placer(v0.x, v0.y, v0.angle);
+  TEST_ASSERT_EQUAL_UINT32(0, tour.collision(v0.x, v0.y, v0.angle));  // route libre sans trafic
+  tour.trafic(&t);
+  const uint32_t cle = tour.collision(v0.x, v0.y, v0.angle + 1.57f);
+  TEST_ASSERT_NOT_EQUAL(0, cle);
+  tour.heurter(cle, 40);
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, DUREE_TOUR_S - PENALITE_S, tour.temps());
+  TEST_ASSERT_TRUE(t.voiture(k).arret > 0);
+  TEST_ASSERT_EQUAL_FLOAT(0, t.voiture(k).v);
+  // Choc lent : pas de pénalité
+  static Tour lent;
+  lent.commencer(m);
+  lent.trafic(&t);
+  lent.placer(v0.x, v0.y, v0.angle);
+  lent.heurter(lent.collision(v0.x, v0.y, v0.angle), 10);
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, DUREE_TOUR_S, lent.temps());
+}
+
 // Marquer : seulement le sol nu d'une tuile prête (ni décor, ni ombre, ni eau), couleur fixe
 // (repasser ne change rien)
 void test_marquer_les_tuiles() {
@@ -1097,6 +1130,7 @@ int main(int, char**) {
   RUN_TEST(test_trafic_roule_sur_la_route);
   RUN_TEST(test_trafic_meme_graine);
   RUN_TEST(test_trafic_freine_derriere_le_joueur);
+  RUN_TEST(test_choc_contre_le_trafic);
   RUN_TEST(test_traces_selon_le_sol);
   RUN_TEST(test_traces_avec_la_conduite);
   RUN_TEST(test_marquer_les_tuiles);

@@ -5,12 +5,14 @@
 //             chrono +10 s ; enchaîner les pièces (moins de COMBO_S entre deux) multiplie les
 //             points (x2 à la 3e, x3 à la 5e) ; collision -2 s (puis délai avant la suivante),
 //             sauf à moins de VITESSE_CHOC_MIN (on touche le garde-corps d'un pont en manœuvrant) ;
-//             l'eau et les objets bloquent la voiture.
+//             l'eau, les objets et les voitures du trafic (si le tour en a un) bloquent la
+//             voiture ; une voiture du trafic touchée s'arrête ARRET_CHOC_S.
 //             Dépannage (Valider ou une tape, seulement juste après avoir touché un obstacle) :
 //             la voiture repart à l'arrêt sur la route dégagée la plus proche, sans perdre de temps.
 //   FINI    : chrono à zéro.
 // La distance parcourue départage les égalités ; le meilleur combo sert au résumé.
 #include "monde.h"
+#include "trafic.h"
 #include "voiture.h"
 
 namespace pixelroad {
@@ -42,6 +44,9 @@ class Tour {
   void commencer(const Monde& monde);
   // Avance de dt secondes (par pas fixes de PAS_S)
   void actualiser(float dt, const Commande& commande);
+  // Trafic qui compte comme un obstacle (nullptr : aucun) ; le jeu le fait avancer lui-même.
+  // Le dépannage ne le regarde pas (les voitures bougent et s'arrêtent devant le joueur)
+  void trafic(Trafic* trafic) { trafic_ = trafic; }
 
   Etat etat() const { return etat_; }
   const Voiture& voiture() const { return voiture_; }
@@ -83,6 +88,8 @@ class Tour {
   void chargerVoisinage(int32_t ci, int32_t cj);
 
   const Monde* monde_ = nullptr;
+  Trafic* trafic_ = nullptr;
+  bool sansTrafic_ = false;  // pendant le dépannage
   Etat etat_ = Etat::ATTENTE;
   Voiture voiture_;
   Sol sol_ = Sol::ROUTE;

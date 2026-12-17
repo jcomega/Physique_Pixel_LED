@@ -186,7 +186,10 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   Trafic (étape 2) : trafic.h (Trafic : 6 voitures au plus autour du joueur, à droite, route au hasard aux
   carrefours sans aller vers un cul-de-sac si possible, tour de l'anneau aux ronds-points, freinent derrière le
   joueur ou une voiture, pas pour celles d'en face ; bloquées 3 s = passent à travers ; touche(), heurtee() ;
-  recherche d'apparition étalée sur 7 images ; COULEURS_TRAFIC). 2a (logique, aperçu Mac) faite, 2b (jeu) à venir
+  recherche d'apparition étalée sur 7 images ; COULEURS_TRAFIC). Dans le jeu : Tour::trafic() = obstacles du tour
+  (même règle de choc, voiture touchée arrêtée 1 s, ignorées par le dépannage), trafic arrêté jusqu'à la première
+  accélération et remis en place à chaque tour, dessiné en 10 x 5 (dessinerVoiture avec échelle et couleur) ;
+  ~0,3 ms par image sur l'ESP32
 - Toile (lib/noyau/toile.h) : Adafruit GFX sur une image RGB565 en mémoire (texte, formes) pour les jeux plein
   écran avant envoyerImage() ; texteContour() = texte lisible sur n'importe quel fond
 - Formats (lib/formats, namespace formats, C++ pur sans allocation, testé en native) : wav.h, melangeur.h, ini.h (LecteurIni,

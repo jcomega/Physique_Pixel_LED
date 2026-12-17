@@ -13,6 +13,7 @@ namespace pixelroad {
 
 namespace {
 constexpr uint32_t CLE_EAU = 0xFFFFFFFFu;
+constexpr uint32_t CLE_TRAFIC = 0xFFFFFF00u;  // + indice de la voiture du trafic
 constexpr float DELAI_CHOC_S = 0.85f;  // pas de nouvelle pénalité pendant ce délai (jeu d'origine)
 
 int32_t caseDe(float v) { return (int32_t)floorf(v / CASE); }
@@ -125,6 +126,8 @@ void Tour::heurter(uint32_t cleObstacle, float vitesse) {
   xContact_ = voiture_.x;
   yContact_ = voiture_.y;
   contactConnu_ = true;
+  if (trafic_ && cleObstacle >= CLE_TRAFIC && cleObstacle < CLE_TRAFIC + MAX_TRAFIC)
+    trafic_->heurtee((int)(cleObstacle - CLE_TRAFIC));  // la voiture touchée s'arrête
   if (cleObstacle == contact_) return;  // toujours le même choc
   contact_ = cleObstacle;  // choc lent : le même contact ne sera pas pénalisé en accélérant ensuite
   if (delaiChoc_ > 0 || vitesse < VITESSE_CHOC_MIN) return;
@@ -141,6 +144,7 @@ bool Tour::depanner() {
   const bool presDuChoc = ex * ex + ey * ey < DEPANNAGE_PRES_DU_CHOC * DEPANNAGE_PRES_DU_CHOC;
   if (tempsDepuisContact_ > DEPANNAGE_APRES_CONTACT_S && !presDuChoc) return false;
   const Voiture v = voiture_;
+  sansTrafic_ = true;
   // Dégagé : la voiture tient dans les 8 directions aussi à MARGE_DEPANNAGE px autour du point,
   // pour avoir la place de tourner en roulant
   auto degage = [this](float x, float y) {
@@ -201,6 +205,7 @@ bool Tour::depanner() {
     pa = d.angle;
   }
   placer(px, py, pa);
+  sansTrafic_ = false;
   contact_ = 0;
   tempsDepuisContact_ = 100;  // un nouveau dépannage demandera un nouveau contact
   contactConnu_ = false;
@@ -266,6 +271,10 @@ uint32_t Tour::collision(float x, float y, float angle) {
         }
       }
     }
+  }
+  if (trafic_ && !sansTrafic_) {
+    const int k = trafic_->touche(x, y, angle, DEMI_LONGUEUR, DEMI_LARGEUR);
+    if (k >= 0) return CLE_TRAFIC + (uint32_t)k;
   }
   return 0;
 }

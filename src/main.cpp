@@ -6,7 +6,8 @@
 // Menu : un jeu à la fois (icône + nom lus sur la SD dans /jeux/<id>/), ◀ ▶ et Valider sur
 // les téléphones. Retour au menu : bouton « Menu » d'un téléphone (avec confirmation).
 // Les jeux sont dans src/jeux/ (registre.cpp = liste du menu).
-// Port série : événements, jeu lancé / quitté ; toutes les 2 s images/s, dessin, bascule, mémoire.
+// Port série : événements, jeu lancé / quitté ; toutes les 2 s images/s, image la plus longue et images
+// de plus de 33 ms, calcul du jeu (moyen et max), dessin, bascule, mémoire.
 #include <Arduino.h>
 
 #include "arene.h"
@@ -145,8 +146,15 @@ void setup() {
 // ----- Boucle : événements, logique, dessin -----
 void loop() {
   static uint32_t precedent = millis(), debutMesure = 0, nbImages = 0, dureeDessin = 0, dureeBascule = 0;
+  static uint32_t dureeCalcul = 0, calculMax = 0;  // jeu->actualiser() (µs)
   const uint32_t maintenant = millis();
   const uint32_t dt = maintenant - precedent;
+  // Saccades : image la plus longue et images de plus de 33 ms (moins de 30 images/s) sur la période
+  static uint32_t imageMax = 0, nbLentes = 0;
+  if (debutMesure) {
+    if (dt > imageMax) imageMax = dt;
+    if (dt > 33) nbLentes++;
+  }
   precedent = maintenant;
 
   noyau::Evenement e;
@@ -166,7 +174,11 @@ void loop() {
     }
   }
   if (jeu) {
+    const uint32_t tc = micros();
     jeu->actualiser(dt);
+    const uint32_t calcul = micros() - tc;
+    dureeCalcul += calcul;
+    if (calcul > calculMax) calculMax = calcul;
     if (jeu->veutQuitter()) quitterJeu();
   }
 
@@ -185,8 +197,9 @@ void loop() {
   nbImages++;
   if (maintenant - debutMesure >= 2000) {
     const noyau::Inclinaison incl = entrees.inclinaison();
-    Serial.printf("[%s] %.1f images/s, dessin %.1f ms, bascule %.1f ms | roulis %.1f, tangage %.1f | %u joueur(s) | ",
+    Serial.printf("[%s] %.1f images/s, max %lu ms, %lu > 33 ms, calcul %.1f ms (max %.1f), dessin %.1f ms, bascule %.1f ms | roulis %.1f, tangage %.1f | %u joueur(s) | ",
                   jeu ? JEUX[indiceJeu].id : "menu", nbImages * 1000.0f / (maintenant - debutMesure),
+                  (unsigned long)imageMax, (unsigned long)nbLentes, dureeCalcul / 1000.0f / nbImages, calculMax / 1000.0f,
                   dureeDessin / 1000.0f / nbImages, dureeBascule / 1000.0f / nbImages, incl.roulis,
                   incl.tangage, reseau.nombreConnectes());
     afficherMemoire();
@@ -195,5 +208,6 @@ void loop() {
     nbImages = 0;
     dureeDessin = 0;
     dureeBascule = 0;
+    imageMax = nbLentes = dureeCalcul = calculMax = 0;
   }
 }

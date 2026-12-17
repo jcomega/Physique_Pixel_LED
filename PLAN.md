@@ -506,6 +506,20 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
       les chemins de 8 px) font des ponts de 14 px : la voiture peut y faire demi-tour. Au
       point de dépannage relevé près d'un pont, 2 orientations sur 16 au lieu de 1 demandent
       une 2e tape (point déplacé de 2 px vers l'eau).
+    - ✅ 2026-12-17 : **fluidité en course** (avant le trafic). Mesures ajoutées sur le port
+      série : image la plus longue et images de plus de 33 ms (toutes les 2 s, main.cpp),
+      calcul du jeu moyen et maximal, préparation des tuiles la plus longue sur une image.
+      Relevé à la télécommande : ~38 images/s mais 5 à 13 images lentes (40 à 60 ms) par 2 s
+      en roulant, aucune à l'arrêt (moteur allumé : le son n'y est pour rien). Cause : la
+      peinture d'une tuile, faite d'un coup (15 à 30 ms ; surtout les ombres portées). Elle
+      est maintenant découpée en petits morceaux (`PeintureTuile`, même résultat pixel pour
+      pixel, test native). Avec le budget de 4 ms, la préparation suivait moins bien (le
+      débordement de l'ancienne peinture lui donnait du temps) : urgences à fond en ligne
+      droite ; simulation sur le Mac à 62 et 75 px/s, puis budget passé à 6 ms. Résultat sur
+      la carte : 2 urgences (au lieu de 134), image la plus longue de chaque période de 2 s
+      sous 45 ms dans 90 % des cas (pire 68 ms, au lieu de 108 et 187), ~36 images/s ; plus
+      fluide à l'œil. Reste : un morceau de 8 à 16 ms par tuile (sans doute la préparation des
+      routes de la tuile, `ZoneSol::preparer`, ou l'ombre d'un grand bâtiment).
 
 ### Configuration de l'écran (décidée le 2026-12-06)
 

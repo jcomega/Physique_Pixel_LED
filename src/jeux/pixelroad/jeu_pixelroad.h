@@ -105,4 +105,5 @@ class JeuPixelRoad : public noyau::Jeu {
   uint32_t usTuiles_ = 0, usUrgence_ = 0, nbUrgences_ = 0, finiesAvant_ = 0;
   uint32_t usAssemblage_ = 0, usEnvoi_ = 0;
   uint32_t usRechercheMax_ = 0;  // recherche de la pièce la plus proche, par image (journal)
+  uint32_t usTuilesMax_ = 0;     // préparation des tuiles la plus longue sur une image (journal)
 };

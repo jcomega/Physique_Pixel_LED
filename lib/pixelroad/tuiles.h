@@ -8,7 +8,8 @@
 // (exiger()). Le jeu alloue la mémoire (tailleMemoire()) une fois, dans l'arène.
 //
 // Étapes d'une tuile : lignes de sol 0 à COTE_SOL - 1 (une marge de 1 px autour de la case,
-// pour voir les bords des routes et de l'eau), puis peinture (couleurs, bords, décor).
+// pour voir les bords des routes et de l'eau), puis peinture (couleurs, bords, décor), elle
+// aussi en petits morceaux (PeintureTuile) : d'un coup, elle prenait 15 à 30 ms sur l'ESP32.
 #include <cstddef>
 #include <cstdint>
 
@@ -37,8 +38,35 @@ void couleursEau(float t, uint16_t couleurs[4]);
 void copierAvecEau(uint16_t* dest, const uint16_t* source, int n, const uint16_t couleurs[4]);
 
 // Peint la case (i, j) dans pixels (CASE x CASE) à partir de son sol (COTE_SOL x COTE_SOL,
-// marge comprise, valeurs de Sol) : couleurs du sol, bords, puis décor
+// marge comprise, valeurs de Sol) : couleurs du sol, bords, puis décor (tous les morceaux de
+// PeintureTuile d'un coup)
 void peindreTuile(const Monde& monde, int32_t i, int32_t j, const uint8_t* sols, uint16_t* pixels);
+
+// Peinture d'une case en petits morceaux (quelques ms au plus sur l'ESP32 chacun) : sol par bandes
+// de LIGNES_PEINTES_PAR_MORCEAU lignes, ombres portées un objet à la fois (le sien et ceux des cases
+// voisines en haut et à gauche), assombrissement, puis décor un objet à la fois. Même résultat
+// que d'un coup. sols et pixels doivent rester les mêmes jusqu'à la fin
+constexpr int LIGNES_PEINTES_PAR_MORCEAU = 16;
+class PeintureTuile {
+ public:
+  void commencer(const Monde& monde, int32_t i, int32_t j);
+  // Un morceau ; true quand la tuile est finie
+  bool morceau(const uint8_t* sols, uint16_t* pixels);
+  bool pour(int32_t i, int32_t j) const { return etape_ != FINIE && i_ == i && j_ == j; }
+  void abandonner() { etape_ = FINIE; }  // sa tuile est à refaire (place reprise, nouveau monde)
+
+ private:
+  enum Etape : uint8_t { SOL, OMBRES, ASSOMBRIR, DECOR, FINIE };
+  const Monde* monde_ = nullptr;
+  int32_t i_ = 0, j_ = 0;
+  Etape etape_ = FINIE;
+  int ligne_ = 0;    // SOL : prochaine ligne
+  int voisine_ = 0;  // OMBRES : case 0 à 3 (di, dj de -1 à 0)
+  int objet_ = 0;    // OMBRES, DECOR : prochain objet de objets_
+  int nbObjets_ = -1;  // objets_ de la case en cours (-1 : pas encore lus)
+  Objet objets_[MAX_OBJETS];
+  uint8_t masque_[CASE * CASE / 8];  // pixels à assombrir (chacun une seule fois)
+};
 
 // Trace de pneu (voir effets.h) : légère (neige, sable, dérapage hors route) ou gomme (route)
 enum class GenreTrace : uint8_t { AUCUNE, LEGERE, GOMME };
@@ -83,10 +111,13 @@ class Tuiles {
   Tuile* trouver(int32_t i, int32_t j) const;
   Tuile* place(int32_t i, int32_t j);  // emplacement pour (i, j) : libre ou hors de la fenêtre
   bool dansFenetre(int32_t i, int32_t j) const;
-  void morceau(Tuile& t);              // une étape (quelques lignes de sol ou la peinture)
+  void morceau(Tuile& t);              // une étape (quelques lignes de sol ou un morceau de peinture)
 
   const Monde* monde_ = nullptr;
   ZoneSol zone_;  // sol de la tuile en cours (préparé une fois pour toute la tuile)
+  // Peinture en cours : finie avant d'en commencer une autre (avancer() la reprend d'abord) ;
+  // exiger() d'une autre tuile la peint d'un coup à part
+  PeintureTuile peinture_;
   Tuile* tuiles_ = nullptr;
   int32_t ci_ = 0, cj_ = 0;
   uint32_t nbFinies_ = 0;

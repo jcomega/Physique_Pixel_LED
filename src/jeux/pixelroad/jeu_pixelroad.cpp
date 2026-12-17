@@ -21,7 +21,7 @@ constexpr float ANGLE_MAX = 15.0f, ZONE_MORTE = 2.0f;
 constexpr float ECART_BRAQUAGE = 0.5f;
 constexpr float PI_F = 3.14159265f;
 // Préparation des tuiles en avance : temps donné à chaque image, point visé devant la voiture
-constexpr uint32_t BUDGET_TUILES_US = 4000;
+constexpr uint32_t BUDGET_TUILES_US = 6000;  // 4 ms : trop juste à fond en ligne droite (urgences) depuis la peinture en morceaux
 constexpr float AVANCE_S = 0.8f;
 constexpr uint32_t PERIODE_JOURNAL_MS = 2000;
 constexpr int RAYON_RECHERCHE = 4;          // cases de 64 px autour de la voiture
@@ -383,7 +383,9 @@ void JeuPixelRoad::preparerTuiles() {
   const float vx = camera_.x() + v.vx * AVANCE_S, vy = camera_.y() + v.vy * AVANCE_S;
   while (micros() - t1 < BUDGET_TUILES_US && tuiles_.avancer(vx, vy)) {
   }
-  usTuiles_ += micros() - t0;
+  const uint32_t us = micros() - t0;
+  usTuiles_ += us;
+  if (us > usTuilesMax_) usTuilesMax_ = us;
 }
 
 void JeuPixelRoad::dessiner() {
@@ -655,12 +657,13 @@ void JeuPixelRoad::journal() {
   const uint32_t finies = tuiles_.nbFinies() - finiesAvant_;
   const Voiture& v = tour_.voiture();
   Serial.printf(
-      "[pixelroad] tuiles : %lu faites, %.1f ms chacune, %.1f ms/image dont urgences %lu (%.1f ms) | "
+      "[pixelroad] tuiles : %lu faites, %.1f ms chacune, %.1f ms/image (max %.1f) dont urgences %lu (%.1f ms) | "
       "assemblage %.2f ms, envoi %.1f ms, fleche %.2f ms max | x %.0f y %.0f, %.0f px/s, %s\n",
       (unsigned long)finies, finies ? usTuiles_ / 1000.0f / finies : 0.0f, usTuiles_ / 1000.0f / nbImages_,
+      usTuilesMax_ / 1000.0f,
       (unsigned long)nbUrgences_, usUrgence_ / 1000.0f, usAssemblage_ / 1000.0f / nbImages_,
       usEnvoi_ / 1000.0f / nbImages_, usRechercheMax_ / 1000.0f, v.x, v.y, sqrtf(v.vx * v.vx + v.vy * v.vy), NOMS_SOL[(int)tour_.sol()]);
   debutMesure_ = maintenant;
   finiesAvant_ = tuiles_.nbFinies();
-  nbImages_ = usTuiles_ = usUrgence_ = nbUrgences_ = usAssemblage_ = usEnvoi_ = usRechercheMax_ = 0;
+  nbImages_ = usTuiles_ = usUrgence_ = nbUrgences_ = usAssemblage_ = usEnvoi_ = usRechercheMax_ = usTuilesMax_ = 0;
 }

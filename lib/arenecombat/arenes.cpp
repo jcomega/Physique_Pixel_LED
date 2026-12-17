@@ -15,12 +15,13 @@ namespace arenecombat {
 
 using pixelroad::hacher;
 using pixelroad::Objet;
+using pixelroad::rgb565;
 using pixelroad::Sol;
 
 namespace {
 constexpr uint32_t SEL_SORTIE = 0xA7E;
-constexpr float PI_F = 3.14159265f;
 constexpr int N = COTE_GRILLE;
+constexpr float DEMI_CELLULE = PAS_GRILLE / 2.0f;
 
 Bord oppose(Bord b) { return (Bord)((b + 2) & 3); }
 
@@ -48,26 +49,22 @@ void pointOuverture(const Ouverture& o, float& x, float& y) {
 
 bool dansOuverture(const Ouverture& o, float le) { return fabsf(le - o.centre) <= LARGEUR_OUVERTURE / 2.0f; }
 
-// Cellule libre (hors grille : libre, c'est l'arène voisine)
-bool libreCellule(const uint8_t* g, int x, int y) {
-  if (x < 0 || y < 0 || x >= N || y >= N) return true;
-  return g[y * N + x] == LIBRE || g[y * N + x] == PISTE;
+// Cellule où passe une voiture pendant la recherche du passage (hors grille : l'arène voisine ;
+// la barrière de l'entrée compte comme ouverte : c'est par là qu'on arrive)
+bool passable(uint8_t c) { return c == LIBRE || c == PISTE || c == BARRIERE; }
+bool passableEn(const uint8_t* g, int x, int y) {
+  return x < 0 || y < 0 || x >= N || y >= N || passable(g[y * N + x]);
+}
+// Cellule où une voiture peut être posée
+bool posable(const uint8_t* g, int x, int y) {
+  return x >= 0 && y >= 0 && x < N && y < N && (g[y * N + x] == LIBRE || g[y * N + x] == PISTE);
 }
 
-// Assez de place pour une voiture : la cellule et celles à DEGAGEMENT autour
-bool large(const uint8_t* g, int x, int y) {
-  for (int b = -DEGAGEMENT; b <= DEGAGEMENT; b++)
-    for (int a = -DEGAGEMENT; a <= DEGAGEMENT; a++)
-      if (!libreCellule(g, x + a, y + b)) return false;
-  return true;
-}
-
-// Cellules du bord b dans l'ouverture o (sur la première rangée intérieure)
+// Cellules du bord dans l'ouverture o (sur la première rangée intérieure)
 int cellulesOuverture(const Ouverture& o, int* xs, int* ys) {
   int n = 0;
   for (int k = 0; k < N; k++) {
-    const float le = k * PAS_GRILLE + PAS_GRILLE / 2.0f;
-    if (!dansOuverture(o, le)) continue;
+    if (!dansOuverture(o, k * PAS_GRILLE + DEMI_CELLULE)) continue;
     switch (o.bord) {
       case HAUT: xs[n] = k; ys[n] = 0; break;
       case DROITE: xs[n] = N - 1; ys[n] = k; break;
@@ -79,47 +76,51 @@ int cellulesOuverture(const Ouverture& o, int* xs, int* ys) {
   return n;
 }
 
-// Eau et objets bloquants (ne dépendent pas des ouvertures : calculés une fois par arène)
-void remplirSol(const Monde& m, Arene& a) {
-  const float x0 = a.x0(), y0 = a.y0();
-  for (int gy = 0; gy < N; gy++)
-    for (int gx = 0; gx < N; gx++)
-      a.grille[gy * N + gx] =
-          m.sol(x0 + gx * PAS_GRILLE + PAS_GRILLE / 2.0f, y0 + gy * PAS_GRILLE + PAS_GRILLE / 2.0f) == Sol::EAU ? EAU : LIBRE;
-  // Objets bloquants des cases de l'arène et de leurs voisines (ils peuvent déborder)
-  Objet objets[pixelroad::MAX_OBJETS];
-  for (int32_t j = a.cj - 1; j <= a.cj + CASES_ARENE; j++)
-    for (int32_t i = a.ci - 1; i <= a.ci + CASES_ARENE; i++) {
-      const int n = m.objets(i, j, objets);
-      for (int k = 0; k < n; k++) {
-        const Objet& o = objets[k];
-        if (!o.bloquant) continue;
-        const float r = fmaxf(o.demiL, o.demiH);
-        const int gx0 = (int)floorf((o.x - x0 - r) / PAS_GRILLE), gx1 = (int)floorf((o.x - x0 + r) / PAS_GRILLE);
-        const int gy0 = (int)floorf((o.y - y0 - r) / PAS_GRILLE), gy1 = (int)floorf((o.y - y0 + r) / PAS_GRILLE);
-        for (int gy = gy0 < 0 ? 0 : gy0; gy <= gy1 && gy < N; gy++)
-          for (int gx = gx0 < 0 ? 0 : gx0; gx <= gx1 && gx < N; gx++) {
-            const float dx = x0 + gx * PAS_GRILLE + PAS_GRILLE / 2.0f - o.x, dy = y0 + gy * PAS_GRILLE + PAS_GRILLE / 2.0f - o.y;
-            const bool dedans = o.rond ? dx * dx + dy * dy < o.demiL * o.demiL : fabsf(dx) < o.demiL && fabsf(dy) < o.demiH;
-            if (dedans) a.grille[gy * N + gx] = OBJET;
-          }
-      }
-    }
+// Eau de la rangée gy de cellules
+void rangeeSol(const Monde& m, const Arene& a, int gy, uint8_t* sol) {
+  const float x0 = a.x0(), y = a.y0() + gy * PAS_GRILLE + DEMI_CELLULE;
+  for (int gx = 0; gx < N; gx++)
+    sol[gy * N + gx] = m.sol(x0 + gx * PAS_GRILLE + DEMI_CELLULE, y) == Sol::EAU ? EAU : LIBRE;
 }
 
-// Murs : à moins de EPAISSEUR_MUR px d'un bord, sauf dans l'entrée et la sortie
+// Objets bloquants de la case (i, j) (celles de l'arène et leurs voisines : ils peuvent déborder)
+void objetsCase(const Monde& m, const Arene& a, int32_t i, int32_t j, uint8_t* sol) {
+  const float x0 = a.x0(), y0 = a.y0();
+  Objet objets[pixelroad::MAX_OBJETS];
+  const int n = m.objets(i, j, objets);
+  for (int k = 0; k < n; k++) {
+    const Objet& o = objets[k];
+    if (!o.bloquant) continue;
+    const float r = fmaxf(o.demiL, o.demiH);
+    const int gx0 = (int)floorf((o.x - x0 - r) / PAS_GRILLE), gx1 = (int)floorf((o.x - x0 + r) / PAS_GRILLE);
+    const int gy0 = (int)floorf((o.y - y0 - r) / PAS_GRILLE), gy1 = (int)floorf((o.y - y0 + r) / PAS_GRILLE);
+    for (int gy = gy0 < 0 ? 0 : gy0; gy <= gy1 && gy < N; gy++)
+      for (int gx = gx0 < 0 ? 0 : gx0; gx <= gx1 && gx < N; gx++) {
+        const float dx = x0 + gx * PAS_GRILLE + DEMI_CELLULE - o.x, dy = y0 + gy * PAS_GRILLE + DEMI_CELLULE - o.y;
+        const bool dedans = o.rond ? dx * dx + dy * dy < o.demiL * o.demiL : fabsf(dx) < o.demiL && fabsf(dy) < o.demiH;
+        if (dedans) sol[gy * N + gx] = OBJET;
+      }
+  }
+}
+
+// Murs : à moins de EPAISSEUR_MUR px d'un bord, sauf dans la sortie ; barrière dans l'entrée
 void poserMurs(Arene& a) {
   for (int gy = 0; gy < N; gy++)
     for (int gx = 0; gx < N; gx++) {
-      const float lx = gx * PAS_GRILLE + PAS_GRILLE / 2.0f, ly = gy * PAS_GRILLE + PAS_GRILLE / 2.0f;
-      const bool murG = lx < EPAISSEUR_MUR, murD = lx > COTE_ARENE - EPAISSEUR_MUR;
-      const bool murH = ly < EPAISSEUR_MUR, murB = ly > COTE_ARENE - EPAISSEUR_MUR;
-      auto ouvert = [&](Bord b, float le) {
-        return (a.entree.bord == b && dansOuverture(a.entree, le)) || (a.sortie.bord == b && dansOuverture(a.sortie, le));
-      };
-      if ((murG && !ouvert(GAUCHE, ly)) || (murD && !ouvert(DROITE, ly)) || (murH && !ouvert(HAUT, lx)) ||
-          (murB && !ouvert(BAS, lx)))
-        a.grille[gy * N + gx] = MUR;
+      const float lx = gx * PAS_GRILLE + DEMI_CELLULE, ly = gy * PAS_GRILLE + DEMI_CELLULE;
+      Bord b;
+      float le;
+      if (lx < EPAISSEUR_MUR) b = GAUCHE, le = ly;
+      else if (lx > COTE_ARENE - EPAISSEUR_MUR) b = DROITE, le = ly;
+      else if (ly < EPAISSEUR_MUR) b = HAUT, le = lx;
+      else if (ly > COTE_ARENE - EPAISSEUR_MUR) b = BAS, le = lx;
+      else continue;
+      uint8_t& c = a.grille[gy * N + gx];
+      // Coins : deux bords à la fois, toujours du mur
+      const bool coin = (lx < EPAISSEUR_MUR || lx > COTE_ARENE - EPAISSEUR_MUR) &&
+                        (ly < EPAISSEUR_MUR || ly > COTE_ARENE - EPAISSEUR_MUR);
+      if (!coin && a.sortie.bord == b && dansOuverture(a.sortie, le)) continue;
+      c = (!coin && a.entree.bord == b && dansOuverture(a.entree, le)) ? BARRIERE : MUR;
     }
 }
 
@@ -134,8 +135,8 @@ void tracerPiste(Arene& a) {
   for (int gy = 0; gy < N; gy++)
     for (int gx = 0; gx < N; gx++) {
       uint8_t& c = a.grille[gy * N + gx];
-      if (c == MUR) continue;
-      const float px = gx * PAS_GRILLE + PAS_GRILLE / 2.0f, py = gy * PAS_GRILLE + PAS_GRILLE / 2.0f;
+      if (c == MUR || c == BARRIERE) continue;
+      const float px = gx * PAS_GRILLE + DEMI_CELLULE, py = gy * PAS_GRILLE + DEMI_CELLULE;
       for (const auto& s : segments) {
         const float vx = s[2] - s[0], vy = s[3] - s[1], l2 = vx * vx + vy * vy;
         float t = l2 > 0 ? ((px - s[0]) * vx + (py - s[1]) * vy) / l2 : 0;
@@ -150,12 +151,35 @@ void tracerPiste(Arene& a) {
   a.piste = true;
 }
 
+// Cellules où une voiture tient (elle et DEGAGEMENT cellules autour passables) : érosion
+// séparable (rangées puis colonnes), bien plus rapide que de tout regarder pour chaque cellule
+uint8_t large[N * N];
+void calculerLarge(const uint8_t* g) {
+  static uint8_t rangees[N * N];
+  for (int y = 0; y < N; y++)
+    for (int x = 0; x < N; x++) {
+      bool ok = true;
+      for (int a = -DEGAGEMENT; a <= DEGAGEMENT && ok; a++) ok = passableEn(g, x + a, y);
+      rangees[y * N + x] = ok;
+    }
+  for (int y = 0; y < N; y++)
+    for (int x = 0; x < N; x++) {
+      bool ok = true;
+      for (int b = -DEGAGEMENT; b <= DEGAGEMENT && ok; b++) {
+        const int v = y + b;
+        ok = v < 0 || v >= N || rangees[v * N + x];
+      }
+      large[y * N + x] = ok;
+    }
+}
+
 // Cellules atteintes depuis l'entrée par une voiture (parcours en largeur sur les cellules
 // assez larges) ; true si la sortie est atteinte
 uint8_t atteint[N * N];
 bool parcourirDepuisEntree(const Arene& a) {
   static int16_t file[N * N];
   static uint8_t vu[N * N];
+  calculerLarge(a.grille);
   memset(vu, 0, sizeof(vu));
   memset(atteint, 0, sizeof(atteint));
   int xs[N], ys[N];
@@ -164,7 +188,7 @@ bool parcourirDepuisEntree(const Arene& a) {
   for (int k = 0; k < ne; k++) {
     const int c = ys[k] * N + xs[k];
     vu[c] = 1;
-    if (large(a.grille, xs[k], ys[k])) file[fin++] = (int16_t)c;
+    if (large[c]) file[fin++] = (int16_t)c;
   }
   int sx[N], sy[N];
   const int ns = cellulesOuverture(a.sortie, sx, sy);
@@ -173,14 +197,14 @@ bool parcourirDepuisEntree(const Arene& a) {
     const int k = file[debut++];
     const int x = k % N, y = k / N;
     atteint[k] = 1;
-    for (int s = 0; s < ns; s++)
+    for (int s = 0; s < ns && !sortie; s++)
       if (sx[s] == x && sy[s] == y) sortie = true;
     const int voisins[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
     for (const auto& v : voisins) {
       const int nx = x + v[0], ny = y + v[1];
       if (nx < 0 || ny < 0 || nx >= N || ny >= N || vu[ny * N + nx]) continue;
       vu[ny * N + nx] = 1;
-      if (large(a.grille, nx, ny)) file[fin++] = (int16_t)(ny * N + nx);
+      if (large[ny * N + nx]) file[fin++] = (int16_t)(ny * N + nx);
     }
   }
   return sortie;
@@ -194,9 +218,15 @@ bool placeLibre(const Arene& a, float lx, float ly, float dx, float dy, float tx
   for (int l = -6; l <= 6; l += 2)
     for (int t = -4; t <= 4; t += 2) {
       const float x = lx + dx * l + tx * t, y = ly + dy * l + ty * t;
-      if (!libreCellule(a.grille, (int)floorf(x / PAS_GRILLE), (int)floorf(y / PAS_GRILLE))) return false;
+      if (!posable(a.grille, (int)floorf(x / PAS_GRILLE), (int)floorf(y / PAS_GRILLE))) return false;
     }
   return true;
+}
+
+void poser(const Arene& a, Place& p, float lx, float ly, float dx, float dy) {
+  p.x = a.x0() + lx;
+  p.y = a.y0() + ly;
+  p.angle = atan2f(dx, -dy);
 }
 
 // Places de départ : devant l'entrée, côte à côte à ECART px, tournées vers l'intérieur ;
@@ -219,14 +249,30 @@ bool placerDeparts(Arene& a) {
         libres = placeLibre(a, lx[k], ly[k], dx, dy, tx, ty);
       }
       if (!libres) continue;
-      for (int k = 0; k < 2; k++) {
-        a.departs[k].x = a.x0() + lx[k];
-        a.departs[k].y = a.y0() + ly[k];
-        a.departs[k].angle = atan2f(dx, -dy);
-      }
+      for (int k = 0; k < 2; k++) poser(a, a.departs[k], lx[k], ly[k], dx, dy);
       return true;
     }
   return false;
+}
+
+// Places d'arrivée : le fuyard à ~AVANCE_FUYARD px de l'entrée, le poursuivant ECART_POURSUIVANT
+// px derrière lui, l'un derrière l'autre ; sinon les places de départ
+void placerArrivees(Arene& a) {
+  float ex, ey, dx, dy, tx, ty;
+  pointOuverture(a.entree, ex, ey);
+  directions(a.entree.bord, dx, dy, tx, ty);
+  const int decalages[7] = {0, -4, 4, -8, 8, -12, 12};
+  for (int p = (int)AVANCE_FUYARD; p <= (int)AVANCE_FUYARD + 20; p += 2)
+    for (int d : decalages) {
+      const float fx = ex + dx * p + tx * d, fy = ey + dy * p + ty * d;
+      const float px = fx - dx * ECART_POURSUIVANT, py = fy - dy * ECART_POURSUIVANT;
+      if (!placeLibre(a, fx, fy, dx, dy, tx, ty) || !placeLibre(a, px, py, dx, dy, tx, ty)) continue;
+      poser(a, a.arrivees[0], fx, fy, dx, dy);
+      poser(a, a.arrivees[1], px, py, dx, dy);
+      return;
+    }
+  a.arrivees[0] = a.departs[0];
+  a.arrivees[1] = a.departs[1];
 }
 
 // Clairière de terre devant l'entrée (quand aucune place de départ n'est libre)
@@ -237,8 +283,8 @@ void degagerEntree(Arene& a) {
   for (int gy = 0; gy < N; gy++)
     for (int gx = 0; gx < N; gx++) {
       uint8_t& c = a.grille[gy * N + gx];
-      if (c == MUR) continue;
-      const float px = gx * PAS_GRILLE + PAS_GRILLE / 2.0f - ex, py = gy * PAS_GRILLE + PAS_GRILLE / 2.0f - ey;
+      if (c == MUR || c == BARRIERE) continue;
+      const float px = gx * PAS_GRILLE + DEMI_CELLULE - ex, py = gy * PAS_GRILLE + DEMI_CELLULE - ey;
       const float l = px * dx + py * dy, t = px * tx + py * ty;
       if (l >= 0 && l <= 30 && fabsf(t) <= 14) c = PISTE;
     }
@@ -252,9 +298,38 @@ Cellule Arene::cellule(float x, float y) const {
   return (Cellule)grille[gy * N + gx];
 }
 
+bool Arene::sorti(float x, float y) const {
+  const float lx = x - x0(), ly = y - y0();
+  switch (sortie.bord) {
+    case HAUT: return ly < 0;
+    case DROITE: return lx >= COTE_ARENE;
+    case BAS: return ly >= COTE_ARENE;
+    default: return lx < 0;
+  }
+}
+
+bool Arene::libre(float x, float y) const {
+  const float lx = x - x0(), ly = y - y0();
+  if (lx >= 0 && ly >= 0 && lx < COTE_ARENE && ly < COTE_ARENE) {
+    const uint8_t c = grille[(int)(ly / PAS_GRILLE) * N + (int)(lx / PAS_GRILLE)];
+    return c == LIBRE || c == PISTE;
+  }
+  // Dehors : seulement dans le prolongement de la sortie
+  float profondeur, le;
+  switch (sortie.bord) {
+    case HAUT: profondeur = -ly, le = lx; break;
+    case DROITE: profondeur = lx - COTE_ARENE, le = ly; break;
+    case BAS: profondeur = ly - COTE_ARENE, le = lx; break;
+    default: profondeur = -lx, le = ly; break;
+  }
+  return profondeur >= -1 && profondeur < PROFONDEUR_SORTIE && dansOuverture(sortie, le);
+}
+
 bool passage(const Arene& a) { return parcourirDepuisEntree(a); }
 
-void preparerArene(const Monde& monde, uint32_t graine, const Arene* precedente, Arene& a) {
+void PreparationArene::commencer(const Monde& monde, uint32_t graine, const Arene* precedente, Arene& a) {
+  monde_ = &monde;
+  a_ = &a;
   // Position et entrée : collée à la sortie de la précédente
   Bord marche = DROITE;  // sens du déplacement d'une arène à la suivante
   if (!precedente) {
@@ -271,57 +346,87 @@ void preparerArene(const Monde& monde, uint32_t graine, const Arene* precedente,
     a.entree.bord = oppose(marche);
     a.entree.centre = precedente->sortie.centre;
   }
+  a.piste = false;
   // Sorties permises : à droite, ou dans le même sens vertical (après une marche à droite : en
-  // haut ou en bas) ; jamais à gauche : on ne repasse jamais par une arène déjà traversée
+  // haut ou en bas) ; jamais à gauche : on ne repasse jamais par une arène déjà traversée.
+  // Ordre au hasard des bords, puis 3 positions par bord
   Bord permis[3];
   int nb = 0;
   permis[nb++] = DROITE;
   if (marche == DROITE || marche == HAUT) permis[nb++] = HAUT;
   if (marche == DROITE || marche == BAS) permis[nb++] = BAS;
-  // Ordre au hasard des bords, puis 3 positions par bord
   const uint32_t h = hacher(graine ^ SEL_SORTIE, a.numero, 0, 1);
   const int decalage = (int)(h % (uint32_t)nb);
   const int base = 28 + (int)((h >> 8) % 73u);  // 28 à 100
   const int positions[3] = {base, COTE_ARENE / 2, COTE_ARENE - base};
-  static uint8_t sol[COTE_GRILLE * COTE_GRILLE];
-  remplirSol(monde, a);
-  memcpy(sol, a.grille, sizeof(sol));
-  bool trouve = false;
-  Ouverture premiere;
-  for (int b = 0; b < nb && !trouve; b++)
-    for (int p = 0; p < 3 && !trouve; p++) {
-      a.sortie.bord = permis[(b + decalage) % nb];
-      a.sortie.centre = positions[p];
-      if (b == 0 && p == 0) premiere = a.sortie;
-      a.piste = false;
-      memcpy(a.grille, sol, sizeof(sol));
-      poserMurs(a);
-      trouve = parcourirDepuisEntree(a);
+  nbCandidats_ = 0;
+  for (int b = 0; b < nb; b++)
+    for (int p = 0; p < 3; p++) {
+      candidats_[nbCandidats_].bord = permis[(b + decalage) % nb];
+      candidats_[nbCandidats_++].centre = positions[p];
     }
-  if (!trouve) {
-    // Pas de passage naturel : piste de terre vers la première sortie tirée
-    a.sortie = premiere;
-    memcpy(a.grille, sol, sizeof(sol));
-    poserMurs(a);
-    tracerPiste(a);
-    parcourirDepuisEntree(a);
-  }
-  // Places de départ (ne dépendent que de l'entrée) ; sinon clairière devant l'entrée
-  if (!placerDeparts(a)) {
-    degagerEntree(a);
-    parcourirDepuisEntree(a);
-    placerDeparts(a);
+  etape_ = Etape::SOL;
+  rang_ = 0;
+}
+
+bool PreparationArene::avancer() {
+  Arene& a = *a_;
+  switch (etape_) {
+    case Etape::SOL:
+      rangeeSol(*monde_, a, rang_, sol_);
+      if (++rang_ == N) etape_ = Etape::OBJETS, rang_ = 0;
+      return false;
+    case Etape::OBJETS: {
+      constexpr int COTE = CASES_ARENE + 2;  // cases de l'arène et leurs voisines
+      objetsCase(*monde_, a, a.ci - 1 + rang_ % COTE, a.cj - 1 + rang_ / COTE, sol_);
+      if (++rang_ == COTE * COTE) etape_ = Etape::SORTIES, rang_ = 0;
+      return false;
+    }
+    case Etape::SORTIES:
+      // Une sortie essayée par appel ; aucune : piste de terre vers la première
+      a.sortie = candidats_[rang_ < nbCandidats_ ? rang_ : 0];
+      memcpy(a.grille, sol_, sizeof(sol_));
+      poserMurs(a);
+      if (rang_ >= nbCandidats_) {
+        tracerPiste(a);
+        etape_ = Etape::PLACES;
+      } else if (parcourirDepuisEntree(a)) {
+        etape_ = Etape::PLACES;
+      } else {
+        rang_++;
+      }
+      return false;
+    case Etape::PLACES:
+      // Places de départ (ne dépendent que de l'entrée) ; sinon clairière devant l'entrée
+      parcourirDepuisEntree(a);
+      if (!placerDeparts(a)) {
+        degagerEntree(a);
+        parcourirDepuisEntree(a);
+        placerDeparts(a);
+      }
+      placerArrivees(a);
+      etape_ = Etape::FINI;
+      return true;
+    default:
+      return true;
   }
 }
 
+void preparerArene(const Monde& monde, uint32_t graine, const Arene* precedente, Arene& a) {
+  static PreparationArene p;
+  p.commencer(monde, graine, precedente, a);
+  p.finir();
+}
+
 namespace {
-using pixelroad::rgb565;
 // Mur de béton : de l'extérieur vers l'intérieur (4 px), joints tous les 8 px
 constexpr uint16_t MUR_TEINTES[EPAISSEUR_MUR] = {rgb565(70, 70, 78), rgb565(120, 120, 128), rgb565(150, 150, 158),
                                                  rgb565(190, 190, 196)};
 constexpr uint16_t MUR_JOINT = rgb565(90, 90, 98), MUR_BOUT = rgb565(50, 50, 58);
+constexpr uint16_t BARRIERE_JAUNE = rgb565(240, 200, 30), BARRIERE_NOIRE = rgb565(30, 30, 34);
 constexpr uint16_t TERRE[3] = {rgb565(120, 95, 60), rgb565(106, 84, 53), rgb565(134, 107, 68)};
 constexpr uint16_t PLANCHE = rgb565(150, 118, 84), PLANCHE_JOINT = rgb565(110, 84, 58), GARDE_CORPS = rgb565(70, 55, 40);
+constexpr uint16_t CHEVRON_VIF = rgb565(255, 220, 40), CHEVRON_SOMBRE = rgb565(130, 100, 20);
 }  // namespace
 
 void peindreArene(const Arene& a, int32_t i, int32_t j, uint16_t* pixels) {
@@ -332,17 +437,17 @@ void peindreArene(const Arene& a, int32_t i, int32_t j, uint16_t* pixels) {
       if (lx < 0 || ly < 0 || lx >= COTE_ARENE || ly >= COTE_ARENE) continue;
       uint16_t& p = pixels[y * CASE + x];
       const uint8_t c = a.grille[(ly / PAS_GRILLE) * N + lx / PAS_GRILLE];
-      if (c == MUR) {
+      if (c == BARRIERE) {
+        p = ((lx + ly) / 3) & 1 ? BARRIERE_NOIRE : BARRIERE_JAUNE;  // rayures en biais
+      } else if (c == MUR) {
         // Distance au bord extérieur et position le long du mur (du mur le plus proche)
         const int d[4] = {ly, COTE_ARENE - 1 - lx, COTE_ARENE - 1 - ly, lx};
         int b = 0;
         for (int k = 1; k < 4; k++)
           if (d[k] < d[b]) b = k;
         const int le = (b == HAUT || b == BAS) ? lx : ly;
-        const Ouverture* o = nullptr;
-        if (a.entree.bord == b) o = &a.entree;
-        if (a.sortie.bord == b && (!o || std::abs(le - a.sortie.centre) < std::abs(le - o->centre))) o = &a.sortie;
-        const bool bout = o && fabsf(le + 0.5f - o->centre) <= LARGEUR_OUVERTURE / 2.0f + PAS_GRILLE;
+        const bool bout = a.sortie.bord == b && std::abs(2 * le + 1 - 2 * a.sortie.centre) <=
+                                                    LARGEUR_OUVERTURE + 2 * PAS_GRILLE;
         p = bout ? MUR_BOUT : (le % 8 == 0 && d[b] > 0) ? MUR_JOINT : MUR_TEINTES[d[b] < EPAISSEUR_MUR ? d[b] : EPAISSEUR_MUR - 1];
       } else if (c == PISTE) {
         if (pixelroad::estEau(p)) {
@@ -357,6 +462,25 @@ void peindreArene(const Arene& a, int32_t i, int32_t j, uint16_t* pixels) {
         }
       }
     }
+}
+
+void dessinerSortie(const Arene& a, uint16_t* image, int largeur, int hauteur, int32_t ox, int32_t oy, int phase) {
+  // 3 chevrons pointés vers la sortie, à 8, 16 et 24 px du bord ; celui qui est vif avance vers la sortie
+  float sx, sy, dx, dy, tx, ty;
+  pointOuverture(a.sortie, sx, sy);
+  directions(a.sortie.bord, dx, dy, tx, ty);  // (dx, dy) : vers l'intérieur
+  constexpr int RANGS = 3, DEMI = 6;
+  for (int k = 0; k < RANGS; k++) {
+    const uint16_t couleur = (RANGS - 1 - k) == phase % RANGS ? CHEVRON_VIF : CHEVRON_SOMBRE;
+    const float u0 = 8.0f * (k + 1);  // profondeur de la pointe
+    for (int t = -DEMI; t <= DEMI; t++)
+      for (int e = 0; e < 2; e++) {
+        const float u = u0 + fabsf((float)t) * 0.7f + e;
+        const int px = (int)floorf(a.x0() + sx + dx * u + tx * t) - ox;
+        const int py = (int)floorf(a.y0() + sy + dy * u + ty * t) - oy;
+        if (px >= 0 && py >= 0 && px < largeur && py < hauteur) image[py * largeur + px] = couleur;
+      }
+  }
 }
 
 }  // namespace arenecombat

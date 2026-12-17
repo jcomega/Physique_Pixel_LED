@@ -1,0 +1,83 @@
+#pragma once
+// Jeu « ARENE COMBAT » (étape 11b) : 2 joueurs en voiture dans une suite d'arènes tirées du monde
+// de Pixel Road (lib/arenecombat).
+//   1. Attente : la première arène en fond, J1 et J2 (les 2 premiers joueurs connectés) à leur
+//      couleur ; Valider (ou BOOT) = jouer, quand ils sont deux.
+//   2. Jeu : chaque joueur conduit sa voiture, comme dans Pixel Road : télécommande (joystick
+//      gauche vertical = gaz, droit horizontal = volant, sans turbo) ou flèches gardées enfoncées
+//      du téléphone. Les voitures rebondissent l'une sur l'autre. La sortie est marquée par des
+//      chevrons jaunes, l'entrée fermée par une barrière. Le premier qui sort disparaît ; quand
+//      l'autre le suit (ou DELAI_POURSUITE_S plus tard), l'image glisse vers l'arène suivante,
+//      collée à la sortie : le fuyard réapparaît devant l'entrée, le poursuivant derrière.
+//   Un joueur déconnecté : retour à l'attente, nouveau monde.
+// Chaque arène est peinte une fois dans un fond (tuiles du monde + mur + piste), puis chaque image
+// = fond avec l'eau animée + chevrons + voitures, envoyée d'un coup (pleinEcran()). L'arène
+// suivante (grille, tuiles, fond) est préparée en petits morceaux pendant la partie.
+// Mesures sur le port série toutes les 2 s.
+#include "arenes.h"
+#include "duel.h"
+#include "jeu.h"
+#include "toile.h"
+#include "tuiles.h"
+
+class JeuAreneCombat : public noyau::Jeu {
+ public:
+  JeuAreneCombat() : toile_(noyau::Ecran::LARGEUR, noyau::Ecran::HAUTEUR) {}
+
+  void init(noyau::Contexte& contexte) override;
+  void evenement(const noyau::Evenement& evenement) override;
+  void actualiser(uint32_t dtMs) override;
+  void dessiner() override;
+  void fin() override;
+  bool pleinEcran() const override { return true; }
+
+ private:
+  enum class Phase : uint8_t { Attente, Jeu, Glissement };
+  // Préparation de l'arène suivante : grille, puis ses 4 tuiles, puis son fond
+  enum class Suivante : uint8_t { Aucune, Arene, Tuiles, Fond, Prete };
+
+  // Déroulement
+  void nouvellePartie();
+  void choisirJoueurs();
+  void commencerSuivante();
+  void preparerSuivante(uint32_t budgetUs);
+  void finirSuivante();
+  void changerArene();
+  pixelroad::Commande lireCommande(uint8_t joueur) const;
+  void fenetreTuiles();
+  void composerTuile(int place, int k, bool exiger);
+
+  // Dessin
+  void copierFond(int place, int32_t ox, int32_t oy, const uint16_t eau[4]);
+  void dessinerAttente();
+  void dessinerJeu();
+  void cadre(int16_t y, int16_t hauteur);
+  void texteCentre(int16_t y, const char* texte, uint16_t couleur);
+  void journal();
+
+  noyau::Contexte* c_ = nullptr;
+  pixelroad::Monde monde_;
+  uint32_t graine_ = 0;
+  pixelroad::Tuiles tuiles_;
+  arenecombat::Arene arenes_[2];        // l'arène courante et la suivante (places 0 et 1)
+  uint16_t* fonds_[2] = {};             // leur fond peint (128 x 128), même place
+  int courante_ = 0, ancienne_ = 1;     // places de l'arène affichée et de la précédente (glissement)
+  arenecombat::PreparationArene preparation_;
+  Suivante suivante_ = Suivante::Aucune;
+  int tuilesComposees_ = 0;
+  uint16_t tampon_[pixelroad::CASE * pixelroad::CASE];  // une tuile + mur et piste
+  arenecombat::Duel duel_;
+  noyau::Toile toile_;
+  uint16_t* image_ = nullptr;
+
+  Phase phase_ = Phase::Attente;
+  uint8_t joueurs_[2] = {};  // numéros des 2 joueurs (0 : pas encore là)
+  float temps_ = 0;          // secondes depuis le début (animations)
+  float glisse_ = 0;         // 0 à 1 pendant le glissement vers l'arène suivante
+
+  // Mesures (remises à zéro toutes les 2 s)
+  uint32_t debutMesure_ = 0, nbImages_ = 0;
+  uint32_t usAssemblage_ = 0, usEnvoi_ = 0, usDuel_ = 0, usPreparation_ = 0, usPreparationMax_ = 0;
+  uint32_t debutSuivante_ = 0, usSuivante_ = 0, imagesSuivante_ = 0;  // préparation de l'arène suivante
+  uint32_t usChangementMax_ = 0;  // fin forcée de la suivante au changement (pas prête à temps)
+};

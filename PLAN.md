@@ -592,7 +592,7 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
         feux plus vifs. Second essai : 3 captures (dont 2 par les deux patrouilles à moins
         d'1 s d'écart), assemblage 7,3 ms, police 0,17 ms par image, ~34 images/s, image la
         plus longue de chaque période sous 45 ms.
-11. **Arène Combat** (décidé le 2026-12-17) : 2 joueurs en même temps, chacun avec une
+11. **Arène Combat** (décidé le 2026-12-17 ; EN PAUSE depuis le 2026-12-18, reprendre à l'étape c) : 2 joueurs en même temps, chacun avec une
     télécommande CyberBrick, se combattent en voiture dans des arènes fixes tirées du monde de
     Pixel Road. Nom dans le menu : **ARENE COMBAT**.
     - Chaque arène a une entrée et une sortie ; les deux joueurs commencent dans la même. Le
@@ -641,6 +641,25 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
         à 3,8 ms, duel 0,2 à 0,4 ms ; arène suivante prête en 1,3 à 1,8 s (270 à 330 ms de
         calcul en ~55 images, morceau le plus long 13 ms), jamais finie d'un coup ; première
         arène 0,3 s.
+12. **COURT-CIRCUIT** (décidé le 2026-12-18) : jeu original de pièces bicolores qui tombent, 1 ou
+    2 joueurs (téléphones ou télécommandes). Des paires de LED tombent sur un circuit imprimé ;
+    aligner 4 cases ou plus d'une couleur grille les LED et les bugs électroniques.
+    - Règles : grille de 9 x 17, 3 couleurs (cyan, magenta, ambre ; 4 couleurs essayées :
+      injouable aux niveaux hauts) ; les LED sans appui retombent (chaînes), les bugs jamais.
+      Niveaux 1 à 20 (6 + 3 x (niveau - 1) bugs), 3 vitesses (0,85 / 0,6 / 0,4 s par rangée,
+      x 0,94 toutes les 10 pièces). Condensateur : 24 cases grillées = une pièce « éclair »
+      (grille le carré de 3 x 3 autour de chaque moitié, ne recharge pas).
+    - Duel : grilles côte à côte, niveau propre à chaque joueur ; 2 alignements ou plus avec
+      une pièce = autant de résistances grises chez l'autre (4 au plus), grillées à côté d'une
+      case de couleur grillée ; le premier à 3 manches gagne. Joueur déconnecté = pause.
+    - Commandes : ◀ ▶ déplacer, ▼ descendre vite, ▲ ou Valider tourner, dé ou levier vers le
+      haut = chute directe, joystick droit = tourner dans un sens ou l'autre.
+    - Sons et musique (boucle originale de 29 s) calculés en mémoire au lancement : rien à
+      copier sur la SD, sauf `sdcard/jeux/courtcircuit/` pour l'icône.
+    - Mesures sur la carte (duel joué par un robot, 45 s, avec le premier fond) : 50,9 images/s,
+      image la plus longue 21 ms, sons et images prêts en 334 ms, 152 Ko de mémoire interne
+      libre. Fond de circuit renforcé ensuite (pistes, pastilles, puces), très atténué dans
+      les grilles et derrière les textes.
 
 ### Configuration de l'écran (décidée le 2026-12-06)
 

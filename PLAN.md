@@ -193,7 +193,15 @@ reprennent après.
 | `test.wav` | 0,37 s | Pixel Road : dépannage (voix 2) |
 | `sirene.wav` | 2,0 s | Pixel Road, la nuit : police (voix 3) |
 
-Ajoutés le 2026-12-18 (CC0, versionnés dans `sdcard/sons/`, sources dans `SOURCES.txt`) :
+**Base de données des sons** : `sdcard/sons/catalogue.csv` (s'ouvre dans un tableur) : catégorie, durée,
+niveau sur petit haut-parleur, jeux qui l'utilisent, présence dans le projet et sur la microSD, source,
+licence, note. Après tout ajout ou changement : `python3 tools/catalogue_sons.py /Volumes/DATA/sons`
+(microSD dans le Mac ; sans argument : projet seulement), puis compléter à la main catégorie, source,
+licence et note. Niveau sous -25 dB : sans doute trop faible sur la table.
+`/sons/bibliotheque/` (microSD seulement) : 291 sons CC0 en réserve, au format de la table ; pour en
+utiliser un, le copier dans `sdcard/sons/`. Dépôt public : n'y mettre que des sons libres de droits.
+
+Ajoutés le 2026-12-18 (CC0 ou calculés) :
 
 | Fichier | Usage |
 |---|---|

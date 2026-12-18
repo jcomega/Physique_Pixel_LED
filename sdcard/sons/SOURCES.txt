@@ -1,7 +1,0 @@
-Sons ajoutés le 2026-12-18, tous en CC0 (domaine public), convertis en WAV 16 bits mono 22 050 Hz :
-- Kenney (www.kenney.nl), packs Sci-Fi Sounds, Interface Sounds et Short Jingles
-- OpenGameArt : Battle at sea, 25 CC0 bang / firework SFX, Bowling Ball Rolling (qubodup)
-Pages : opengameart.org/content/ sci-fi-sounds, interface-sounds, 85-short-music-jingles,
-battle-at-sea, 25-cc0-bang-firework-sfx, bowling-ball-rolling
-Correspondance fichier -> usage : PLAN.md § 2. Les sons plus anciens de /sons ne sont pas ici.
-menu_1_bois.wav à menu_7_harpe.wav : créés par calcul pour ce projet.

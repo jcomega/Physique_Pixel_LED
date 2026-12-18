@@ -222,4 +222,21 @@ void dessinerJauge(Image& im, int x, int y, int l, int h, int charge, float temp
   else im.rect(x + 1, y + 1, plein, h - 2, c);
 }
 
+// Motif de 7 lignes : un bit par pixel, bit de poids fort (sur l colonnes) à gauche
+static void motif(Image& im, int x, int y, int l, const uint8_t* lignes, uint16_t couleur) {
+  for (int b = 0; b < 7; b++)
+    for (int a = 0; a < l; a++)
+      if (lignes[b] >> (l - 1 - a) & 1) im.point(x + a, y + b, couleur);
+}
+
+void dessinerEclair(Image& im, int x, int y, uint16_t couleur) {
+  static const uint8_t LIGNES[7] = {0b00011, 0b00110, 0b01100, 0b11111, 0b00110, 0b01100, 0b11000};
+  motif(im, x, y, 5, LIGNES, couleur);
+}
+
+void dessinerEtoile(Image& im, int x, int y, uint16_t couleur) {
+  static const uint8_t LIGNES[7] = {0b0001000, 0b0011100, 0b1111111, 0b0111110, 0b0111110, 0b0110110, 0b0100010};
+  motif(im, x, y, 7, LIGNES, couleur);
+}
+
 }  // namespace courtcircuit

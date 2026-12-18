@@ -426,9 +426,10 @@ void JeuCourtCircuit::dessinerDuel() {
     snprintf(t, sizeof(t), "%d", p.bugs());
     texte(x + 54 - toile_.largeurTexte(t), 2, t, p.bugs() <= 3 ? ROUGE : BLANC);
     dessinerApercu(im, x + 18, 3, CASE_DUEL, p.suivante(), temps_);
-    dessinerJauge(im, x, 12, 33, 5, p.charge(), temps_);
+    dessinerEclair(im, x, 11, JAUNE);
+    dessinerJauge(im, x + 6, 12, 23, 5, p.charge(), temps_);
     for (int m = 0; m < MANCHES_POUR_GAGNER; m++)
-      im.rect(x + 36 + m * 6, 12, 5, 5, m < manches_[k] ? VERT : couleur565(30, 50, 40));
+      dessinerEtoile(im, x + 31 + m * 8, 11, m < manches_[k] ? VERT : couleur565(50, 70, 60));
     // Résistances en route : clignotent à l'entrée de la grille
     if (p.enAttente() && ((int)(temps_ * 6) & 1))
       for (int n = 0; n < p.enAttente() && n < 9; n++) im.rect(x + n * CASE_DUEL + 1, Y2, 3, 2, ROUGE);

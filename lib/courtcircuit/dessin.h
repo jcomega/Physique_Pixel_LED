@@ -41,5 +41,8 @@ void dessinerApercu(Image& image, int x, int y, int t, const Piece& piece, float
 void dessinerBug(Image& image, int x, int y, int couleur, int echelle, int pose);
 // Condensateur : barre remplie à charge / CHARGE_MAX, de bas en haut (ou de gauche à droite)
 void dessinerJauge(Image& image, int x, int y, int l, int h, int charge, float temps);
+// Petit éclair de 5 x 7 (devant le condensateur) et étoile de 7 x 7 (manche gagnée)
+void dessinerEclair(Image& image, int x, int y, uint16_t couleur);
+void dessinerEtoile(Image& image, int x, int y, uint16_t couleur);
 
 }  // namespace courtcircuit

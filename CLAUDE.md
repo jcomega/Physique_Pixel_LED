@@ -96,7 +96,7 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   et après ; destructeur appelé à la main). Registre src/jeux/registre.cpp, un dossier par jeu src/jeux/<id>/. Le
   programme principal lit les événements et les passe au jeu (Menu = retour au menu, intercepté). Menu (lib/noyau/menu.h) :
   un jeu à la fois, nom/icône lus dans /jeux/<id>/jeu.ini et icone.raw, dernier jeu en NVS ; tous les joueurs commandent.
-  Jeux actuels : Labyrinthe, Plateau, Evasion, Pixel Road (en cours), Arene Combat (en cours), Balles, Test (ancienne démo), Reglages (écran de réglages rangé comme un jeu). Modèle de la SD dans sdcard/, icônes PNG -> .raw avec tools/png2raw.py
+  Jeux actuels : Labyrinthe, Plateau, Evasion, Pixel Road (en cours), Arene Combat (en pause), COURT-CIRCUIT, Balles, Test (ancienne démo), Reglages (écran de réglages rangé comme un jeu). Modèle de la SD dans sdcard/, icônes PNG -> .raw avec tools/png2raw.py
 - Télécommande CyberBrick (telecommande/NOTES.md, étapes 1 à 5 faites, 2 télécommandes validées) : télécommande « bête » (telecommande/pixelled.py,
   MicroPython, état brut en ESP-NOW 50 fois/s, canal 1), interprétée dans lib/telecommande (namespace telecommande,
   testée en native : flèches du joystick gauche avec hystérésis 1200/600 et X retourné, bouton = Valider au relâchement,
@@ -214,6 +214,12 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   sans turbo ou flèches, fond de chaque arène peint une fois (128 x 128) + eau + chevrons + voitures, glissement de
   0,5 s vers la suivante, préparée pendant la partie (4 ms par image) ; 50,9 images/s sur la carte. Dessin de la
   voiture commun : lib/pixelroad/dessin_voiture.h
+- COURT-CIRCUIT (étape 12 ; règles dans PLAN.md) : pièces bicolores, 1 ou 2 joueurs. lib/courtcircuit (namespace
+  courtcircuit, testée en native) : partie.h (Partie : grille 9 x 17, alignements, chutes, éclair, résistances, bits
+  EVT_*), robot.h (joueur automatique pour les tests et les essais sur la carte, pas utilisé par le jeu), synthese.h
+  (effets et musique calculés en 16 kHz dans l'arène au lancement, ~0,3 s), dessin.h (circuit, cadres, cases, bugs ;
+  assombrir() = circuit atténué derrière les grilles et les textes). Jeu src/jeux/courtcircuit/ : fond peint une fois par
+  écran, voix 0 annonces, 1 pièce, 2 grillades, 3 musique
 - Toile (lib/noyau/toile.h) : Adafruit GFX sur une image RGB565 en mémoire (texte, formes) pour les jeux plein
   écran avant envoyerImage() ; texteContour() = texte lisible sur n'importe quel fond
 - Formats (lib/formats, namespace formats, C++ pur sans allocation, testé en native) : wav.h, melangeur.h, ini.h (LecteurIni,

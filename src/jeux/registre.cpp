@@ -4,8 +4,10 @@
 
 #include "arenecombat/jeu_arenecombat.h"
 #include "balles/jeu_balles.h"
+#include "courtcircuit/jeu_courtcircuit.h"
 #include "evasion/jeu_evasion.h"
 #include "labyrinthe/jeu_labyrinthe.h"
+#include "menu.h"
 #include "pixelroad/jeu_pixelroad.h"
 #include "plateau/jeu_plateau.h"
 #include "reglages/jeu_reglages.h"
@@ -17,8 +19,10 @@ const noyau::DescriptionJeu JEUX[] = {
     {"evasion", "Evasion", noyau::fabriquer<JeuEvasion>},
     {"pixelroad", "Pixel Road", noyau::fabriquer<JeuPixelRoad>},
     {"arenecombat", "Arene Combat", noyau::fabriquer<JeuAreneCombat>},
+    {"courtcircuit", "COURT-CIRCUIT", noyau::fabriquer<JeuCourtCircuit>},
     {"balles", "Balles", noyau::fabriquer<JeuBalles>},
     {"test", "Test", noyau::fabriquer<JeuTest>},
     {"reglages", "Reglages", noyau::fabriquer<JeuReglages>},
 };
 const size_t NB_JEUX = sizeof(JEUX) / sizeof(JEUX[0]);
+static_assert(sizeof(JEUX) / sizeof(JEUX[0]) <= noyau::Menu::MAX_JEUX, "Trop de jeux pour le menu : augmenter Menu::MAX_JEUX");

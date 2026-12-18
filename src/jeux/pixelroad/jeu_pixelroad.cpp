@@ -10,6 +10,7 @@ using namespace pixelroad;
 
 namespace {
 const char* const SON_PIECE = "/sons/coin01.wav";
+const char* const SON_TEMPS = "/sons/temps.wav";          // bonus de temps
 const char* const SON_MOTEUR = "/sons/moteur.wav";        // en boucle, plus aigu avec la vitesse
 const char* const SON_COLLISION = "/sons/collision.wav";  // choc qui coûte du temps
 const char* const SON_DEPANNAGE = "/sons/test.wav";
@@ -77,6 +78,8 @@ void JeuPixelRoad::init(noyau::Contexte& contexte) {
   tuiles_.initialiser(&monde_, memoireTuiles);
   tour_.trafic(&trafic_);
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_PIECE, sonPiece_);
+  noyau::sons::charger(*c_->stockage, *c_->arene, SON_TEMPS, sonTemps_);
+  noyau::sons::charger(*c_->stockage, *c_->arene, noyau::sons::ARRIVEE, sonArrivee_);
   noyau::sons::charger(*c_->stockage, *c_->arene, noyau::sons::VICTOIRE, sonVictoire_);
   noyau::sons::charger(*c_->stockage, *c_->arene, noyau::sons::FLECHE, sonFleche_);
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_MOTEUR, sonMoteur_);
@@ -178,7 +181,7 @@ void JeuPixelRoad::terminerTour(bool abandon) {
   abandons_[indiceTour_] = abandon;
   phase_ = Phase::FinTour;
   finPhase_ = millis() + DUREE_FIN_TOUR_MS;
-  c_->audio->arreterVoix(VOIX_MOTEUR);  // les applaudissements s'entendent seuls
+  c_->audio->arreterVoix(VOIX_MOTEUR);  // l'air de fin de tour s'entend seul
   c_->audio->arreterVoix(VOIX_SIRENE);
   sirene_ = false;
   char texte[64];
@@ -187,7 +190,7 @@ void JeuPixelRoad::terminerTour(bool abandon) {
   c_->reseau->texteTous(texte);
   Serial.printf("[pixelroad] fin du tour de J%u : %d points, %d pieces, meilleur combo %d, %.0f px%s\n", joueurDuTour(),
                 tour_.points(), tour_.pieces(), tour_.meilleurCombo(), tour_.distance(), abandon ? " (abandon)" : "");
-  if (!abandon) noyau::sons::jouer(*c_->audio, sonVictoire_);
+  if (!abandon) noyau::sons::jouer(*c_->audio, sonArrivee_);
 }
 
 // Ordre du classement : points décroissants, puis distance décroissante (4 joueurs au plus)
@@ -339,7 +342,8 @@ void JeuPixelRoad::actualiser(uint32_t dtMs) {
       }
       traces_.avancer(v, commande, tour_.sol(), tuiles_);
       poussiere_.emettre(v, tour_.sol(), derape(v, commande, tour_.sol()), dt);
-      if (tour_.evenements() & (EVT_PIECE | EVT_TRIPLE | EVT_CHRONO)) noyau::sons::jouer(*c_->audio, sonPiece_);
+      if (tour_.evenements() & EVT_CHRONO) noyau::sons::jouer(*c_->audio, sonTemps_);
+      else if (tour_.evenements() & (EVT_PIECE | EVT_TRIPLE)) noyau::sons::jouer(*c_->audio, sonPiece_);
       if (tour_.evenements() & EVT_COLLISION) {
         camera_.secouer();
         if (sonCollision_.donnees) c_->audio->jouer(sonCollision_, VOIX_EFFET, 1.0f);

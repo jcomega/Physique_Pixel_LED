@@ -13,6 +13,7 @@ class JeuBalles : public noyau::Jeu {
   void evenement(const noyau::Evenement& evenement) override;
   void actualiser(uint32_t dtMs) override;
   void dessiner() override;
+  void fin() override;
 
  private:
   static constexpr int MAX_BALLES = 24;
@@ -26,4 +27,6 @@ class JeuBalles : public noyau::Jeu {
   uint16_t couleurs_[MAX_BALLES];
   int nombre_ = 0;
   uint16_t cadre_ = 0;
+  noyau::Son sonBord_;
+  uint32_t dernierSon_ = 0;
 };

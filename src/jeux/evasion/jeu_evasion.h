@@ -64,7 +64,7 @@ class JeuEvasion : public noyau::Jeu {
   int nbParticipants_ = 0, tour_ = 0;
   uint32_t debutCourse_ = 0, finArrivee_ = 0, secondesAnnoncees_ = 0;
 
-  noyau::Son sonVictoire_, sonFleche_, sonDe_, sonAttrape_, sonRonfle_, sonsCoeur_[3];
+  noyau::Son sonVictoire_, sonArrivee_, sonFleche_, sonEnnemi_, sonAttrape_, sonRonfle_, sonsCoeur_[3];
   uint32_t prochainSon_ = 0;  // début du prochain cycle son + écoute (millis)
   uint16_t murs_ = 0, sortie_ = 0, blanc_ = 0, gris_ = 0, jaune_ = 0, vert_ = 0, rouge_ = 0;
 };

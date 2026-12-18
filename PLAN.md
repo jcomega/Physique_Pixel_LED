@@ -176,9 +176,9 @@ reprennent après.
 
 | Fichier | Durée | Usage |
 |---|---|---|
-| `laser1.wav` | 0,4 s | flèches ◀ ▶ ▲ ▼ : menu principal, écrans de choix des jeux, Réglages (essai du volume) |
-| `dice1.wav` | 4,1 s | lancer de dé (Plateau, Test) et ennemi ajouté (Evasion) : seulement le début (1,5 s) |
-| `applause.wav` | 4,9 s | victoire : joueur arrivé (Labyrinthe, Evasion), partie gagnée (Plateau) |
+| `laser1.wav` | 0,4 s | libre depuis le 2026-12-18 (ancien son des flèches) ; jeu Test |
+| `dice1.wav` | 4,1 s | lancer de dé (Plateau, Test) : seulement le début (1,5 s) |
+| `applause.wav` | 4,9 s | victoire : classement (Labyrinthe, Evasion, Pixel Road), partie gagnée (Plateau) |
 | `heartbeats1.wav` | 8,2 s | Evasion : ennemi lent, un coup (0,35 s) toutes les 1,5 s, écoute entre deux |
 | `heartbeats2.wav` | 7,1 s | Evasion : ennemi à vitesse moyenne, un coup toutes les 0,9 s |
 | `heartbeats3.wav` | 4,0 s | Evasion : ennemi rapide, un coup toutes les 0,5 s |
@@ -191,7 +191,32 @@ reprennent après.
 | `moteur.wav` | 0,75 s | Pixel Road : moteur en boucle (voix 1), plus aigu avec la vitesse ; jeu Test : ▲ |
 | `collision.wav` | 0,34 s | Pixel Road : choc qui coûte du temps (voix 2) |
 | `test.wav` | 0,37 s | Pixel Road : dépannage (voix 2) |
-| `sirene.wav` | 2,0 s | Pixel Road, étape 4 (police) : pas encore utilisé |
+| `sirene.wav` | 2,0 s | Pixel Road, la nuit : police (voix 3) |
+
+**Base de données des sons** : `sdcard/sons/catalogue.csv` (s'ouvre dans un tableur) : catégorie, durée,
+niveau sur petit haut-parleur, jeux qui l'utilisent, présence dans le projet et sur la microSD, source,
+licence, note. Après tout ajout ou changement : `python3 tools/catalogue_sons.py /Volumes/DATA/sons`
+(microSD dans le Mac ; sans argument : projet seulement), puis compléter à la main catégorie, source,
+licence et note. Niveau sous -25 dB : sans doute trop faible sur la table.
+`/sons/bibliotheque/` (microSD seulement) : 291 sons CC0 en réserve, au format de la table ; pour en
+utiliser un, le copier dans `sdcard/sons/`. Dépôt public : n'y mettre que des sons libres de droits.
+
+Ajoutés le 2026-12-18 (CC0 ou calculés) :
+
+| Fichier | Usage |
+|---|---|
+| `menu_7_harpe.wav` | flèches : menu, écrans de choix, Réglages (`sons::FLECHE`) ; `menu_1` à `menu_6` = variantes, pas utilisées |
+| `valider.wav` | jeu lancé depuis le menu (`sons::VALIDER`, lu en flux depuis la SD) |
+| `jingle_nes.wav` | tour fini : Labyrinthe, Evasion, Pixel Road (`sons::ARRIVEE`) |
+| `bille_roule.wav`, `bille_mur.wav`, `menu_b.wav` | Labyrinthe : bille (boucle de 2,1 s, voix 1, selon la vitesse), choc (voix 2), 10 dernières secondes |
+| `pion_b.wav` | Plateau : pion posé |
+| `balles.wav` | Balles : balle contre le bord |
+| `ennemi.wav` | Evasion : ennemi ajouté |
+| `temps.wav` | Pixel Road : bonus de temps |
+| `barriere.wav` | Arène Combat : entrée qui se ferme (chocs : `collision.wav` ; moteurs : `moteur.wav`, voix 1 et 3) |
+| `canon_a/b/c.wav`, `touche_a/b.wav`, `mur.wav`, `mine_posee.wav`, `mine_a/b.wav`, `vide.wav`, `bonus.wav`, `detruite.wav` | Arène Combat, étapes c à e : pas encore utilisés |
+| `menu_a`, `pion_a`, `choc`, `tic` | trop faibles sur le petit haut-parleur de la table (essai du 2026-12-18) : pas utilisés |
+| `jingle_hit`, `jingle_sax`, `jingle_steel` | variantes, pas utilisées |
 
 Formats volontairement simples, lisibles sans bibliothèque supplémentaire :
 

@@ -5,6 +5,7 @@
 
 namespace {
 const int TAILLES_PX[3] = {8, 9, 10};
+const char* const SON_PION = "/sons/pion_b.wav";  // pion posé
 
 // Couleurs des joueurs 1 à 4 (les mêmes que data/index.html) ; 0 = sans téléphone (blanc)
 const uint8_t COULEURS[noyau::Reseau::MAX_JOUEURS + 1][3] = {
@@ -22,6 +23,7 @@ void JeuPlateau::init(noyau::Contexte& contexte) {
   noyau::sons::charger(*c_->stockage, *c_->arene, noyau::sons::VICTOIRE, sonVictoire_);
   noyau::sons::charger(*c_->stockage, *c_->arene, noyau::sons::FLECHE, sonFleche_);
   noyau::sons::charger(*c_->stockage, *c_->arene, noyau::sons::DE, sonDe_);
+  noyau::sons::charger(*c_->stockage, *c_->arene, SON_PION, sonPion_);
   etat_ = Etat::ChoixTaille;
   annoncerTaille();
 }
@@ -87,6 +89,7 @@ void JeuPlateau::confirmerPion() {
     noyau::sons::jouer(*c_->audio, sonVictoire_);
     return;
   }
+  noyau::sons::jouer(*c_->audio, sonPion_);
   tour_ = (tour_ + 1) % nbParticipants_;
   commencerTour();
 }

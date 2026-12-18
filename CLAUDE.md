@@ -143,7 +143,8 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   clés lum/vol/sens/sec) : lus au démarrage par main.cpp et appliqués (écran, audio, Entrees), écrits en quittant
   l'écran Réglages. Les jeux y accèdent par Contexte::reglages (gravité des billes x sensibilite()).
   Noms affichés à l'écran sans accent (la police n'en a pas)
-- Sons : liste et usage des fichiers de /sons dans PLAN.md § 2 ; chemins communs (laser, dé, victoire) et aides
+- Sons : base de données sdcard/sons/catalogue.csv, mise à jour par tools/catalogue_sons.py (après tout ajout ou
+  changement de son) ; usage des fichiers de /sons dans PLAN.md § 2 ; chemins communs (laser, dé, victoire) et aides
   dans lib/noyau/sons.h : sons::charger() (dans l'arène, rien sans SD), sons::jouer(audio, son, dureeMs) (dureeMs > 0 :
   seulement le début, voix 0). Micros muets pendant un son : Evasion écoute entre deux sons (coups de
   cœur de 0,35 s plus ou moins rapprochés, ronflement de 1 s) et garde la dernière mesure de bruit pendant un son. Le menu joue le laser depuis l'arène :

@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "dessin_voiture.h"
+#include "sons.h"
 
 using namespace pixelroad;
 using namespace arenecombat;
@@ -13,6 +14,14 @@ constexpr int16_t L = noyau::Ecran::LARGEUR, H = noyau::Ecran::HAUTEUR;
 constexpr float DUREE_GLISSEMENT_S = 0.5f;   // l'image glisse vers l'arène suivante
 constexpr uint32_t BUDGET_SUIVANTE_US = 4000;  // préparation de l'arène suivante, par image
 constexpr uint32_t PERIODE_JOURNAL_MS = 2000;
+
+// Sons : un moteur en boucle par voiture, chocs, barrière de l'arène suivante
+const char* const SON_MOTEUR = "/sons/moteur.wav";
+const char* const SON_CHOC = "/sons/collision.wav";
+const char* const SON_BARRIERE = "/sons/barriere.wav";
+constexpr uint8_t VOIX_BARRIERE = 0, VOIX_CHOC = 2;
+constexpr uint8_t VOIX_MOTEURS[2] = {1, 3};
+constexpr float REGIME_PX_S = 70;  // vitesse du moteur à fond (comme Pixel Road)
 
 constexpr uint16_t NOIR = 0, BLANC = rgb565(255, 255, 255), JAUNE = rgb565(255, 210, 40),
                    GRIS = rgb565(150, 150, 150), FOND_CADRE = rgb565(16, 20, 28);
@@ -42,6 +51,9 @@ void JeuAreneCombat::init(noyau::Contexte& contexte) {
   tuiles_.initialiser(&monde_, memoireTuiles);
   Serial.printf("[arenecombat] memoire : image %u Ko, fonds 2 x %u Ko, tuiles %u Ko\n", (unsigned)(L * H * 2 / 1024),
                 (unsigned)(COTE_ARENE * COTE_ARENE * 2 / 1024), (unsigned)(Tuiles::tailleMemoire() / 1024));
+  noyau::sons::charger(*c_->stockage, *c_->arene, SON_MOTEUR, sonMoteur_);
+  noyau::sons::charger(*c_->stockage, *c_->arene, SON_CHOC, sonChoc_);
+  noyau::sons::charger(*c_->stockage, *c_->arene, SON_BARRIERE, sonBarriere_);
   nouvellePartie();
   debutMesure_ = millis();
 }
@@ -64,6 +76,7 @@ void JeuAreneCombat::nouvellePartie() {
   duel_.commencer(monde_, arenes_[0]);
   commencerSuivante();
   phase_ = Phase::Attente;
+  for (uint8_t voix : VOIX_MOTEURS) c_->audio->arreterVoix(voix);
   choisirJoueurs();
   Serial.printf("[arenecombat] monde %lu : premiere arene en %.0f ms%s\n", (unsigned long)graine_,
                 (micros() - t0) / 1000.0f, arenes_[0].piste ? " (piste)" : "");
@@ -186,6 +199,8 @@ void JeuAreneCombat::evenement(const noyau::Evenement& e) {
       return;
     }
     phase_ = Phase::Jeu;
+    for (uint8_t voix : VOIX_MOTEURS)
+      if (sonMoteur_.donnees) c_->audio->jouer(sonMoteur_, voix, 0.0f, true);
     char texte[96];
     snprintf(texte, sizeof(texte), "C'est parti : J%u contre J%u ! Sortie = chevrons jaunes", joueurs_[0], joueurs_[1]);
     c_->reseau->texteTous(texte);
@@ -208,6 +223,17 @@ Commande JeuAreneCombat::lireCommande(uint8_t joueur) const {
   return c;
 }
 
+// Moteurs : régime selon la vitesse et les gaz, muet pour une voiture sortie ; la 2e un peu plus grave
+void JeuAreneCombat::reglerMoteurs(const Commande commandes[2]) {
+  for (int k = 0; k < 2; k++) {
+    const Voiture& v = duel_.voiture(k);
+    const float gaz = fmaxf(0.0f, commandes[k].gaz);
+    const float regime = fminf(1.0f, sqrtf(v.vx * v.vx + v.vy * v.vy) / REGIME_PX_S);
+    const float volume = duel_.cachee(k) ? 0.0f : 0.2f + 0.17f * regime + 0.08f * gaz;
+    c_->audio->regler(VOIX_MOTEURS[k], volume, (0.69f + 0.95f * regime + 0.08f * gaz) * (k ? 0.85f : 1.0f));
+  }
+}
+
 void JeuAreneCombat::actualiser(uint32_t dtMs) {
   if (!image_) return;
   const float dt = dtMs / 1000.0f;
@@ -227,7 +253,11 @@ void JeuAreneCombat::actualiser(uint32_t dtMs) {
       const uint32_t t0 = micros();
       duel_.actualiser(dt, commandes);
       usDuel_ += micros() - t0;
-      if (duel_.evenements() & EVT_CHOC) Serial.println("[arenecombat] choc entre les voitures");
+      reglerMoteurs(commandes);
+      if (duel_.evenements() & EVT_CHOC) {
+        Serial.println("[arenecombat] choc entre les voitures");
+        if (sonChoc_.donnees) c_->audio->jouer(sonChoc_, VOIX_CHOC, 1.0f);
+      }
       if (fuyardAvant < 0 && duel_.fuyard() >= 0) {
         const uint8_t f = joueurs_[duel_.fuyard()], p = joueurs_[1 - duel_.fuyard()];
         char texte[80];
@@ -243,6 +273,7 @@ void JeuAreneCombat::actualiser(uint32_t dtMs) {
       if (glisse_ >= 1) {
         glisse_ = 1;
         phase_ = Phase::Jeu;
+        if (sonBarriere_.donnees) c_->audio->jouer(sonBarriere_, VOIX_BARRIERE, 0.8f);  // l'entrée se ferme
         commencerSuivante();
       }
       break;

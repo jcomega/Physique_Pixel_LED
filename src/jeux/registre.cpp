@@ -7,6 +7,7 @@
 #include "courtcircuit/jeu_courtcircuit.h"
 #include "evasion/jeu_evasion.h"
 #include "labyrinthe/jeu_labyrinthe.h"
+#include "menu.h"
 #include "pixelroad/jeu_pixelroad.h"
 #include "plateau/jeu_plateau.h"
 #include "reglages/jeu_reglages.h"
@@ -24,3 +25,4 @@ const noyau::DescriptionJeu JEUX[] = {
     {"reglages", "Reglages", noyau::fabriquer<JeuReglages>},
 };
 const size_t NB_JEUX = sizeof(JEUX) / sizeof(JEUX[0]);
+static_assert(sizeof(JEUX) / sizeof(JEUX[0]) <= noyau::Menu::MAX_JEUX, "Trop de jeux pour le menu : augmenter Menu::MAX_JEUX");

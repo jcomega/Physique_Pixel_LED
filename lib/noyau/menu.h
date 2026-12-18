@@ -13,7 +13,7 @@ namespace noyau {
 
 class Menu {
  public:
-  static constexpr size_t MAX_JEUX = 8;
+  static constexpr size_t MAX_JEUX = 16;
 
   // À chaque retour au menu, arène vidée juste avant (noms et icônes y sont chargés)
   void preparer(const DescriptionJeu* jeux, size_t nombre, Stockage& stockage, Arene& arene, Reseau& reseau);

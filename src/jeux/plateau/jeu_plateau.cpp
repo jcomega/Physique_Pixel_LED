@@ -5,7 +5,7 @@
 
 namespace {
 const int TAILLES_PX[3] = {8, 9, 10};
-const char* const SON_PION = "/sons/pion_a.wav";  // pion posé
+const char* const SON_PION = "/sons/pion_b.wav";  // pion posé
 
 // Couleurs des joueurs 1 à 4 (les mêmes que data/index.html) ; 0 = sans téléphone (blanc)
 const uint8_t COULEURS[noyau::Reseau::MAX_JOUEURS + 1][3] = {

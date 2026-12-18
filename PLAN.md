@@ -186,7 +186,7 @@ reprennent après.
 | `hungry.wav` | 1,3 s | Evasion : bille attrapée |
 | `correct_answer1.wav` | 1,5 s | libre (ancien son de victoire) ; jeu Test (Valider = son suivant) |
 | `correct_answer3.wav` | 2,5 s | libre ; jeu Test |
-| `blip01.wav` | 0,5 s | libre ; jeu Test |
+| `blip01.wav` | 0,5 s | flèches : menu, écrans de choix, Réglages (`sons::FLECHE`) ; jeu Test |
 | `coin01.wav` | 0,4 s | Pixel Road : pièce ramassée ; jeu Test |
 | `moteur.wav` | 0,75 s | Pixel Road : moteur en boucle (voix 1), plus aigu avec la vitesse ; jeu Test : ▲ |
 | `collision.wav` | 0,34 s | Pixel Road : choc qui coûte du temps (voix 2) |
@@ -197,17 +197,17 @@ Ajoutés le 2026-12-18 (CC0, versionnés dans `sdcard/sons/`, sources dans `SOUR
 
 | Fichier | Usage |
 |---|---|
-| `menu_a.wav` | flèches : menu, écrans de choix, Réglages (`sons::FLECHE`) |
 | `valider.wav` | jeu lancé depuis le menu (`sons::VALIDER`, lu en flux depuis la SD) |
 | `jingle_nes.wav` | tour fini : Labyrinthe, Evasion, Pixel Road (`sons::ARRIVEE`) |
-| `bille_roule.wav`, `bille_mur.wav`, `tic.wav` | Labyrinthe : bille (boucle de 2,1 s, voix 1, selon la vitesse), choc (voix 2), 10 dernières secondes |
-| `pion_a.wav` | Plateau : pion posé |
+| `bille_roule.wav`, `bille_mur.wav`, `menu_b.wav` | Labyrinthe : bille (boucle de 2,1 s, voix 1, selon la vitesse), choc (voix 2), 10 dernières secondes |
+| `pion_b.wav` | Plateau : pion posé |
 | `balles.wav` | Balles : balle contre le bord |
 | `ennemi.wav` | Evasion : ennemi ajouté |
 | `temps.wav` | Pixel Road : bonus de temps |
-| `choc.wav`, `barriere.wav` | Arène Combat : voitures qui se heurtent, entrée qui se ferme (moteurs : `moteur.wav`, voix 1 et 3) |
+| `barriere.wav` | Arène Combat : entrée qui se ferme (chocs : `collision.wav` ; moteurs : `moteur.wav`, voix 1 et 3) |
 | `canon_a/b/c.wav`, `touche_a/b.wav`, `mur.wav`, `mine_posee.wav`, `mine_a/b.wav`, `vide.wav`, `bonus.wav`, `detruite.wav` | Arène Combat, étapes c à e : pas encore utilisés |
-| `menu_b`, `pion_b`, `jingle_hit`, `jingle_sax`, `jingle_steel` | variantes, pas utilisées |
+| `menu_a`, `pion_a`, `choc`, `tic` | trop faibles sur le petit haut-parleur de la table (essai du 2026-12-18) : pas utilisés |
+| `jingle_hit`, `jingle_sax`, `jingle_steel` | variantes, pas utilisées |
 
 Formats volontairement simples, lisibles sans bibliothèque supplémentaire :
 

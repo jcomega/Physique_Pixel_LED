@@ -15,7 +15,7 @@ constexpr float DUREE_IMAGE_MS = 20.0f;
 // Sons : la bille qui roule (en boucle, selon sa vitesse), ses chocs, les 10 dernières secondes
 const char* const SON_ROULE = "/sons/bille_roule.wav";
 const char* const SON_MUR = "/sons/bille_mur.wav";
-const char* const SON_TIC = "/sons/tic.wav";
+const char* const SON_TIC = "/sons/menu_b.wav";
 constexpr uint8_t VOIX_ROULE = 1, VOIX_MUR = 2;
 constexpr float CHOC_MIN = 0.6f;             // changement de vitesse (px par image) pour entendre un choc
 constexpr uint32_t ENTRE_CHOCS_MS = 80;

@@ -8,7 +8,7 @@
 namespace noyau {
 namespace sons {
 
-constexpr const char* FLECHE = "/sons/menu_a.wav";      // flèches dans les menus et écrans de choix
+constexpr const char* FLECHE = "/sons/blip01.wav";      // flèches dans les menus et écrans de choix
 constexpr const char* DE = "/sons/dice1.wav";           // lancer de dé (début seulement)
 constexpr const char* VICTOIRE = "/sons/applause.wav";  // partie gagnée, classement
 constexpr const char* ARRIVEE = "/sons/jingle_nes.wav"; // un joueur a fini son tour

@@ -17,7 +17,7 @@ constexpr uint32_t PERIODE_JOURNAL_MS = 2000;
 
 // Sons : un moteur en boucle par voiture, chocs, barrière de l'arène suivante
 const char* const SON_MOTEUR = "/sons/moteur.wav";
-const char* const SON_CHOC = "/sons/choc.wav";
+const char* const SON_CHOC = "/sons/collision.wav";
 const char* const SON_BARRIERE = "/sons/barriere.wav";
 constexpr uint8_t VOIX_BARRIERE = 0, VOIX_CHOC = 2;
 constexpr uint8_t VOIX_MOTEURS[2] = {1, 3};

@@ -110,7 +110,7 @@ class JeuPixelRoad : public noyau::Jeu {
   uint32_t finPhase_ = 0;           // millis : fin de l'affichage du score du tour
   uint32_t secondesAnnoncees_ = 0;  // chrono envoyé aux téléphones
 
-  noyau::Son sonPiece_, sonVictoire_, sonFleche_, sonMoteur_, sonCollision_, sonDepannage_, sonSirene_;
+  noyau::Son sonPiece_, sonTemps_, sonVictoire_, sonArrivee_, sonFleche_, sonMoteur_, sonCollision_, sonDepannage_, sonSirene_;
 
   // Mesures (remises à zéro toutes les 2 s)
   uint32_t debutMesure_ = 0, nbImages_ = 0;

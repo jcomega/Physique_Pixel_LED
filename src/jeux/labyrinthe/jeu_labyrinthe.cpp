@@ -12,6 +12,15 @@ constexpr float FROTTEMENT = 0.98f;   // par image
 constexpr float VITESSE_MAX = 2.5f;   // px par image
 constexpr float DUREE_IMAGE_MS = 20.0f;
 
+// Sons : la bille qui roule (en boucle, selon sa vitesse), ses chocs, les 10 dernières secondes
+const char* const SON_ROULE = "/sons/bille_roule.wav";
+const char* const SON_MUR = "/sons/bille_mur.wav";
+const char* const SON_TIC = "/sons/tic.wav";
+constexpr uint8_t VOIX_ROULE = 1, VOIX_MUR = 2;
+constexpr float CHOC_MIN = 0.6f;             // changement de vitesse (px par image) pour entendre un choc
+constexpr uint32_t ENTRE_CHOCS_MS = 80;
+constexpr uint32_t DERNIERES_SECONDES = 10;
+
 // Couleurs des joueurs 1 à 4 (les mêmes que data/index.html) ; 0 = sans téléphone (blanc)
 const uint8_t COULEURS[noyau::Reseau::MAX_JOUEURS + 1][3] = {
     {255, 255, 255}, {255, 64, 64}, {64, 160, 255}, {64, 255, 64}, {255, 208, 0}};
@@ -28,6 +37,10 @@ void JeuLabyrinthe::init(noyau::Contexte& contexte) {
   noir_ = 0;
   noyau::sons::charger(*c_->stockage, *c_->arene, noyau::sons::VICTOIRE, sonVictoire_);
   noyau::sons::charger(*c_->stockage, *c_->arene, noyau::sons::FLECHE, sonFleche_);
+  noyau::sons::charger(*c_->stockage, *c_->arene, noyau::sons::ARRIVEE, sonArrivee_);
+  noyau::sons::charger(*c_->stockage, *c_->arene, SON_ROULE, sonRoule_);
+  noyau::sons::charger(*c_->stockage, *c_->arene, SON_MUR, sonMur_);
+  noyau::sons::charger(*c_->stockage, *c_->arene, SON_TIC, sonTic_);
   etat_ = Etat::ChoixTaille;
   annoncerTaille();
 }
@@ -87,7 +100,8 @@ void JeuLabyrinthe::terminerTour(uint32_t temps) {
   formaterTemps(temps, duree, sizeof(duree));
   snprintf(texte, sizeof(texte), "J%u : %s", joueurDuTour(), duree);
   c_->reseau->texteTous(texte);
-  if (temps != ABANDON) noyau::sons::jouer(*c_->audio, sonVictoire_);
+  c_->audio->arreterVoix(VOIX_ROULE);
+  if (temps != ABANDON) noyau::sons::jouer(*c_->audio, sonArrivee_);
 }
 
 void JeuLabyrinthe::annoncerClassement() {
@@ -102,6 +116,7 @@ void JeuLabyrinthe::annoncerClassement() {
     }
     ordre[k] = i;
   }
+  if (temps_[ordre[0]] != ABANDON) noyau::sons::jouer(*c_->audio, sonVictoire_);  // pour le gagnant
   char texte[120] = "Classement :";
   for (int r = 0; r < nbParticipants_; r++) {
     char duree[16], ligne[32];
@@ -136,6 +151,7 @@ void JeuLabyrinthe::evenement(const noyau::Evenement& e) {
         etat_ = Etat::Course;
         debutCourse_ = millis();
         secondesAnnoncees_ = 0;
+        if (sonRoule_.donnees) c_->audio->jouer(sonRoule_, VOIX_ROULE, 0.0f, true);
       }
       break;
     case Etat::Arrivee:
@@ -172,13 +188,23 @@ void JeuLabyrinthe::actualiser(uint32_t dtMs) {
       }
       bille_.vx = constrain(bille_.vx * FROTTEMENT, -VITESSE_MAX, VITESSE_MAX);
       bille_.vy = constrain(bille_.vy * FROTTEMENT, -VITESSE_MAX, VITESSE_MAX);
+      const float vxAvant = bille_.vx, vyAvant = bille_.vy;
       labyrinthe::avancerBille(bille_, lab_, geometrie_, k);
+      // Sons : roulement plus fort et plus aigu avec la vitesse, choc selon la vitesse perdue
+      const float allure = fminf(1.0f, sqrtf(bille_.vx * bille_.vx + bille_.vy * bille_.vy) / VITESSE_MAX);
+      c_->audio->regler(VOIX_ROULE, 0.7f * allure, 0.7f + 0.6f * allure);
+      const float choc = fmaxf(fabsf(bille_.vx - vxAvant), fabsf(bille_.vy - vyAvant));
+      if (choc > CHOC_MIN && sonMur_.donnees && maintenant - dernierChoc_ >= ENTRE_CHOCS_MS) {
+        dernierChoc_ = maintenant;
+        c_->audio->jouer(sonMur_, VOIX_MUR, fminf(1.0f, 0.25f + 0.25f * choc));
+      }
       if (bille_.sortie) {
         terminerTour(ecoule);
       } else if (ecoule >= DUREE_MAX_MS) {
         terminerTour(ABANDON);
       } else if (ecoule / 1000 > secondesAnnoncees_) {  // chrono sur les téléphones
         secondesAnnoncees_ = ecoule / 1000;
+        if (secondesAnnoncees_ >= DUREE_MAX_MS / 1000 - DERNIERES_SECONDES) noyau::sons::jouer(*c_->audio, sonTic_);
         char texte[32];
         snprintf(texte, sizeof(texte), "J%u : %lu s", joueurDuTour(), (unsigned long)secondesAnnoncees_);
         c_->reseau->texteTous(texte);

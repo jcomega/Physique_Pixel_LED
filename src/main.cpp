@@ -38,7 +38,7 @@ reglages::Reglages reglagesGeneraux;  // lus dans la NVS au démarrage, modifié
 noyau::Contexte contexte{&ecran, &entrees, &audio, &stockage, &arene, &reseau, &reglagesGeneraux};
 
 noyau::Jeu* jeu = nullptr;  // nullptr = menu affiché
-noyau::Son sonFlecheMenu;   // laser1.wav, chargé dans l'arène à chaque retour au menu
+noyau::Son sonFlecheMenu;   // sons::FLECHE, chargé dans l'arène à chaque retour au menu
 int indiceJeu = -1;
 
 void afficherMemoire() {
@@ -67,6 +67,7 @@ void lancerJeu(int indice) {
   snprintf(texte, sizeof(texte), "Jeu : %s", menu.nom(indice));
 
   audio.arreter();  // le son du menu est dans l'arène, qui va être réutilisée
+  if (stockage.estMontee()) audio.jouer(noyau::sons::VALIDER);  // en flux depuis la SD, pas depuis l'arène
   arene.vider();  // le jeu remplace le menu dans l'arène
   stockage.dossierJeu(dossier);
   jeu = description.fabriquer(arene);

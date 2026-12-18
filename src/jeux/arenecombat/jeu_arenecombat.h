@@ -54,6 +54,7 @@ class JeuAreneCombat : public noyau::Jeu {
   void cadre(int16_t y, int16_t hauteur);
   void texteCentre(int16_t y, const char* texte, uint16_t couleur);
   void journal();
+  void reglerMoteurs(const pixelroad::Commande commandes[2]);
 
   noyau::Contexte* c_ = nullptr;
   pixelroad::Monde monde_;
@@ -69,6 +70,8 @@ class JeuAreneCombat : public noyau::Jeu {
   arenecombat::Duel duel_;
   noyau::Toile toile_;
   uint16_t* image_ = nullptr;
+
+  noyau::Son sonMoteur_, sonChoc_, sonBarriere_;
 
   Phase phase_ = Phase::Attente;
   uint8_t joueurs_[2] = {};  // numéros des 2 joueurs (0 : pas encore là)

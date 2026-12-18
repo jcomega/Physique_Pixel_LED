@@ -4,6 +4,7 @@
 #include "sons.h"
 
 namespace {
+const char* const SON_ENNEMI = "/sons/ennemi.wav";  // un ennemi de plus
 const char* const SON_ATTRAPE = "/sons/hungry.wav";
 const char* const SON_RONFLE = "/sons/snoring.wav";
 const char* const SONS_COEUR[3] = {"/sons/heartbeats1.wav", "/sons/heartbeats2.wav", "/sons/heartbeats3.wav"};
@@ -51,7 +52,8 @@ void JeuEvasion::init(noyau::Contexte& contexte) {
   rouge_ = g.color565(255, 40, 40);
   noyau::sons::charger(*c_->stockage, *c_->arene, noyau::sons::VICTOIRE, sonVictoire_);
   noyau::sons::charger(*c_->stockage, *c_->arene, noyau::sons::FLECHE, sonFleche_);
-  noyau::sons::charger(*c_->stockage, *c_->arene, noyau::sons::DE, sonDe_);
+  noyau::sons::charger(*c_->stockage, *c_->arene, SON_ENNEMI, sonEnnemi_);
+  noyau::sons::charger(*c_->stockage, *c_->arene, noyau::sons::ARRIVEE, sonArrivee_);
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_ATTRAPE, sonAttrape_);
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_RONFLE, sonRonfle_);
   for (int i = 0; i < 3; i++) noyau::sons::charger(*c_->stockage, *c_->arene, SONS_COEUR[i], sonsCoeur_[i]);
@@ -155,12 +157,12 @@ void JeuEvasion::commencerTour() {
   if (j) c_->reseau->texte(j, "À toi ! Valider pour partir, puis penche la table. Silence !");
 }
 
-// Bouton dé : un ennemi de plus près de la sortie (4 au plus), avec le son du dé
+// Bouton dé : un ennemi de plus près de la sortie (4 au plus)
 void JeuEvasion::ajouterEnnemi(uint8_t joueur) {
   if (nbEnnemis_ >= evasion::MAX_ENNEMIS) return;
   evasion::placerEnnemi(ennemis_[nbEnnemis_], terrain_, nbEnnemis_);
   nbEnnemis_++;
-  noyau::sons::jouer(*c_->audio, sonDe_, noyau::sons::DUREE_DE_MS);
+  noyau::sons::jouer(*c_->audio, sonEnnemi_);
   char texte[48];
   snprintf(texte, sizeof(texte), "J%u ajoute un ennemi (%d/%d)", joueur, nbEnnemis_, evasion::MAX_ENNEMIS);
   c_->reseau->texteTous(texte);
@@ -177,7 +179,7 @@ void JeuEvasion::terminerTour(uint32_t temps) {
   if (temps == ATTRAPE) {
     noyau::sons::jouer(*c_->audio, sonAttrape_);
   } else if (temps != ABANDON) {
-    noyau::sons::jouer(*c_->audio, sonVictoire_);
+    noyau::sons::jouer(*c_->audio, sonArrivee_);
   }
 }
 
@@ -197,6 +199,7 @@ void JeuEvasion::annoncerClassement() {
   etat_ = Etat::Classement;
   int ordre[noyau::Reseau::MAX_JOUEURS];
   trierClassement(ordre);
+  if (temps_[ordre[0]] < ATTRAPE) noyau::sons::jouer(*c_->audio, sonVictoire_);  // pour le gagnant
   char texte[120] = "Classement :";
   for (int r = 0; r < nbParticipants_; r++) {
     char duree[16], ligne[32];

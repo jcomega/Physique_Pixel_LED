@@ -1,11 +1,16 @@
 #include "jeu_balles.h"
 
+#include "sons.h"
+
 namespace {
 constexpr float BORD_MIN = 1, BORD_MAX = 126;  // intérieur du cadre (pixels)
 constexpr float GRAVITE = 0.012f;    // accélération par degré d'inclinaison (px / image² à 50 images/s)
 constexpr float FROTTEMENT = 0.995f; // par image : les balles finissent par ralentir
 constexpr float VITESSE_MAX = 6.0f;  // px par image
 constexpr float DUREE_IMAGE_MS = 20.0f;
+const char* const SON_BORD = "/sons/balles.wav";  // balle contre le bord (le plus fort de l'image)
+constexpr float CHOC_MIN = 0.8f;                  // px par image : choc plus lent = muet
+constexpr uint32_t ENTRE_SONS_MS = 60;
 
 float hasard(float mini, float maxi) { return mini + (maxi - mini) * (esp_random() % 10000) / 10000.0f; }
 }  // namespace
@@ -13,9 +18,12 @@ float hasard(float mini, float maxi) { return mini + (maxi - mini) * (esp_random
 void JeuBalles::init(noyau::Contexte& contexte) {
   c_ = &contexte;
   cadre_ = c_->ecran->gfx().color565(60, 60, 90);
+  noyau::sons::charger(*c_->stockage, *c_->arene, SON_BORD, sonBord_);
   for (int i = 0; i < BALLES_DEPART; i++) ajouterBalle();
   annoncer();
 }
+
+void JeuBalles::fin() { c_->audio->arreter(); }  // le son vient de l'arène
 
 void JeuBalles::ajouterBalle() {
   if (nombre_ >= MAX_BALLES) return;
@@ -65,6 +73,7 @@ void JeuBalles::actualiser(uint32_t dtMs) {
   // Images plus ou moins longues : tout est exprimé pour une image de 20 ms
   const float k = (dtMs > 100 ? 100 : (dtMs == 0 ? 1 : dtMs)) / DUREE_IMAGE_MS;
   const float gravite = GRAVITE * c_->reglages->sensibilite();  // réglage « Sensibilité »
+  float choc = 0;  // le plus fort de l'image
   for (int i = 0; i < nombre_; i++) {
     calculs::Balle& b = balles_[i];
     if (incl.valide) {  // la bille descend vers le bord le plus bas
@@ -80,8 +89,18 @@ void JeuBalles::actualiser(uint32_t dtMs) {
     calculs::avancerBalle(pas, BORD_MIN, BORD_MIN, BORD_MAX, BORD_MAX);
     b.x = pas.x;
     b.y = pas.y;
-    if ((pas.vx > 0) != (b.vx > 0) && b.vx != 0) b.vx = -b.vx * 0.8f;  // rebond : perd un peu d'élan
-    if ((pas.vy > 0) != (b.vy > 0) && b.vy != 0) b.vy = -b.vy * 0.8f;
+    if ((pas.vx > 0) != (b.vx > 0) && b.vx != 0) {  // rebond : perd un peu d'élan
+      choc = fmaxf(choc, fabsf(b.vx));
+      b.vx = -b.vx * 0.8f;
+    }
+    if ((pas.vy > 0) != (b.vy > 0) && b.vy != 0) {
+      choc = fmaxf(choc, fabsf(b.vy));
+      b.vy = -b.vy * 0.8f;
+    }
+  }
+  if (choc > CHOC_MIN && sonBord_.donnees && millis() - dernierSon_ >= ENTRE_SONS_MS) {
+    dernierSon_ = millis();
+    c_->audio->jouer(sonBord_, 0, fminf(1.0f, 0.2f + choc / VITESSE_MAX));
   }
 }
 

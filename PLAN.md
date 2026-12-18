@@ -186,7 +186,7 @@ reprennent après.
 | `hungry.wav` | 1,3 s | Evasion : bille attrapée |
 | `correct_answer1.wav` | 1,5 s | libre (ancien son de victoire) ; jeu Test (Valider = son suivant) |
 | `correct_answer3.wav` | 2,5 s | libre ; jeu Test |
-| `blip01.wav` | 0,5 s | flèches : menu, écrans de choix, Réglages (`sons::FLECHE`) ; jeu Test |
+| `blip01.wav` | 0,5 s | libre ; jeu Test |
 | `coin01.wav` | 0,4 s | Pixel Road : pièce ramassée ; jeu Test |
 | `moteur.wav` | 0,75 s | Pixel Road : moteur en boucle (voix 1), plus aigu avec la vitesse ; jeu Test : ▲ |
 | `collision.wav` | 0,34 s | Pixel Road : choc qui coûte du temps (voix 2) |
@@ -197,6 +197,7 @@ Ajoutés le 2026-12-18 (CC0, versionnés dans `sdcard/sons/`, sources dans `SOUR
 
 | Fichier | Usage |
 |---|---|
+| `menu_7_harpe.wav` | flèches : menu, écrans de choix, Réglages (`sons::FLECHE`) ; `menu_1` à `menu_6` = variantes, pas utilisées |
 | `valider.wav` | jeu lancé depuis le menu (`sons::VALIDER`, lu en flux depuis la SD) |
 | `jingle_nes.wav` | tour fini : Labyrinthe, Evasion, Pixel Road (`sons::ARRIVEE`) |
 | `bille_roule.wav`, `bille_mur.wav`, `menu_b.wav` | Labyrinthe : bille (boucle de 2,1 s, voix 1, selon la vitesse), choc (voix 2), 10 dernières secondes |

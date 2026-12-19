@@ -40,7 +40,8 @@ bool ES8311::begin() {
   ok &= ecrire(0x13, 0x10);  // sortie casque/HP activée
   ok &= ecrire(0x1C, 0x6A);  // égaliseur ADC contourné
   ok &= ecrire(0x37, 0x08);  // rampe du DAC
-  _memorise = ok && memoriser();
+  ok &= ecrire(0x31, 0x00);  // son non coupé : la réinitialisation ne remet pas ce registre à zéro
+  if (ok && !_memorise) _memorise = memoriser();  // une seule fois : la référence reste celle du départ
   return ok;
 }
 
@@ -48,7 +49,6 @@ bool ES8311::setVolume(uint8_t volume) {
   if (volume > 100) volume = 100;
   const uint8_t reg = volume == 0 ? 0 : (volume * 256) / 100 - 1;
   if (!ecrire(0x32, reg)) return false;
-  _volume = volume;
   for (size_t i = 0; i < NB_SURVEILLES; i++)
     if (SURVEILLES[i] == 0x32) _reference[i] = reg;
   return true;
@@ -76,12 +76,17 @@ ES8311::Controle ES8311::surveiller() {
   for (size_t i = 0; i < NB_SURVEILLES; i++)
     if (lues[i] != _reference[i]) Serial.printf(" %02x:%02x->%02x", SURVEILLES[i], _reference[i], lues[i]);
   Serial.println();
-  const uint8_t volume = _volume;
-  if (!begin() || !setVolume(volume)) {
-    _memorise = true;  // on réessaiera au prochain contrôle
-    return Controle::ECHEC;
+  if (!begin()) return Controle::ECHEC;  // on réessaiera au prochain contrôle
+  // Le reste (volume, registres que begin() n'écrit pas), puis relecture : réparé pour de vrai ?
+  bool repare = true;
+  for (size_t i = 0; i < NB_SURVEILLES; i++) {
+    uint8_t valeur;
+    if (!lire(SURVEILLES[i], valeur)) return Controle::ECHEC;
+    if (valeur == _reference[i]) continue;
+    if (!ecrire(SURVEILLES[i], _reference[i]) || !lire(SURVEILLES[i], valeur)) return Controle::ECHEC;
+    repare &= valeur == _reference[i];
   }
-  return Controle::REPARE;
+  return repare ? Controle::REPARE : Controle::ECHEC;
 }
 
 bool ES8311::ecrire(uint8_t reg, uint8_t val) {

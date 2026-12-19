@@ -6,6 +6,7 @@
 
 #include "arenes.h"
 #include "duel.h"
+#include "match.h"
 
 using namespace arenecombat;
 
@@ -307,6 +308,67 @@ void test_duel_choc_entre_voitures() {
   TEST_ASSERT_TRUE(duel.voiture(0).vx < 0 || duel.voiture(1).vx > 0);
 }
 
+// Voitures sur un axe libre, à ces vitesses l'une vers l'autre : lesquelles sont percutées ?
+int percutees(float v0, float v1) {
+  float x, y, dx, dy;
+  const Arene& a = areneSortieDegagee(x, y, dx, dy);
+  duel.commencer(monde, a);
+  duel.placer(0, x - dx * 30, y - dy * 30, angleVers(dx, dy));
+  duel.placer(1, x - dx * 18, y - dy * 18, angleVers(-dx, -dy));
+  duel.lancer(0, v0 * dx, v0 * dy);
+  duel.lancer(1, -v1 * dx, -v1 * dy);
+  const Commande c[2];
+  int bits = 0;
+  for (int i = 0; i < 30; i++) {
+    duel.actualiser(1 / 60.0f, c);
+    bits |= duel.eperonnees();
+  }
+  return bits;
+}
+
+void test_eperonnage() {
+  TEST_ASSERT_EQUAL(2, percutees(50, 0));    // la 0 fonce sur la 1 à l'arrêt
+  TEST_ASSERT_EQUAL(1, percutees(0, 50));
+  TEST_ASSERT_EQUAL(2, percutees(60, -6));   // par derrière : la 1 s'éloigne moins vite
+  TEST_ASSERT_EQUAL(2, percutees(50, 25));   // frontal, la 0 bien plus rapide
+  TEST_ASSERT_EQUAL(0, percutees(40, 40));   // frontal à la même vitesse
+  TEST_ASSERT_EQUAL(0, percutees(26, 0));    // trop lent
+}
+
+void test_match() {
+  Match m;
+  m.commencer();
+  TEST_ASSERT_EQUAL(VIES_MAX, m.vies(0));
+  TEST_ASSERT_TRUE(m.toucher(0));
+  TEST_ASSERT_EQUAL(VIES_MAX - 1, m.vies(0));
+  TEST_ASSERT_FALSE(m.toucher(0));  // intouchable juste après
+  TEST_ASSERT_TRUE(m.toucher(1));   // pas l'autre
+  m.actualiser(DUREE_INTOUCHABLE_S - 0.1f);
+  TEST_ASSERT_TRUE(m.intouchable(0));
+  m.actualiser(0.2f);
+  TEST_ASSERT_FALSE(m.intouchable(0));
+  // La voiture 0 perd toutes les manches : match en MANCHES_POUR_GAGNER manches
+  for (int n = 1; n <= MANCHES_POUR_GAGNER; n++) {
+    m.nouvelleManche();
+    TEST_ASSERT_EQUAL(VIES_MAX, m.vies(0));
+    TEST_ASSERT_EQUAL(-1, m.gagnantManche());
+    TEST_ASSERT_EQUAL(-1, m.gagnantMatch());
+    for (int v = 0; v < VIES_MAX; v++) {
+      TEST_ASSERT_TRUE(m.toucher(0));
+      m.actualiser(DUREE_INTOUCHABLE_S + 0.1f);
+    }
+    TEST_ASSERT_EQUAL(1, m.gagnantManche());
+    TEST_ASSERT_EQUAL(n, m.manches(1));
+    TEST_ASSERT_FALSE(m.toucher(0));  // manche finie : plus rien ne compte
+    TEST_ASSERT_FALSE(m.toucher(1));
+  }
+  TEST_ASSERT_EQUAL(1, m.gagnantMatch());
+  TEST_ASSERT_EQUAL(0, m.manches(0));
+  m.commencer();
+  TEST_ASSERT_EQUAL(0, m.manches(1));
+  TEST_ASSERT_EQUAL(-1, m.gagnantMatch());
+}
+
 void test_duel_pousser() {
   // Une voiture à l'arrêt poussée par l'autre avance
   float x, y, dx, dy;
@@ -391,6 +453,8 @@ int main() {
   RUN_TEST(test_duel_depart_et_conduite);
   RUN_TEST(test_duel_murs_et_barriere);
   RUN_TEST(test_duel_choc_entre_voitures);
+  RUN_TEST(test_eperonnage);
+  RUN_TEST(test_match);
   RUN_TEST(test_duel_pousser);
   RUN_TEST(test_duel_sortie_et_changement);
   RUN_TEST(test_duel_les_deux_sortent);

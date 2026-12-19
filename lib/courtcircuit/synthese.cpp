@@ -91,6 +91,8 @@ const Note GAGNE[] = {{Onde::CARREE, 523, 523, 0, 130, 32},     {Onde::CARREE, 6
 const Note PERDU[] = {{Onde::CARREE, 392, 370, 0, 260, 34},   {Onde::CARREE, 311, 294, 260, 260, 34},
                       {Onde::CARREE, 247, 110, 520, 900, 36}, {Onde::TRIANGLE, 98, 49, 520, 900, 50},
                       {Onde::BRUIT, 900, 200, 520, 700, 20}};
+const Note BIP[] = {{Onde::CARREE, 660, 660, 0, 220, 40}, {Onde::TRIANGLE, 660, 660, 0, 220, 40}};
+const Note BIP_DEPART[] = {{Onde::CARREE, 1320, 1320, 0, 700, 40}, {Onde::TRIANGLE, 1320, 1320, 0, 700, 40}};
 
 struct Liste {
   const Note* notes;
@@ -98,7 +100,8 @@ struct Liste {
 };
 #define LISTE(x) {x, (int)(sizeof(x) / sizeof(x[0]))}
 const Liste LISTES[] = {LISTE(DEPLACE), LISTE(TOURNE),      LISTE(POSE),   LISTE(GRILLE), LISTE(CHAINE), LISTE(ECLAIR),
-                        LISTE(RESISTANCES), LISTE(CHARGE), LISTE(DEPART), LISTE(GAGNE),  LISTE(PERDU)};
+                        LISTE(RESISTANCES), LISTE(CHARGE), LISTE(DEPART), LISTE(GAGNE),  LISTE(PERDU),
+                        LISTE(BIP), LISTE(BIP_DEPART)};
 #undef LISTE
 
 }  // namespace

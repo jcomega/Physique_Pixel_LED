@@ -617,7 +617,7 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
         feux plus vifs. Second essai : 3 captures (dont 2 par les deux patrouilles à moins
         d'1 s d'écart), assemblage 7,3 ms, police 0,17 ms par image, ~34 images/s, image la
         plus longue de chaque période sous 45 ms.
-11. **Arène Combat** (décidé le 2026-12-17 ; EN PAUSE depuis le 2026-12-18, reprendre à l'étape c) : 2 joueurs en même temps, chacun avec une
+11. **Arène Combat** (décidé le 2026-12-17 ; repris le 2026-12-19, étapes a à c faites) : 2 joueurs en même temps, chacun avec une
     télécommande CyberBrick, se combattent en voiture dans des arènes fixes tirées du monde de
     Pixel Road. Nom dans le menu : **ARENE COMBAT**.
     - Chaque arène a une entrée et une sortie ; les deux joueurs commencent dans la même. Le
@@ -666,6 +666,15 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
         à 3,8 ms, duel 0,2 à 0,4 ms ; arène suivante prête en 1,3 à 1,8 s (270 à 330 ms de
         calcul en ~55 images, morceau le plus long 13 ms), jamais finie d'un coup ; première
         arène 0,3 s.
+      - 2026-12-19 : **c, vie, manches, score** (`lib/arenecombat/match.h`, testé en native) :
+        3 vies (carrés) et manches gagnées (points jaunes) dans les coins du haut. Éperonnage, en
+        attendant le canon et les mines (à garder ou non à l'étape d) : rapprochement d'au moins
+        32 px/s et 8 px/s de plus que l'autre = la voiture percutée perd 1 vie, puis clignote,
+        intouchable, 4 s ; choc frontal à vitesses proches = rien. Décompte de 3 s avec un bip par
+        chiffre et un long au départ (calculés, rien sur la SD). Manche perdue : score 3 s, puis
+        arène suivante, déjà prête. Match gagné (3 manches) : score 6 s, puis retour au menu
+        (Valider : tout de suite). Match joué sur la table : chocs de 24 à 74 px/s, manches de 15
+        à 37 s, 51 images/s ; seuil jugé bon par l'utilisateur (65 proposé, refusé).
 12. **COURT-CIRCUIT** (décidé le 2026-12-18) : jeu original de pièces bicolores qui tombent, 1 ou
     2 joueurs (téléphones ou télécommandes). Des paires de LED tombent sur un circuit imprimé ;
     aligner 4 cases ou plus d'une couleur grille les LED et les bugs électroniques.

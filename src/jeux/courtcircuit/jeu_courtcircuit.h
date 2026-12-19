@@ -67,6 +67,7 @@ class JeuCourtCircuit : public noyau::Jeu {
   int gagnant_ = -1;           // de la manche (-1 : égalité, ou perdu à 1 joueur)
   uint32_t score_ = 0;         // niveaux déjà finis (1 joueur)
   float temps_ = 0, attente_ = 0;
+  bool descente_[2] = {};     // joystick gauche poussé vers le bas
   int8_t joystick_[2] = {};    // joystick droit déjà poussé : -1, 0, 1
   bool musique_ = false, pause_ = false;
 };

@@ -62,8 +62,10 @@ class Partie {
   void commencer(uint32_t graine, int niveau, int vitesse);  // niveau 1 à NIVEAU_MAX, vitesse 0 à 2
   // Appui (ignoré si aucune pièce ne tombe) ; true si la pièce a bougé
   bool action(Action a);
-  // Flèches gardées enfoncées : répétition à gauche et à droite, chute rapide en bas
-  void maintenir(bool gauche, bool droite, bool bas);
+  // Flèches gardées enfoncées : répétition à gauche et à droite. bas : 0 = relâchée, 1 = flèche
+  // tenue (chute rapide, pose immédiate), entre les deux = joystick : fraction de la vitesse de
+  // chute rapide, et la pièce posée reste déplaçable comme d'habitude
+  void maintenir(bool gauche, bool droite, float bas);
   void actualiser(float dt);
 
   int prendreAttaque();      // résistances à envoyer à l'adversaire (remis à zéro)
@@ -118,7 +120,8 @@ class Partie {
   int bugs_ = 0, charge_ = 0, chaine_ = 0, alignements_ = 0, attaque_ = 0, attente_ = 0;
   uint32_t score_ = 0, pieces_ = 0;
   float temps_ = 0, contact_ = 0, repetition_ = 0;
-  bool gauche_ = false, droite_ = false, bas_ = false, basBloque_ = false;
+  bool gauche_ = false, droite_ = false, basBloque_ = false;
+  float bas_ = 0;
   uint16_t evenements_ = 0;
 };
 

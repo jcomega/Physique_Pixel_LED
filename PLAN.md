@@ -704,9 +704,9 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
       - À la reprise : essayer ces deux points, relever les mesures, PR de d2, puis étape e.
         Pixel Road, sur une autre branche : moins d'eau (demande de l'utilisateur ; même
         réduction des lacs qu'ici, sans toucher aux arbres ni aux rivières, empreinte du test à
-        relever de nouveau) ; dépannage qui n'a pas débloqué la voiture le 2026-12-19 (21
-        fois de suite au même endroit, monde 1385291553, x 195 y -370, cause à chercher : trafic, qu'il ignore, ou
-        place trop étroite). Armes dans Pixel Road : écartées pour l'instant.
+        relever de nouveau). Voiture coincée
+        entre deux voitures du trafic : corrigé le 2026-12-19 (demi-tour des voitures arrêtées 2 s
+        par le joueur, dépannage qui retire celles à moins de 30 px ; à confirmer en jeu). Armes dans Pixel Road : écartées pour l'instant.
 12. **COURT-CIRCUIT** (décidé le 2026-12-18) : jeu original de pièces bicolores qui tombent, 1 ou
     2 joueurs (téléphones ou télécommandes). Des paires de LED tombent sur un circuit imprimé ;
     aligner 4 cases ou plus d'une couleur grille les LED et les bugs électroniques.

@@ -1009,7 +1009,7 @@ void test_trafic_freine_derriere_le_joueur() {
   joueur.y = v0.y - cosf(v0.angle) * 25;
   joueur.angle = v0.angle;
   float plusPres = 1e9f;
-  for (int s = 0; s < 600; s++) {
+  for (int s = 0; s < 120; s++) {  // 2 s : arrêtée, pas encore repartie
     t.actualiser(1 / 60.0f, joueur);
     const VoitureTrafic& v = t.voiture(k);
     plusPres = fminf(plusPres, hypotf(v.x - joueur.x, v.y - joueur.y));
@@ -1017,6 +1017,70 @@ void test_trafic_freine_derriere_le_joueur() {
   printf("  voiture arretee a %.1f px du joueur (vitesse %.1f px/s)\n", plusPres, t.voiture(k).v);
   TEST_ASSERT_TRUE(plusPres >= 9);
   TEST_ASSERT_FLOAT_WITHIN(0.5f, 0, t.voiture(k).v);
+}
+
+// Le joueur arrêté sur la route dans chaque monde : aucune voiture ne l'attend sans fin (avant : une de
+// chaque côté = coincé jusqu'à la fin du tour), elles font demi-tour sans jamais le toucher
+void test_trafic_ne_bloque_pas_le_joueur() {
+  int essais = 0, coincees = 0, carrefours = 0;
+  for (uint32_t graine = 1; graine <= 40; graine++) {
+    static Monde m;
+    m.initialiser(graine);
+    static Trafic t;
+    t.commencer(m, 32, -200);
+    for (int k = 0; k < MAX_TRAFIC; k++) {
+      t.commencer(m, 32, -200);
+      if (!t.voiture(k).active) continue;
+      const VoitureTrafic v0 = t.voiture(k);
+      Voiture joueur;
+      joueur.x = v0.x + sinf(v0.angle) * 18;
+      joueur.y = v0.y - cosf(v0.angle) * 18;
+      joueur.angle = v0.angle;
+      essais++;
+      float attente = 0, pire = 0;
+      for (int s = 0; s < 8 * 60; s++) {
+        t.actualiser(1 / 60.0f, joueur);
+        const VoitureTrafic& v = t.voiture(k);
+        const bool pres = v.active && v.v < 1 && hypotf(v.x - joueur.x, v.y - joueur.y) < 16;
+        attente = pres ? attente + 1 / 60.0f : 0;
+        pire = fmaxf(pire, attente);
+        TEST_ASSERT_TRUE(t.touche(joueur.x, joueur.y, joueur.angle, DEMI_LONGUEUR, DEMI_LARGEUR) < 0);
+      }
+      if (pire > 4) {
+        coincees++;
+        carrefours += t.voiture(k).carrefour;
+      }
+    }
+  }
+  printf("  %d voitures arretees par le joueur, %d encore la apres 4 s (%d dans un carrefour)\n", essais, coincees, carrefours);
+  TEST_ASSERT_GREATER_THAN(30, essais);
+  TEST_ASSERT_LESS_OR_EQUAL(essais / 10, coincees);  // dans un carrefour : pas de demi-tour, dépannage
+}
+
+// Coincé contre une voiture du trafic : le dépannage libère la place (avant : remis au même endroit,
+// entre les mêmes voitures)
+void test_depannage_degage_le_trafic() {
+  static Monde m;
+  m.initialiser(GRAINE);
+  static Trafic t;
+  t.commencer(m, 32, -200);
+  int k = -1;
+  for (int i = 0; i < MAX_TRAFIC; i++)
+    if (t.voiture(i).active) k = i;
+  if (k < 0) TEST_IGNORE_MESSAGE("pas de voiture au depart de cette graine");
+  const VoitureTrafic v0 = t.voiture(k);
+  static Tour tour;
+  tour.commencer(m);
+  tour.trafic(&t);
+  Commande c;
+  c.gaz = 1;
+  tour.actualiser(0.02f, c);  // la course commence
+  tour.placer(v0.x - sinf(v0.angle) * 11, v0.y + cosf(v0.angle) * 11, v0.angle);
+  for (int s = 0; s < 30; s++) tour.actualiser(0.02f, c);  // pousse la voiture
+  TEST_ASSERT_TRUE(tour.depanner());
+  const Voiture v = tour.voiture();
+  for (int i = 0; i < MAX_TRAFIC; i++)
+    if (t.voiture(i).active) TEST_ASSERT_TRUE(hypotf(t.voiture(i).x - v.x, t.voiture(i).y - v.y) >= 25);
 }
 
 // Voiture du trafic = obstacle du tour : choc rapide -2 s et voiture arrêtée, choc lent sans pénalité,
@@ -1349,6 +1413,8 @@ int main(int, char**) {
   RUN_TEST(test_trafic_freine_derriere_le_joueur);
   RUN_TEST(test_choc_contre_le_trafic);
   RUN_TEST(test_trafic_pousse_repart);
+  RUN_TEST(test_trafic_ne_bloque_pas_le_joueur);
+  RUN_TEST(test_depannage_degage_le_trafic);
   RUN_TEST(test_police_rejoint_le_joueur);
   RUN_TEST(test_police_meme_graine);
   RUN_TEST(test_capture_police);

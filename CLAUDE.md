@@ -188,7 +188,8 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   la plus proche (à sa couleur) quand aucune pièce n'est visible ; « +3s +1 », « +10s +1 », « -2s ».
   Trafic (étape 2) : trafic.h (Trafic : 6 voitures au plus autour du joueur, à droite, route au hasard aux
   carrefours sans aller vers un cul-de-sac si possible, tour de l'anneau aux ronds-points, freinent derrière le
-  joueur ou une voiture, pas pour celles d'en face ; bloquées 3 s = passent à travers ; touche(), heurtee() ;
+  joueur ou une voiture, pas pour celles d'en face ; bloquées 3 s = passent à travers ; arrêtées 2 s par le joueur = demi-tour (DEMI_TOUR_S, pas dans un carrefour),
+  et le dépannage retire celles à moins de 30 px (Trafic::degager) ; touche(), heurtee() ;
   recherche d'apparition étalée sur 7 images ; COULEURS_TRAFIC). Dans le jeu : Tour::trafic() = obstacles du tour
   (même règle de choc, voiture touchée arrêtée 1 s, ignorées par le dépannage), trafic arrêté jusqu'à la première
   accélération et remis en place à chaque tour, dessiné en 10 x 5 (dessinerVoiture avec échelle et couleur) ;

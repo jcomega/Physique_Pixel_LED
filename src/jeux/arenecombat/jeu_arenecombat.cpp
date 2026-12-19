@@ -12,6 +12,10 @@ using namespace arenecombat;
 namespace {
 constexpr int16_t L = noyau::Ecran::LARGEUR, H = noyau::Ecran::HAUTEUR;
 constexpr float DUREE_GLISSEMENT_S = 0.5f;   // l'image glisse vers l'arène suivante
+constexpr float DUREE_DECOMPTE_S = 3;
+constexpr float DUREE_FIN_MANCHE_S = 3;      // score, puis manche suivante
+constexpr float DUREE_FIN_MATCH_S = 6;       // gagnant du match, puis retour au menu
+constexpr float ATTENTE_FIN_MATCH_S = 1;     // appuis ignorés juste après la fin du match
 constexpr uint32_t BUDGET_SUIVANTE_US = 4000;  // préparation de l'arène suivante, par image
 constexpr uint32_t PERIODE_JOURNAL_MS = 2000;
 
@@ -19,7 +23,7 @@ constexpr uint32_t PERIODE_JOURNAL_MS = 2000;
 const char* const SON_MOTEUR = "/sons/moteur.wav";
 const char* const SON_CHOC = "/sons/collision.wav";
 const char* const SON_BARRIERE = "/sons/barriere.wav";
-constexpr uint8_t VOIX_BARRIERE = 0, VOIX_CHOC = 2;
+constexpr uint8_t VOIX_BARRIERE = 0, VOIX_CHOC = 2, VOIX_BIP = 2;
 constexpr uint8_t VOIX_MOTEURS[2] = {1, 3};
 constexpr float REGIME_PX_S = 70;  // vitesse du moteur à fond (comme Pixel Road)
 
@@ -54,8 +58,22 @@ void JeuAreneCombat::init(noyau::Contexte& contexte) {
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_MOTEUR, sonMoteur_);
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_CHOC, sonChoc_);
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_BARRIERE, sonBarriere_);
+  creerSon(courtcircuit::Effet::BIP, sonBip_);
+  creerSon(courtcircuit::Effet::BIP_DEPART, sonDepart_);
   nouvellePartie();
   debutMesure_ = millis();
+}
+
+// Son calculé en mémoire (rien sur la carte SD) ; muet si l'arène est pleine
+void JeuAreneCombat::creerSon(courtcircuit::Effet effet, noyau::Son& son) {
+  const uint32_t n = courtcircuit::tramesSon(effet);
+  int16_t* donnees = c_->arene->allouer<int16_t>(n);
+  if (!donnees) return;
+  courtcircuit::synthetiser(effet, donnees);
+  son.donnees = donnees;
+  son.trames = n;
+  son.frequence = courtcircuit::FREQUENCE_SONS;
+  son.canaux = 1;
 }
 
 void JeuAreneCombat::fin() { c_->audio->arreter(); }
@@ -169,26 +187,61 @@ void JeuAreneCombat::finirSuivante() {
 
 // Les deux sont sortis (ou le délai de poursuite est écoulé) : glissement vers l'arène suivante
 void JeuAreneCombat::changerArene() {
-  const uint32_t t0 = micros();
-  const bool pasPrete = suivante_ != Suivante::Prete;
-  if (pasPrete) finirSuivante();
-  const uint32_t us = micros() - t0;
-  if (us > usChangementMax_) usChangementMax_ = us;
   const int fuyard = duel_.fuyard();
   const bool suivi = duel_.cachee(0) && duel_.cachee(1);
+  glisserVersSuivante();
+  duel_.changerArene(arenes_[courante_]);
+  Serial.printf("[arenecombat] arene %d : J%u %s\n", arenes_[courante_].numero, joueurs_[fuyard >= 0 ? fuyard : 0],
+                suivi ? "suivi" : "pas suivi a temps");
+}
+
+void JeuAreneCombat::glisserVersSuivante() {
+  if (suivante_ != Suivante::Prete) {
+    const uint32_t t0 = micros();
+    finirSuivante();
+    const uint32_t us = micros() - t0;
+    if (us > usChangementMax_) usChangementMax_ = us;
+    Serial.printf("[arenecombat] suivante finie d'un coup : %.1f ms\n", us / 1000.0f);
+  }
   ancienne_ = courante_;
   courante_ = 1 - courante_;
-  duel_.changerArene(arenes_[courante_]);
   suivante_ = Suivante::Aucune;  // la place de l'ancienne arène est encore affichée pendant le glissement
   glisse_ = 0;
   phase_ = Phase::Glissement;
-  Serial.printf("[arenecombat] arene %d : J%u %s%s\n", arenes_[courante_].numero, joueurs_[fuyard >= 0 ? fuyard : 0],
-                suivi ? "suivi" : "pas suivi a temps", pasPrete ? " (suivante finie d'un coup)" : "");
-  if (pasPrete) Serial.printf("[arenecombat] suivante finie d'un coup : %.1f ms\n", us / 1000.0f);
+  mancheSuivante_ = false;
+}
+
+void JeuAreneCombat::lancerDecompte() {
+  phase_ = Phase::Decompte;
+  attente_ = 0;
+  bips_ = 0;
+}
+
+void JeuAreneCombat::finirManche() {
+  phase_ = Phase::FinManche;
+  attente_ = 0;
+  for (int k = 0; k < 2; k++) c_->audio->regler(VOIX_MOTEURS[k], 0, 1);
+  const int g = match_.gagnantManche();
+  char texte[96];
+  snprintf(texte, sizeof(texte), "J%u gagne %s : %d a %d", joueurs_[g], match_.gagnantMatch() >= 0 ? "le match" : "la manche",
+           match_.manches(0), match_.manches(1));
+  c_->reseau->texteTous(texte);
+  Serial.printf("[arenecombat] %s\n", texte);
+}
+
+// Nouvelle manche dans l'arène suivante, voitures aux places de départ
+void JeuAreneCombat::passerManche() {
+  match_.nouvelleManche();
+  glisserVersSuivante();
+  duel_.commencer(monde_, arenes_[courante_]);
+  mancheSuivante_ = true;
 }
 
 void JeuAreneCombat::evenement(const noyau::Evenement& e) {
   using noyau::TypeEvenement;
+  if (phase_ == Phase::FinManche && match_.gagnantMatch() >= 0 && attente_ >= ATTENTE_FIN_MATCH_S &&
+      (e.type == TypeEvenement::Valider || e.type == TypeEvenement::Bouton))
+    quitter();
   if (phase_ != Phase::Attente) return;
   if (e.type == TypeEvenement::Connexion) {
     c_->reseau->texte(e.joueur, "ARENE COMBAT : 2 joueurs, Valider pour jouer");
@@ -198,7 +251,8 @@ void JeuAreneCombat::evenement(const noyau::Evenement& e) {
       c_->reseau->texteTous("ARENE COMBAT : il faut 2 joueurs");
       return;
     }
-    phase_ = Phase::Jeu;
+    match_.commencer();
+    lancerDecompte();
     for (uint8_t voix : VOIX_MOTEURS)
       if (sonMoteur_.donnees) c_->audio->jouer(sonMoteur_, voix, 0.0f, true);
     char texte[96];
@@ -238,16 +292,35 @@ void JeuAreneCombat::actualiser(uint32_t dtMs) {
   if (!image_) return;
   const float dt = dtMs / 1000.0f;
   temps_ += dt;
+  attente_ += dt;
+  if (phase_ != Phase::Attente && (!c_->reseau->connecte(joueurs_[0]) || !c_->reseau->connecte(joueurs_[1]))) {
+    Serial.println("[arenecombat] joueur deconnecte : retour a l'attente");
+    nouvellePartie();
+  }
   switch (phase_) {
     case Phase::Attente:
       choisirJoueurs();
       break;
-    case Phase::Jeu: {
-      if (!c_->reseau->connecte(joueurs_[0]) || !c_->reseau->connecte(joueurs_[1])) {
-        Serial.println("[arenecombat] joueur deconnecte : retour a l'attente");
-        nouvellePartie();
-        break;
+    case Phase::Decompte: {  // moteurs au ralenti, voitures immobiles
+      const Commande aucune[2];
+      reglerMoteurs(aucune);
+      if (attente_ >= DUREE_DECOMPTE_S) {
+        phase_ = Phase::Jeu;
+        if (sonDepart_.donnees) c_->audio->jouer(sonDepart_, VOIX_BIP, 0.9f);
+      } else if (bips_ <= (int)attente_) {  // un par chiffre
+        bips_++;
+        if (sonBip_.donnees) c_->audio->jouer(sonBip_, VOIX_BIP, 0.9f);
       }
+      break;
+    }
+    case Phase::FinManche:
+      if (match_.gagnantMatch() >= 0) {
+        if (attente_ >= DUREE_FIN_MATCH_S) quitter();
+      } else if (attente_ >= DUREE_FIN_MANCHE_S) {
+        passerManche();
+      }
+      break;
+    case Phase::Jeu: {
       const Commande commandes[2] = {lireCommande(joueurs_[0]), lireCommande(joueurs_[1])};
       const int fuyardAvant = duel_.fuyard();
       const uint32_t t0 = micros();
@@ -255,8 +328,16 @@ void JeuAreneCombat::actualiser(uint32_t dtMs) {
       usDuel_ += micros() - t0;
       reglerMoteurs(commandes);
       if (duel_.evenements() & EVT_CHOC) {
-        Serial.println("[arenecombat] choc entre les voitures");
+        Serial.printf("[arenecombat] choc entre les voitures : %.0f px/s\n", duel_.vitesseChoc());
         if (sonChoc_.donnees) c_->audio->jouer(sonChoc_, VOIX_CHOC, 1.0f);
+      }
+      match_.actualiser(dt);
+      for (int k = 0; k < 2; k++)
+        if ((duel_.eperonnees() & (1 << k)) && match_.toucher(k))
+          Serial.printf("[arenecombat] J%u percute : %d vie(s)\n", joueurs_[k], match_.vies(k));
+      if (match_.gagnantManche() >= 0) {
+        finirManche();
+        break;
       }
       if (fuyardAvant < 0 && duel_.fuyard() >= 0) {
         const uint8_t f = joueurs_[duel_.fuyard()], p = joueurs_[1 - duel_.fuyard()];
@@ -272,7 +353,8 @@ void JeuAreneCombat::actualiser(uint32_t dtMs) {
       glisse_ += dt / DUREE_GLISSEMENT_S;
       if (glisse_ >= 1) {
         glisse_ = 1;
-        phase_ = Phase::Jeu;
+        if (mancheSuivante_) lancerDecompte();
+        else phase_ = Phase::Jeu;
         if (sonBarriere_.donnees) c_->audio->jouer(sonBarriere_, VOIX_BARRIERE, 0.8f);  // l'entrée se ferme
         commencerSuivante();
       }
@@ -313,13 +395,26 @@ void JeuAreneCombat::dessiner() {
   }
   copierFond(courante_, ox, oy, eau);
   if (phase_ == Phase::Jeu) dessinerSortie(a, image_, L, H, ox, oy, (int)(temps_ * 6));
+  if (phase_ != Phase::Attente) {
+    const uint16_t couleurs[2] = {couleurJoueur(joueurs_[0]), couleurJoueur(joueurs_[1])};
+    dessinerScore(match_, couleurs, image_, L, H);
+  }
   for (int k = 0; k < 2; k++) {
     if (duel_.cachee(k)) continue;
+    if (phase_ == Phase::Jeu && match_.intouchable(k) && (int)(temps_ * 12) % 2) continue;  // touchée : clignote
     const Voiture& v = duel_.voiture(k);
     dessinerVoiture(image_, L, H, v.x - ox, v.y - oy, v.angle, 1, rgbJoueur(joueurs_[k]));
   }
   if (phase_ == Phase::Attente) dessinerAttente();
   else if (phase_ == Phase::Jeu) dessinerJeu();
+  else if (phase_ == Phase::FinManche) dessinerFinManche();
+  else if (phase_ == Phase::Decompte) {
+    char chiffre[4];
+    snprintf(chiffre, sizeof(chiffre), "%d", max(1, (int)ceilf(DUREE_DECOMPTE_S - attente_)));
+    toile_.setTextSize(4);
+    texteCentre(50, chiffre, JAUNE);
+    toile_.setTextSize(1);
+  }
   const uint32_t t1 = micros();
   c_->ecran->envoyerImage(image_);
   usEnvoi_ += micros() - t1;
@@ -350,6 +445,26 @@ void JeuAreneCombat::dessinerAttente() {
   }
   texteCentre(70, "vs", BLANC);
   texteCentre(86, joueurs_[1] ? "Valider : jouer" : "2 joueurs", GRIS);
+}
+
+// Gagnant de la manche ou du match, et score
+void JeuAreneCombat::dessinerFinManche() {
+  const bool match = match_.gagnantMatch() >= 0;
+  const uint8_t g = joueurs_[match_.gagnantManche()];
+  char texte[24];
+  cadre(26, 76);
+  toile_.setTextSize(match ? 2 : 1);
+  snprintf(texte, sizeof(texte), match ? "J%u GAGNE" : "Manche pour J%u", g);
+  texteCentre(match ? 33 : 36, texte, couleurJoueur(g));
+  toile_.setTextSize(2);
+  snprintf(texte, sizeof(texte), "%d - %d", match_.manches(0), match_.manches(1));
+  texteCentre(58, texte, BLANC);
+  toile_.setTextSize(1);
+  for (int k = 0; k < 2; k++) {
+    snprintf(texte, sizeof(texte), "J%u", joueurs_[k]);
+    toile_.texteContour(k == 0 ? 14 : L - 14 - toile_.largeurTexte(texte), 62, texte, couleurJoueur(joueurs_[k]), NOIR);
+  }
+  texteCentre(86, match ? "Fin du match" : "Arene suivante...", GRIS);
 }
 
 // Fuyard sorti : son numéro et le temps laissé au poursuivant, en haut

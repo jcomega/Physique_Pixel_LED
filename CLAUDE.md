@@ -83,7 +83,9 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   sons en mémoire (lib/formats/melangeur.h, testé en native) : jouer(son) = voix 0, jouer(son, voix, volume, boucle),
   regler(voix, volume, vitesse) à chaque image (valeurs partagées, pas la file), arreterVoix() ; un fichier en flux
   joue seul (arrête les voix, une voix l'arrête). HP et micros jamais en même temps. WAV PCM 16 bits, mono/stéréo, 8 à 48 kHz (lib/formats, testée en native),
-  convertis en 48 kHz stéréo. Pas de MP3. Les WAV exportés sur Mac ont un bloc de remplissage (FLLR) de ~4 Ko : géré
+  convertis en 48 kHz stéréo. Pas de MP3. Le codec du haut-parleur a déjà perdu ses réglages en plein jeu (2026-12-19, plus
+  aucun son, cause inconnue) : ES8311::surveiller() les vérifie chaque seconde pendant les sons, écrit « ES8311 : … »
+  sur le port série et les réécrit (~35 ms). Les WAV exportés sur Mac ont un bloc de remplissage (FLLR) de ~4 Ko : géré
 - Réseau : noyau::Reseau (lib/noyau/reseau.h), démarré après l'écran et Entrees. Point d'accès PixelLED / pixelled123,
   page data/index.html servie depuis LittleFS, WebSocket /ws. 4 joueurs ; jeton gardé dans le navigateur = même numéro
   après reconnexion. Commandes -> événements Entrees (joueur 1 à 4), CAL -> recalibrer(). Flèches envoyées dès l'appui

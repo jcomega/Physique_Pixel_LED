@@ -81,6 +81,9 @@ class Partie {
   int rangeePose() const;    // rangée où la pièce se poserait (repère au sol)
   int bugs() const { return bugs_; }
   int bugs(int couleur) const;
+  // Presque gagné (un tiers des bugs du départ ou moins) ou presque perdu (LED posées dans les rangées de
+  // danger, en haut, sauf celles qui grillent) : la musique change
+  bool finProche() const;
   int charge() const { return charge_; }
   uint32_t score() const { return score_; }
   int niveau() const { return niveau_; }
@@ -91,6 +94,9 @@ class Partie {
   uint16_t prendreEvenements();
 
   static int nombreBugs(int niveau);
+  static int hauteurBugs(int niveau);     // rangées du bas où sont les bugs : 9 à 12
+  static int bugsFin(int niveau) { return nombreBugs(niveau) / 3; }  // 2 à 21
+  static int rangeesDanger(int niveau);   // la moitié de la place libre au-dessus des bugs : 4 à 2
   // La pièce tient-elle là ? (au-dessus de la grille : oui)
   bool tient(const Piece& p) const;
   // Tests : remplace le contenu (nullptr : vide), sans toucher à la pièce

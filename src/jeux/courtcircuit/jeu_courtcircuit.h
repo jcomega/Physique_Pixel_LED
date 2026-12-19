@@ -9,9 +9,11 @@
 //      tirage de pièces ; les réactions en chaîne envoient des résistances ; 3 manches pour gagner.
 //   3. Résultat : Valider = suite, dé = retour au choix.
 // Joueur déconnecté : partie en pause jusqu'à son retour (dé d'un autre joueur = retour au choix).
-// Musique et effets calculés au lancement (synthese.h) : rien à mettre sur la carte SD.
+// Effets calculés au lancement (synthese.h), musiques petit à petit ensuite (musique.h) : rien à
+// mettre sur la carte SD. Un morceau tiré au sort, en boucle, puis celui de la fin de partie.
 #include "dessin.h"
 #include "jeu.h"
+#include "musique.h"
 #include "partie.h"
 #include "synthese.h"
 #include "toile.h"
@@ -38,6 +40,10 @@ class JeuCourtCircuit : public noyau::Jeu {
   void jouerEvenements(int k);
   void son(courtcircuit::Effet effet, uint8_t voix, float volume);
   void musique(bool active);
+  void jouerMorceau();             // celui du déroulement, s'il est calculé
+  void suivreMusique(float dt);    // passage au morceau de la fin
+  void preparerMusiques();         // un peu à chaque image
+  bool prete(courtcircuit::Morceau morceau) const { return musiques_[(int)morceau].donnees; }
   int indiceJoueur(uint8_t joueur) const;  // 0 ou 1, -1 : pas dans la partie
   bool absent() const;
 
@@ -55,6 +61,13 @@ class JeuCourtCircuit : public noyau::Jeu {
   uint16_t* image_ = nullptr;
   uint16_t* fond_ = nullptr;  // circuit et cadres, recopié à chaque image
   noyau::Son sons_[(int)courtcircuit::Effet::NB];
+  noyau::Son musiques_[(int)courtcircuit::Morceau::NB];  // donnees vides : pas encore jouable
+  int16_t* tampons_[(int)courtcircuit::Morceau::NB] = {};
+  courtcircuit::Morceau ordre_[(int)courtcircuit::Morceau::NB] = {};  // ordre de calcul
+  int calculees_ = 0;
+  uint32_t debutCalcul_ = 0, tempsCalcul_ = 0;  // ms, µs
+  courtcircuit::PreparationMusique preparation_;
+  courtcircuit::Deroulement deroulement_;
 
   Phase phase_ = Phase::Choix;
   int nb_ = 1;                 // joueurs de la partie
@@ -70,4 +83,5 @@ class JeuCourtCircuit : public noyau::Jeu {
   bool descente_[2] = {};     // joystick gauche poussé vers le bas
   int8_t joystick_[2] = {};    // joystick droit déjà poussé : -1, 0, 1
   bool musique_ = false, pause_ = false;
+  bool morceauJoue_ = false;   // la musique est demandée et son morceau est lancé
 };

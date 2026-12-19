@@ -31,6 +31,8 @@ uint32_t Partie::tirer(uint32_t& e) {
 }
 
 int Partie::nombreBugs(int niveau) { return 6 + 3 * (niveau - 1); }
+int Partie::hauteurBugs(int niveau) { return 9 + niveau / 6; }
+int Partie::rangeesDanger(int niveau) { return (RANGEES - hauteurBugs(niveau)) / 2; }
 
 void Partie::commencer(uint32_t graine, int niveau, int vitesse) {
   niveau_ = niveau < 1 ? 1 : niveau > NIVEAU_MAX ? NIVEAU_MAX : niveau;
@@ -58,7 +60,7 @@ void Partie::commencer(uint32_t graine, int niveau, int vitesse) {
 void Partie::placerBugs() {
   bugs_ = 0;
   const int voulus = nombreBugs(niveau_);
-  const int hauteur = 9 + niveau_ / 6;  // 9 à 12 rangées
+  const int hauteur = hauteurBugs(niveau_);
   for (int essai = 0; essai < 20000 && bugs_ < voulus; essai++) {
     const int c = (int)(tirer(hasardBugs_) % COLONNES), r = RANGEES - 1 - (int)(tirer(hasardBugs_) % hauteur);
     if (grille_[r][c].type != Type::VIDE) continue;
@@ -393,6 +395,14 @@ int Partie::bugs(int couleur) const {
   for (const auto& rangee : grille_)
     for (const Cellule& c : rangee) n += c.type == Type::BUG && c.couleur == couleur;
   return n;
+}
+
+bool Partie::finProche() const {
+  if (bugs_ <= bugsFin(niveau_)) return true;
+  for (int r = 0; r < rangeesDanger(niveau_); r++)
+    for (int c = 0; c < COLONNES; c++)
+      if (grille_[r][c].type == Type::LED && !marquees_[r][c]) return true;
+  return false;
 }
 
 int Partie::prendreAttaque() {

@@ -23,7 +23,9 @@ constexpr float DESCENTE_MIN = 0.2f, DESCENTE_MAX = 0.6f;
 
 // Voix du mélangeur
 constexpr uint8_t VOIX_ANNONCE = 0, VOIX_PIECE = 1, VOIX_GRILLE = 2, VOIX_MUSIQUE = 3;
-constexpr float VOLUME_MUSIQUE = 0.45f;
+constexpr float VOLUME_MUSIQUE = 0.30f;
+constexpr uint32_t BUDGET_MUSIQUE_US = 4000;  // calcul des musiques, par image
+constexpr uint32_t MESURES_AVANCE = 2;       // mesures calculées avant de jouer un morceau
 
 constexpr uint16_t NOIR = 0, BLANC = couleur565(255, 255, 255), JAUNE = couleur565(255, 220, 60),
                    GRIS = couleur565(190, 190, 190), VERT = couleur565(90, 255, 120), ROUGE = couleur565(255, 70, 60),
@@ -57,6 +59,16 @@ void JeuCourtCircuit::init(noyau::Contexte& contexte) {
     sons_[k].frequence = FREQUENCE_SONS;
     sons_[k].canaux = 1;
   }
+  // Musiques : d'abord un des deux débuts (au hasard), puis la fin, puis l'autre début
+  const bool neon = esp_random() & 1;
+  ordre_[0] = neon ? Morceau::NEON : Morceau::RETRO;
+  ordre_[1] = Morceau::COURSE;
+  ordre_[2] = neon ? Morceau::RETRO : Morceau::NEON;
+  for (Morceau m : ordre_) {
+    tampons_[(int)m] = c_->arene->allouer<int16_t>(tramesMorceau(m));
+    if (!tampons_[(int)m]) Serial.println("[courtcircuit] arene pleine : une musique en moins");
+  }
+  debutCalcul_ = millis();
   Serial.printf("[courtcircuit] sons et images prets en %lu ms\n", (unsigned long)(millis() - t0));
   choisirJoueurs();
   if (joueurs_[1]) nb_ = 2;
@@ -74,10 +86,58 @@ void JeuCourtCircuit::son(Effet effet, uint8_t voix, float volume) {
 void JeuCourtCircuit::musique(bool active) {
   if (active == musique_) return;
   musique_ = active;
-  const noyau::Son& s = sons_[(int)Effet::MUSIQUE];
-  if (!s.donnees) return;
-  if (active) c_->audio->jouer(s, VOIX_MUSIQUE, VOLUME_MUSIQUE, true);
+  morceauJoue_ = false;
+  if (active) jouerMorceau();
   else c_->audio->arreterVoix(VOIX_MUSIQUE);
+}
+
+void JeuCourtCircuit::jouerMorceau() {
+  const Morceau m = deroulement_.morceau();
+  if (!prete(m)) return;
+  deroulement_.reprendre();
+  morceauJoue_ = c_->audio->jouer(musiques_[(int)m], VOIX_MUSIQUE, VOLUME_MUSIQUE, true);
+}
+
+void JeuCourtCircuit::suivreMusique(float dt) {
+  if (!morceauJoue_) {  // pas encore calculée au début de la manche
+    jouerMorceau();
+    return;
+  }
+  bool finProche = false;
+  for (int k = 0; k < nb_; k++) finProche |= parties_[k].finProche();
+  if (!deroulement_.actualiser(dt, finProche, prete(Morceau::COURSE))) return;
+  Serial.println("[courtcircuit] fin proche : musique de fin");
+  morceauJoue_ = false;
+  jouerMorceau();
+}
+
+void JeuCourtCircuit::preparerMusiques() {
+  if (calculees_ >= (int)Morceau::NB) return;
+  const Morceau m = ordre_[calculees_];
+  int16_t* const tampon = tampons_[(int)m];
+  if (!tampon) {
+    calculees_++;
+    return;
+  }
+  const uint32_t t0 = micros();
+  if (!preparation_.enCours()) preparation_.commencer(m, tampon);
+  bool finie = false;
+  while (!finie && micros() - t0 < BUDGET_MUSIQUE_US) finie = preparation_.avancer();
+  tempsCalcul_ += micros() - t0;
+  // Jouable dès les premières mesures : la suite est calculée plus vite qu'elle n'est jouée
+  noyau::Son& s = musiques_[(int)m];
+  if (!s.donnees && preparation_.pretes() >= MESURES_AVANCE * tramesMesure(m)) {
+    s.trames = tramesMorceau(m);
+    s.frequence = FREQUENCE_MUSIQUE;
+    s.canaux = 1;
+    s.donnees = tampon;
+    Serial.printf("[courtcircuit] musique %d jouable %.1f s apres le lancement\n", (int)m, (millis() - debutCalcul_) / 1000.0f);
+  }
+  if (!finie) return;
+  calculees_++;
+  Serial.printf("[courtcircuit] musique %d finie %.1f s apres le lancement (%lu ms de calcul)\n", (int)m,
+                (millis() - debutCalcul_) / 1000.0f, (unsigned long)(tempsCalcul_ / 1000));
+  tempsCalcul_ = 0;
 }
 
 // ---------- Déroulement ----------
@@ -122,6 +182,10 @@ void JeuCourtCircuit::commencerManche() {
   pause_ = false;
   gagnant_ = -1;
   musique(false);
+  // Morceau du début tiré au sort ; pas encore calculé : l'autre s'il l'est, sinon le premier prévu
+  Morceau debut = esp_random() & 1 ? Morceau::NEON : Morceau::RETRO;
+  if (!prete(debut)) debut = ordre_[0];
+  deroulement_.commencer(debut);
   peindreFond();
   son(Effet::DEPART, VOIX_ANNONCE, 0.8f);
   c_->reseau->texteTous("Haut ou Valider = tourner, bas = accelerer, dé = poser d'un coup");
@@ -269,6 +333,7 @@ void JeuCourtCircuit::actualiser(uint32_t dtMs) {
   const float dt = dtMs / 1000.0f;
   temps_ += dt;
   attente_ += dt;
+  preparerMusiques();
   switch (phase_) {
     case Phase::Choix:
       choisirJoueurs();
@@ -307,10 +372,7 @@ void JeuCourtCircuit::actualiser(uint32_t dtMs) {
         terminerManche();
         break;
       }
-      // Musique plus rapide quand il reste peu de bugs à quelqu'un
-      bool presque = false;
-      for (int k = 0; k < nb_; k++) presque |= parties_[k].bugs() <= 3;
-      c_->audio->regler(VOIX_MUSIQUE, VOLUME_MUSIQUE, presque ? 1.15f : 1.0f);
+      suivreMusique(dt);
       break;
     }
     default:

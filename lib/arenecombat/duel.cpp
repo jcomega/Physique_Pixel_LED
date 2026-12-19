@@ -21,6 +21,7 @@ void Duel::commencer(const Monde& monde, const Arene& arene) {
   fuyard_ = -1;
   attente_ = reste_ = 0;
   evenements_ = 0;
+  delaiDepannage_[0] = delaiDepannage_[1] = 0;
 }
 
 void Duel::placer(int k, float x, float y, float angle) {
@@ -30,6 +31,7 @@ void Duel::placer(int k, float x, float y, float angle) {
   v.angle = angle;
   v.vx = v.vy = 0;
   cachees_[k] = false;
+  contacts_[k] = Contact();
 }
 
 bool Duel::changementDemande() const {
@@ -80,6 +82,53 @@ bool Duel::contreAutre(int k, float x, float y, float angle) const {
   return chevauchent(x, y, angle, v.x, v.y, v.angle);
 }
 
+bool Duel::depanner(int k, const Place* eviter, int nbEviter) {
+  const Voiture v = voitures_[k];
+  const Contact& c = contacts_[k];
+  if (cachees_[k] || delaiDepannage_[k] > 0 || c.depuis < 0) return false;
+  if (c.depuis > DEPANNAGE_APRES_CONTACT_S && hypotf(v.x - c.x, v.y - c.y) >= DEPANNAGE_PRES_DU_CHOC) return false;
+  constexpr float HUITIEME = 3.14159265f / 4;
+  // La voiture y tient dans les 8 directions et dans la sienne
+  auto tient = [&](float x, float y) {
+    for (int o = 0; o < 8; o++)
+      if (contreDecor(x, y, o * HUITIEME)) return false;
+    return !contreDecor(x, y, v.angle);
+  };
+  // Cercles de plus en plus grands (points espacés d'environ 2 px) : le premier endroit d'où la
+  // sortie est accessible, hors des ponts, avec la place de tourner en roulant ; à défaut, le
+  // premier où elle peut au moins tourner sur place
+  float sx = 0, sy = 0;
+  bool secours = false;
+  for (float r = 0; r < COTE_ARENE; r += 2) {
+    const int n = r < 1 ? 1 : (int)(3.14159265f * r);
+    for (int p = 0; p < n; p++) {
+      const float a = p * 2 * 3.14159265f / n, x = v.x + r * cosf(a), y = v.y + r * sinf(a);
+      if (!arene_->accessible(x, y)) continue;
+      const Voiture& autre = voitures_[1 - k];
+      bool libre = cachees_[1 - k] || hypotf(autre.x - x, autre.y - y) >= ECART_DEPANNAGE;
+      for (int m = 0; m < nbEviter && libre; m++) libre = hypotf(eviter[m].x - x, eviter[m].y - y) >= ECART_DEPANNAGE;
+      if (!libre || !tient(x, y)) continue;
+      const Sol sol = monde_->sol(x, y);
+      if (sol == Sol::PONT || sol == Sol::EAU) continue;  // pont, ou planches de la piste sur l'eau
+      constexpr float M = MARGE_DEPANNAGE;
+      if (tient(x + M, y) && tient(x - M, y) && tient(x, y + M) && tient(x, y - M)) {
+        placer(k, x, y, v.angle);
+        delaiDepannage_[k] = DELAI_DEPANNAGE_S;
+        return true;
+      }
+      if (!secours) {
+        secours = true;
+        sx = x;
+        sy = y;
+      }
+    }
+  }
+  if (!secours) return false;
+  placer(k, sx, sy, v.angle);
+  delaiDepannage_[k] = DELAI_DEPANNAGE_S;
+  return true;
+}
+
 void Duel::pasVoiture(int k, const Commande& c) {
   Voiture& v = voitures_[k];
   const Sol sol = arene_->surPiste(v.x, v.y) ? Sol::TERRE : monde_->sol(v.x, v.y);
@@ -122,6 +171,9 @@ void Duel::pasVoiture(int k, const Commande& c) {
   // Contre le décor : la voiture glisse le long (seulement en x, sinon seulement en y) ; si rien
   // ne passe, elle s'arrête et peut pivoter sur place
   if (contreDecor(nx, ny, v.angle)) {
+    contacts_[k].x = v.x;
+    contacts_[k].y = v.y;
+    contacts_[k].depuis = 0;
     if (!contreDecor(nx, v.y, v.angle) && !contreAutre(k, nx, v.y, v.angle)) {
       ny = v.y;
       v.vy = 0;
@@ -163,6 +215,10 @@ void Duel::actualiser(float dt, const Commande commandes[2]) {
   vitesseChoc_ = 0;
   if (!arene_) return;
   if (dt > 0.1f) dt = 0.1f;  // image très longue : on ne rattrape pas plus de 0,1 s
+  for (int k = 0; k < 2; k++) {
+    if (contacts_[k].depuis >= 0) contacts_[k].depuis += dt;
+    delaiDepannage_[k] = delaiDepannage_[k] > dt ? delaiDepannage_[k] - dt : 0;
+  }
   reste_ += dt;
   while (reste_ >= PAS_S) {
     pas(commandes);

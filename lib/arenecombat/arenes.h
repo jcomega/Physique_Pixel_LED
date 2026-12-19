@@ -30,6 +30,7 @@ constexpr int LARGEUR_OUVERTURE = 20;              // px
 constexpr int LARGEUR_PISTE = 14;                  // px
 constexpr int DEGAGEMENT = 2;                      // cellules libres autour du passage (voiture de 10 x 5)
 constexpr float PROFONDEUR_SORTIE = 16;            // px : au-delà de la sortie, la voiture peut avancer
+constexpr int PLACES_BONUS_MIN = 4, MAX_PLACES_BONUS = 12;  // places où un bonus peut apparaître
 constexpr float AVANCE_FUYARD = 30;                // px : le fuyard réapparaît à ~30 px de l'entrée...
 constexpr float ECART_POURSUIVANT = 16;            // ... le poursuivant 16 px derrière lui
 
@@ -54,7 +55,10 @@ struct Arene {
   bool piste = false;      // une piste ou une clairière a été tracée
   Place departs[2];        // début de manche : côte à côte devant l'entrée
   Place arrivees[2];       // changement d'arène : [0] fuyard devant, [1] poursuivant derrière
+  int nbBonus = 0;         // places des bonus : atteintes depuis l'entrée, espacées, pas sous le score
+  Place bonus[MAX_PLACES_BONUS];
   uint8_t grille[COTE_GRILLE * COTE_GRILLE];  // Cellule
+  uint8_t acces[COTE_GRILLE * COTE_GRILLE / 8];  // bit = cellule atteinte depuis l'entrée par une voiture
 
   float x0() const { return ci * (float)CASE; }  // coin haut gauche (px du monde)
   float y0() const { return cj * (float)CASE; }
@@ -63,6 +67,8 @@ struct Arene {
   // Une voiture peut-elle être en (x, y) ? Dans l'arène : sol libre ou piste ; dehors : seulement
   // juste derrière la sortie (PROFONDEUR_SORTIE px), pour la franchir
   bool libre(float x, float y) const;
+  // Une voiture au point (x, y) peut-elle rejoindre l'entrée et la sortie ?
+  bool accessible(float x, float y) const;
   // Le point (x, y) est-il passé de l'autre côté de la sortie ?
   bool sorti(float x, float y) const;
   // Le point (x, y) est-il sur la piste (on y roule comme sur la terre) ?
@@ -87,6 +93,7 @@ class PreparationArene {
  private:
   enum class Etape : uint8_t { SOL, OBJETS, SORTIES, PLACES, FINI };
   const Monde* monde_ = nullptr;
+  uint32_t graine_ = 0;
   Arene* a_ = nullptr;
   Etape etape_ = Etape::FINI;
   int rang_ = 0;  // rangée de sol, case de décor ou sortie essayée

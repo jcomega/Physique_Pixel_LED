@@ -17,6 +17,7 @@ constexpr float DUREE_DECOMPTE_S = 3;
 constexpr float DUREE_FIN_MANCHE_S = 3;      // score, puis manche suivante
 constexpr float DUREE_FIN_MATCH_S = 6;       // gagnant du match, puis retour au menu
 constexpr float ATTENTE_FIN_MATCH_S = 1;     // appuis ignorés juste après la fin du match
+constexpr float CLIGNOTE_DEPANNAGE_S = 1;     // pour retrouver sa voiture (elle reste vulnérable)
 constexpr uint32_t BUDGET_SUIVANTE_US = 4000;  // préparation de l'arène suivante, par image
 constexpr uint32_t PERIODE_JOURNAL_MS = 2000;
 
@@ -28,6 +29,8 @@ const char* const SON_CANON = "/sons/canon_a.wav";
 const char* const SON_IMPACT = "/sons/touche_a.wav";
 const char* const SON_MINE = "/sons/mine_a.wav";
 const char* const SON_POSEE = "/sons/mine_posee.wav";
+const char* const SON_BONUS = "/sons/bonus.wav";
+const char* const SON_DEPANNAGE = "/sons/test.wav";  // comme Pixel Road
 constexpr uint8_t VOIX_BARRIERE = 0, VOIX_CHOC = 2, VOIX_BIP = 2, VOIX_ARME = 0, VOIX_EXPLOSION = 2;
 constexpr uint8_t VOIX_MOTEURS[2] = {1, 3};
 constexpr float REGIME_PX_S = 70;  // vitesse du moteur à fond (comme Pixel Road)
@@ -67,6 +70,8 @@ void JeuAreneCombat::init(noyau::Contexte& contexte) {
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_IMPACT, sonImpact_);
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_MINE, sonMine_);
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_POSEE, sonPosee_);
+  noyau::sons::charger(*c_->stockage, *c_->arene, SON_BONUS, sonBonus_);
+  noyau::sons::charger(*c_->stockage, *c_->arene, SON_DEPANNAGE, sonDepannage_);
   creerSon(courtcircuit::Effet::BIP, sonBip_);
   creerSon(courtcircuit::Effet::BIP_DEPART, sonDepart_);
   nouvellePartie();
@@ -201,6 +206,7 @@ void JeuAreneCombat::changerArene() {
   glisserVersSuivante();
   armes_.vider();
   duel_.changerArene(arenes_[courante_]);
+  bonus_.placer(duel_, graine_);
   Serial.printf("[arenecombat] arene %d : J%u %s\n", arenes_[courante_].numero, joueurs_[fuyard >= 0 ? fuyard : 0],
                 suivi ? "suivi" : "pas suivi a temps");
 }
@@ -245,6 +251,7 @@ void JeuAreneCombat::passerManche() {
   armes_.nouvelleManche();
   glisserVersSuivante();
   duel_.commencer(monde_, arenes_[courante_]);
+  bonus_.placer(duel_, graine_);
   mancheSuivante_ = true;
 }
 
@@ -253,11 +260,15 @@ void JeuAreneCombat::evenement(const noyau::Evenement& e) {
   if (phase_ == Phase::FinManche && match_.gagnantMatch() >= 0 && attente_ >= ATTENTE_FIN_MATCH_S &&
       (e.type == TypeEvenement::Valider || e.type == TypeEvenement::Bouton))
     quitter();
-  // Téléphone : Valider = canon, dé = mine (la télécommande a son levier, lu dans actualiser())
+  // Téléphone : Valider = canon, dé = mine. Télécommande : le levier est lu dans actualiser(), et le
+  // bouton (Valider) remet la voiture sur la route
   if (phase_ == Phase::Jeu && (e.type == TypeEvenement::Valider || e.type == TypeEvenement::De)) {
     telecommande::Analogique a;
-    for (int k = 0; k < 2; k++)
-      if (joueurs_[k] == e.joueur && !c_->entrees->analogique(e.joueur, a)) utiliser(k, e.type == TypeEvenement::Valider);
+    for (int k = 0; k < 2; k++) {
+      if (joueurs_[k] != e.joueur) continue;
+      if (!c_->entrees->analogique(e.joueur, a)) utiliser(k, e.type == TypeEvenement::Valider);
+      else if (e.type == TypeEvenement::Valider) depanner(k);
+    }
   }
   if (phase_ != Phase::Attente) return;
   if (e.type == TypeEvenement::Connexion) {
@@ -270,6 +281,7 @@ void JeuAreneCombat::evenement(const noyau::Evenement& e) {
     }
     match_.commencer();
     armes_.nouvelleManche();
+    bonus_.placer(duel_, graine_);
     lancerDecompte();
     for (uint8_t voix : VOIX_MOTEURS)
       if (sonMoteur_.donnees) c_->audio->jouer(sonMoteur_, voix, 0.0f, true);
@@ -305,6 +317,31 @@ void JeuAreneCombat::lireLevier(int k) {
   } else if (levier_[k] == 0 && fabsf(a.levier) > SEUIL_LEVIER) {
     levier_[k] = a.levier > 0 ? 1 : -1;
     if (phase_ == Phase::Jeu) utiliser(k, a.levier > 0);
+  }
+}
+
+void JeuAreneCombat::depanner(int k) {
+  Place mines[Armes::MAX_MINES];
+  const uint32_t t0 = micros();
+  const bool fait = duel_.depanner(k, mines, armes_.minesPosees(mines));
+  Serial.printf("[arenecombat] J%u remise sur la route %s (%.1f ms)\n", joueurs_[k], fait ? "faite" : "refusee",
+                (micros() - t0) / 1000.0f);
+  if (!fait) return;
+  finDepannage_[k] = temps_ + CLIGNOTE_DEPANNAGE_S;
+  if (sonDepannage_.donnees) c_->audio->jouer(sonDepannage_, VOIX_ARME, 0.9f);
+}
+
+void JeuAreneCombat::ramasser() {
+  static const char* const NOMS[] = {"munitions", "reparation", "bouclier"};
+  for (int k = 0; k < 2; k++) {
+    TypeBonus type;
+    if (!bonus_.pris(k, type)) continue;
+    if (type == TypeBonus::MUNITIONS) armes_.ajouter(k, BONUS_OBUS, BONUS_MINES);
+    else if (type == TypeBonus::REPARATION) match_.reparer(k);
+    else match_.proteger(k);
+    if (sonBonus_.donnees) c_->audio->jouer(sonBonus_, VOIX_ARME, 0.8f);
+    Serial.printf("[arenecombat] J%u prend un bonus : %s (%d vie(s), %d obus, %d mine(s))\n", joueurs_[k],
+                  NOMS[(int)type], match_.vies(k), armes_.obus(k), armes_.mines(k));
   }
 }
 
@@ -377,21 +414,22 @@ void JeuAreneCombat::actualiser(uint32_t dtMs) {
       const uint8_t touchees = armes_.actualiser(dt, duel_, intouchables);
       armes_.noircirFond(arenes_[courante_], fonds_[courante_]);
       const uint8_t evt = armes_.evenements();
-      if (armes_.aSec()) {  // en attendant les bonus (étape d2)
-        armes_.recharger();
-        Serial.println("[arenecombat] plus de munitions : recharge pour les deux");
-      }
       if ((evt & EVT_MINE) && sonMine_.donnees) c_->audio->jouer(sonMine_, VOIX_EXPLOSION, 1.0f);
       else if ((evt & (EVT_OBUS | EVT_IMPACT)) && sonImpact_.donnees)
         c_->audio->jouer(sonImpact_, VOIX_EXPLOSION, evt & EVT_OBUS ? 1.0f : 0.5f);
-      for (int k = 0; k < 2; k++)
-        if ((touchees & (1 << k)) && match_.toucher(k))
+      for (int k = 0; k < 2; k++) {
+        if (!(touchees & (1 << k))) continue;
+        if (match_.bouclier(k)) Serial.printf("[arenecombat] J%u : coup arrete par le bouclier\n", joueurs_[k]);
+        if (match_.toucher(k))
           Serial.printf("[arenecombat] J%u touche (%s) : %d vie(s)\n", joueurs_[k], evt & EVT_MINE ? "mine" : "obus",
                         match_.vies(k));
+      }
       if (match_.gagnantManche() >= 0) {
         finirManche();
         break;
       }
+      bonus_.actualiser(dt, duel_, armes_.aSec());
+      ramasser();
       if (fuyardAvant < 0 && duel_.fuyard() >= 0) {
         const uint8_t f = joueurs_[duel_.fuyard()], p = joueurs_[1 - duel_.fuyard()];
         char texte[80];
@@ -450,15 +488,19 @@ void JeuAreneCombat::dessiner() {
   if (phase_ == Phase::Jeu) dessinerSortie(a, image_, L, H, ox, oy, (int)(temps_ * 6));
   if (phase_ != Phase::Attente) {
     const uint16_t couleurs[2] = {couleurJoueur(joueurs_[0]), couleurJoueur(joueurs_[1])};
+    bonus_.dessiner(image_, L, H, ox, oy, temps_);
     armes_.dessinerMines(image_, L, H, ox, oy);
     dessinerScore(match_, couleurs, image_, L, H);
     armes_.dessinerMunitions(image_, L, H);
   }
   for (int k = 0; k < 2; k++) {
     if (duel_.cachee(k)) continue;
-    if (phase_ == Phase::Jeu && match_.intouchable(k) && (int)(temps_ * 12) % 2) continue;  // touchée : clignote
+    if (phase_ == Phase::Jeu && (match_.intouchable(k) || temps_ < finDepannage_[k]) && (int)(temps_ * 12) % 2)
+      continue;  // touchée ou remise sur la route : clignote
     const Voiture& v = duel_.voiture(k);
     dessinerVoiture(image_, L, H, v.x - ox, v.y - oy, v.angle, 1, rgbJoueur(joueurs_[k]));
+    if (phase_ != Phase::Attente && match_.bouclier(k) && !(match_.bouclierFaiblit(k) && (int)(temps_ * 8) % 2))
+      dessinerBouclier(image_, L, H, (int)floorf(v.x) - ox, (int)floorf(v.y) - oy, temps_);
   }
   if (phase_ != Phase::Attente) armes_.dessinerTirs(image_, L, H, ox, oy);
   if (phase_ == Phase::Attente) dessinerAttente();

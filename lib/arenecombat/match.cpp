@@ -11,19 +11,29 @@ void Match::nouvelleManche() {
   for (int k = 0; k < 2; k++) {
     vies_[k] = VIES_MAX;
     repit_[k] = 0;
+    boucliers_[k] = 0;
   }
 }
 
 void Match::actualiser(float dt) {
   for (float& r : repit_) r = r > dt ? r - dt : 0;
+  for (float& b : boucliers_) b = b > dt ? b - dt : 0;
 }
 
 bool Match::toucher(int k) {
   if (intouchable(k) || gagnantManche() >= 0) return false;
+  if (bouclier(k)) {
+    boucliers_[k] = 0;
+    return false;
+  }
   vies_[k]--;
   repit_[k] = DUREE_INTOUCHABLE_S;
   if (vies_[k] == 0) manches_[1 - k]++;
   return true;
+}
+
+void Match::reparer(int k) {
+  if (gagnantManche() < 0 && vies_[k] < VIES_MAX) vies_[k]++;
 }
 
 int Match::gagnantMatch() const {

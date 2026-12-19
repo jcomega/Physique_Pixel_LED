@@ -1,5 +1,5 @@
 #pragma once
-// Jeu « ARENE COMBAT » (étape 11c) : 2 joueurs en voiture dans une suite d'arènes tirées du monde
+// Jeu « ARENE COMBAT » (étape 11d) : 2 joueurs en voiture dans une suite d'arènes tirées du monde
 // de Pixel Road (lib/arenecombat).
 //   1. Attente : la première arène en fond, J1 et J2 (les 2 premiers joueurs connectés) à leur
 //      couleur ; Valider (ou BOOT) = jouer, quand ils sont deux.
@@ -9,8 +9,9 @@
 //      chevrons jaunes, l'entrée fermée par une barrière. Le premier qui sort disparaît ; quand
 //      l'autre le suit (ou DELAI_POURSUITE_S plus tard), l'image glisse vers l'arène suivante,
 //      collée à la sortie : le fuyard réapparaît devant l'entrée, le poursuivant derrière.
-//   3. Manches (match.h) : 3 points de vie ; percuter l'autre assez vite lui en enlève un, et il
-//      clignote, intouchable, pendant 4 s. À 0 : manche perdue ; score pendant 3 s, puis arène
+//   3. Manches (match.h) : 3 points de vie ; un obus ou une mine (armes.h) en enlève un, et la voiture
+//      clignote, intouchable, pendant 4 s. Levier vers le haut = canon, vers le bas = mine (une fois
+//      par poussée) ; au téléphone : Valider = canon, dé = mine. À 0 : manche perdue ; score pendant 3 s, puis arène
 //      suivante, décompte (un bip par chiffre, un long au départ), vie pleine. Le premier à 3 manches gagne : score pendant 6 s, puis retour
 //      au menu (Valider : tout de suite).
 //   Un joueur déconnecté : retour à l'attente, nouveau monde.
@@ -19,6 +20,7 @@
 // suivante (grille, tuiles, fond) est préparée en petits morceaux pendant la partie.
 // Mesures sur le port série toutes les 2 s.
 #include "arenes.h"
+#include "armes.h"
 #include "duel.h"
 #include "jeu.h"
 #include "match.h"
@@ -55,6 +57,8 @@ class JeuAreneCombat : public noyau::Jeu {
   void finirManche();
   void passerManche();
   pixelroad::Commande lireCommande(uint8_t joueur) const;
+  void lireLevier(int k);
+  void utiliser(int k, bool canon);  // tire ou pose une mine, avec le son
   void fenetreTuiles();
   void composerTuile(int place, int k, bool exiger);
 
@@ -81,12 +85,15 @@ class JeuAreneCombat : public noyau::Jeu {
   uint16_t tampon_[pixelroad::CASE * pixelroad::CASE];  // une tuile + mur et piste
   arenecombat::Duel duel_;
   arenecombat::Match match_;
+  arenecombat::Armes armes_;
   noyau::Toile toile_;
   uint16_t* image_ = nullptr;
 
   noyau::Son sonMoteur_, sonChoc_, sonBarriere_, sonBip_, sonDepart_;
+  noyau::Son sonCanon_, sonImpact_, sonMine_, sonPosee_;
 
   Phase phase_ = Phase::Attente;
+  int8_t levier_[2] = {};    // levier déjà poussé : 1 (canon), -1 (mine), 0 au milieu
   uint8_t joueurs_[2] = {};  // numéros des 2 joueurs (0 : pas encore là)
   float temps_ = 0;          // secondes depuis le début (animations)
   float attente_ = 0;        // secondes depuis le début du décompte ou de la fin de manche

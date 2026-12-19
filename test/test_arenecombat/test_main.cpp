@@ -5,8 +5,10 @@
 #include <cstring>
 
 #include "arenes.h"
+#include "armes.h"
 #include "duel.h"
 #include "match.h"
+#include "tuiles.h"
 
 using namespace arenecombat;
 
@@ -23,7 +25,7 @@ Arene arenes[2];  // précédente et courante (une arène pèse 4 Ko)
 // Prépare la suite et appelle f(a, precedente) pour chaque arène
 template <typename F>
 void parcourir(uint32_t graine, int nb, F f) {
-  monde.initialiser(graine);
+  monde.initialiser(graine, true);
   for (int n = 0; n < nb; n++) {
     Arene& a = arenes[n & 1];
     const Arene* p = n == 0 ? nullptr : &arenes[(n - 1) & 1];
@@ -138,7 +140,7 @@ void test_preparation_en_morceaux() {
   // Même arène qu'en une fois ; une centaine de morceaux au plus
   static Arene morceaux, dun;
   static PreparationArene p;
-  monde.initialiser(GRAINE);
+  monde.initialiser(GRAINE, true);
   preparerArene(monde, GRAINE, nullptr, arenes[0]);
   preparerArene(monde, GRAINE, &arenes[0], dun);
   p.commencer(monde, GRAINE, &arenes[0], morceaux);
@@ -206,7 +208,7 @@ void milieuSortie(const Arene& a, float& x, float& y, float& dx, float& dy) {
 }
 // Arène dont la sortie est dégagée sur 36 px devant (voitures posées face à la sortie)
 const Arene& areneSortieDegagee(float& x, float& y, float& dx, float& dy) {
-  monde.initialiser(GRAINE);
+  monde.initialiser(GRAINE, true);
   for (int n = 0;; n++) {
     Arene& a = arenes[n & 1];
     preparerArene(monde, GRAINE, n ? &arenes[(n - 1) & 1] : nullptr, a);
@@ -220,7 +222,7 @@ const Arene& areneSortieDegagee(float& x, float& y, float& dx, float& dy) {
 }  // namespace
 
 void test_duel_depart_et_conduite() {
-  monde.initialiser(GRAINE);
+  monde.initialiser(GRAINE, true);
   preparerArene(monde, GRAINE, nullptr, arenes[0]);
   const Arene& a = arenes[0];
   duel.commencer(monde, a);
@@ -245,7 +247,7 @@ void test_duel_depart_et_conduite() {
 void test_duel_murs_et_barriere() {
   // Toutes les arènes : chaque voiture fonce 6 s en tournant (gaz et volant au hasard par
   // moments) ; jamais dans le décor, jamais sortie par l'entrée ni hors de l'arène
-  monde.initialiser(GRAINE);
+  monde.initialiser(GRAINE, true);
   for (int n = 0; n < 30; n++) {
     Arene& a = arenes[n & 1];
     preparerArene(monde, GRAINE, n ? &arenes[(n - 1) & 1] : nullptr, a);
@@ -308,31 +310,189 @@ void test_duel_choc_entre_voitures() {
   TEST_ASSERT_TRUE(duel.voiture(0).vx < 0 || duel.voiture(1).vx > 0);
 }
 
-// Voitures sur un axe libre, à ces vitesses l'une vers l'autre : lesquelles sont percutées ?
-int percutees(float v0, float v1) {
-  float x, y, dx, dy;
+// Deux voitures à l'arrêt, la 0 tournée vers la sortie et la 1 12 px devant elle
+const Arene& faceASortie(float& x, float& y, float& dx, float& dy) {
   const Arene& a = areneSortieDegagee(x, y, dx, dy);
   duel.commencer(monde, a);
   duel.placer(0, x - dx * 30, y - dy * 30, angleVers(dx, dy));
-  duel.placer(1, x - dx * 18, y - dy * 18, angleVers(-dx, -dy));
-  duel.lancer(0, v0 * dx, v0 * dy);
-  duel.lancer(1, -v1 * dx, -v1 * dy);
-  const Commande c[2];
-  int bits = 0;
-  for (int i = 0; i < 30; i++) {
-    duel.actualiser(1 / 60.0f, c);
-    bits |= duel.eperonnees();
-  }
-  return bits;
+  duel.placer(1, x - dx * 12, y - dy * 12, angleVers(dx, dy));
+  return a;
 }
 
-void test_eperonnage() {
-  TEST_ASSERT_EQUAL(2, percutees(50, 0));    // la 0 fonce sur la 1 à l'arrêt
-  TEST_ASSERT_EQUAL(1, percutees(0, 50));
-  TEST_ASSERT_EQUAL(2, percutees(60, -6));   // par derrière : la 1 s'éloigne moins vite
-  TEST_ASSERT_EQUAL(2, percutees(50, 25));   // frontal, la 0 bien plus rapide
-  TEST_ASSERT_EQUAL(0, percutees(40, 40));   // frontal à la même vitesse
-  TEST_ASSERT_EQUAL(0, percutees(26, 0));    // trop lent
+void test_canon() {
+  float x, y, dx, dy;
+  Armes armes;
+  faceASortie(x, y, dx, dy);
+  armes.nouvelleManche();
+  auto attendre = [&](int images, uint8_t intouchables) {
+    uint8_t touchees = 0;
+    for (int i = 0; i < images; i++) touchees |= armes.actualiser(0.02f, duel, intouchables);
+    return touchees;
+  };
+  // Il touche la voiture devant, une fois, et pas le tireur ; pas deux tirs trop rapprochés
+  TEST_ASSERT_TRUE(armes.tirer(0, duel));
+  TEST_ASSERT_FALSE(armes.tirer(0, duel));
+  TEST_ASSERT_EQUAL(OBUS_PAR_MANCHE - 1, armes.obus(0));
+  TEST_ASSERT_EQUAL(2, attendre(30, 0));
+  // Intouchable : l'obus s'arrête dessus, sans effet
+  TEST_ASSERT_TRUE(armes.tirer(0, duel));
+  TEST_ASSERT_EQUAL(0, attendre(30, 2));
+  TEST_ASSERT_EQUAL(0, attendre(30, 0));
+  // Contre un mur (dos à la sortie ou vers le côté) : jamais de voiture touchée, il finit par exploser
+  duel.placer(0, x - dx * 30, y - dy * 30, angleVers(-dx, -dy));
+  TEST_ASSERT_TRUE(armes.tirer(0, duel));
+  bool impact = false;
+  for (int i = 0; i < 60; i++) {
+    TEST_ASSERT_EQUAL(0, armes.actualiser(0.02f, duel, 0));
+    impact |= (armes.evenements() & EVT_IMPACT) != 0;
+  }
+  TEST_ASSERT_TRUE(impact);
+  // Munitions épuisées, puis rendues à la manche suivante ; gardées au changement d'arène
+  while (armes.obus(0)) {
+    attendre(30, 0);
+    TEST_ASSERT_TRUE(armes.tirer(0, duel));
+  }
+  attendre(30, 0);
+  TEST_ASSERT_FALSE(armes.tirer(0, duel));
+  armes.vider();
+  TEST_ASSERT_EQUAL(0, armes.obus(0));
+  TEST_ASSERT_EQUAL(OBUS_PAR_MANCHE, armes.obus(1));
+  armes.nouvelleManche();
+  TEST_ASSERT_EQUAL(OBUS_PAR_MANCHE, armes.obus(0));
+}
+
+// Un obus passe au-dessus de l'eau, mais pas à travers un objet
+void test_obus_eau_et_objets() {
+  static Arene a;
+  float x, y, dx, dy;
+  a = faceASortie(x, y, dx, dy);
+  for (int cas = 0; cas < 2; cas++) {
+    // Une barre de 4 px entre les deux voitures, sur toute la largeur
+    static Arene b;
+    b = a;
+    for (int g = 0; g < COTE_GRILLE * COTE_GRILLE; g++) {
+      const float px = b.x0() + (g % COTE_GRILLE + 0.5f) * PAS_GRILLE, py = b.y0() + (g / COTE_GRILLE + 0.5f) * PAS_GRILLE;
+      const float recul = (x - px) * dx + (y - py) * dy;
+      if (recul > 19 && recul < 23) b.grille[g] = cas ? OBJET : EAU;
+    }
+    duel.commencer(monde, b);
+    duel.placer(0, x - dx * 30, y - dy * 30, angleVers(dx, dy));
+    duel.placer(1, x - dx * 12, y - dy * 12, angleVers(dx, dy));
+    Armes armes;
+    armes.nouvelleManche();
+    TEST_ASSERT_TRUE(armes.tirer(0, duel));
+    uint8_t touchees = 0;
+    for (int i = 0; i < 30; i++) touchees |= armes.actualiser(0.02f, duel, 0);
+    TEST_ASSERT_EQUAL(cas ? 0 : 2, touchees);
+  }
+}
+
+void test_mines() {
+  float x, y, dx, dy;
+  Armes armes;
+  faceASortie(x, y, dx, dy);
+  armes.nouvelleManche();
+  auto attendre = [&](float duree, uint8_t intouchables) {
+    uint8_t touchees = 0;
+    for (float t = 0; t < duree; t += 0.02f) touchees |= armes.actualiser(0.02f, duel, intouchables);
+    return touchees;
+  };
+  // Posée par la 1, 9 px derrière elle ; la 0 avance dessus
+  TEST_ASSERT_TRUE(armes.poser(1, duel));
+  TEST_ASSERT_EQUAL(MINES_PAR_MANCHE - 1, armes.mines(1));
+  TEST_ASSERT_FALSE(armes.poser(1, duel));  // pas deux d'un coup
+  TEST_ASSERT_EQUAL(MINES_PAR_MANCHE - 1, armes.mines(1));
+  TEST_ASSERT_EQUAL(0, attendre(2, 0));  // personne dessus
+  duel.placer(0, x - dx * 21, y - dy * 21, angleVers(dx, dy));
+  duel.placer(1, x - dx * 6, y - dy * 6, angleVers(dx, dy));
+  TEST_ASSERT_EQUAL(0, attendre(0.2f, 1));  // intouchable : elle attend
+  TEST_ASSERT_EQUAL(1, attendre(0.2f, 0));
+  TEST_ASSERT_EQUAL(0, attendre(0.2f, 0));  // une seule fois
+  // Pas active avant 1 s, et elle touche aussi celui qui l'a posée
+  TEST_ASSERT_TRUE(armes.poser(0, duel));
+  duel.placer(0, x - dx * 30, y - dy * 30, angleVers(dx, dy));
+  TEST_ASSERT_EQUAL(0, attendre(ARMEMENT_MINE_S - 0.1f, 0));
+  TEST_ASSERT_EQUAL(1, attendre(0.3f, 0));
+  // Plus rien après un changement d'arène
+  duel.placer(0, x - dx * 21, y - dy * 21, angleVers(dx, dy));
+  TEST_ASSERT_TRUE(armes.poser(0, duel));
+  armes.vider();
+  duel.placer(0, x - dx * 30, y - dy * 30, angleVers(dx, dy));
+  TEST_ASSERT_EQUAL(0, attendre(2, 0));
+  TEST_ASSERT_TRUE(armes.poser(0, duel));
+  attendre(RECHARGE_MINE_S + 0.1f, 3);
+  TEST_ASSERT_EQUAL(0, armes.mines(0));
+  TEST_ASSERT_FALSE(armes.poser(0, duel));  // plus de mines
+  // À sec : seulement quand personne n'a plus rien, mines posées comprises
+  while (armes.mines(1)) {
+    TEST_ASSERT_TRUE(armes.poser(1, duel));
+    attendre(RECHARGE_MINE_S + 0.1f, 3);
+  }
+  for (int k = 0; k < 2; k++)
+    while (armes.obus(k)) {
+      attendre(1, 3);
+      armes.tirer(k, duel);
+    }
+  attendre(1, 3);
+  TEST_ASSERT_FALSE(armes.aSec());
+  armes.vider();
+  TEST_ASSERT_TRUE(armes.aSec());
+  armes.recharger();
+  TEST_ASSERT_FALSE(armes.aSec());
+}
+
+// Traces des explosions : sol noirci une seule fois autour du point touché, eau intacte
+void test_traces() {
+  static uint16_t fond[COTE_ARENE * COTE_ARENE];
+  constexpr uint16_t SOL = 0x7E0F;
+  float x, y, dx, dy;
+  Armes armes;
+  faceASortie(x, y, dx, dy);
+  armes.nouvelleManche();
+  const Arene& a = duel.arene();
+  for (int i = 0; i < COTE_ARENE * COTE_ARENE; i++) fond[i] = i % 3 ? SOL : pixelroad::EAU_REPERE + i % 4;
+  TEST_ASSERT_TRUE(armes.poser(1, duel));
+  armes.noircirFond(a, fond);
+  for (int i = 0; i < COTE_ARENE * COTE_ARENE; i++)
+    TEST_ASSERT_EQUAL(i % 3 ? SOL : pixelroad::EAU_REPERE + i % 4, fond[i]);  // rien avant l'explosion
+  duel.placer(0, x - dx * 21, y - dy * 21, angleVers(dx, dy));
+  duel.placer(1, x - dx * 6, y - dy * 6, angleVers(dx, dy));
+  for (int n = 0; n < 60 && !(armes.evenements() & EVT_MINE); n++) armes.actualiser(0.02f, duel, 0);
+  TEST_ASSERT_TRUE(armes.evenements() & EVT_MINE);
+  armes.noircirFond(a, fond);
+  int noircis = 0;
+  for (int i = 0; i < COTE_ARENE * COTE_ARENE; i++) {
+    if (i % 3 == 0) {
+      TEST_ASSERT_EQUAL(pixelroad::EAU_REPERE + i % 4, fond[i]);
+    } else if (fond[i] != SOL) {
+      noircis++;
+      TEST_ASSERT_FALSE(pixelroad::estEau(fond[i]));
+      TEST_ASSERT_LESS_THAN(SOL >> 5 & 63, fond[i] >> 5 & 63);
+      const float ex = i % COTE_ARENE + a.x0() - duel.voiture(0).x, ey = i / COTE_ARENE + a.y0() - duel.voiture(0).y;
+      TEST_ASSERT_LESS_THAN_FLOAT(RAYON_TRACE_MINE + 10, hypotf(ex, ey));
+    }
+  }
+  TEST_ASSERT_GREATER_THAN(100, noircis);  // ~314 px, dont 2 sur 3 en sol
+  static uint16_t avant[COTE_ARENE * COTE_ARENE];
+  memcpy(avant, fond, sizeof(fond));
+  armes.noircirFond(a, fond);
+  TEST_ASSERT_EQUAL_MEMORY(avant, fond, sizeof(fond));
+}
+
+// Arènes allégées : presque jamais noyées (avant : une sur dix avait plus de 25 % d'eau)
+void test_peu_d_eau_et_d_objets() {
+  int noyees = 0, chargees = 0;
+  parcourir(GRAINE, NB_ARENES, [&](const Arene& a, const Arene*) {
+    int eau = 0, objets = 0;
+    for (uint8_t c : a.grille) {
+      eau += c == EAU;
+      objets += c == OBJET;
+    }
+    if (eau * 4 > COTE_GRILLE * COTE_GRILLE) noyees++;
+    if (objets * 12 > COTE_GRILLE * COTE_GRILLE) chargees++;
+  });
+  TEST_ASSERT_LESS_THAN(NB_ARENES / 20, noyees);
+  TEST_ASSERT_LESS_THAN(NB_ARENES / 20, chargees);
 }
 
 void test_match() {
@@ -453,7 +613,11 @@ int main() {
   RUN_TEST(test_duel_depart_et_conduite);
   RUN_TEST(test_duel_murs_et_barriere);
   RUN_TEST(test_duel_choc_entre_voitures);
-  RUN_TEST(test_eperonnage);
+  RUN_TEST(test_canon);
+  RUN_TEST(test_obus_eau_et_objets);
+  RUN_TEST(test_mines);
+  RUN_TEST(test_traces);
+  RUN_TEST(test_peu_d_eau_et_d_objets);
   RUN_TEST(test_match);
   RUN_TEST(test_duel_pousser);
   RUN_TEST(test_duel_sortie_et_changement);

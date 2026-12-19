@@ -52,6 +52,36 @@ void test_hasard_deterministe() {
   }
 }
 
+// Empreinte du sol et du décor autour du départ
+uint32_t empreinteMonde(const Monde& m) {
+  uint32_t h = 2166136261u;
+  auto ajouter = [&](int32_t v) { h = (h ^ (uint32_t)v) * 16777619u; };
+  for (int y = -1500; y < 1500; y += 23)
+    for (int x = -1500; x < 1500; x += 23) ajouter((int32_t)m.sol(x, y));
+  Objet o[MAX_OBJETS];
+  for (int j = -12; j < 12; j++)
+    for (int i = -12; i < 12; i++) {
+      const int n = m.objets(i, j, o);
+      ajouter(n);
+      for (int k = 0; k < n; k++) {
+        ajouter((int32_t)o[k].type);
+        ajouter((int32_t)lroundf(o[k].x));
+        ajouter((int32_t)lroundf(o[k].y));
+      }
+    }
+  return h;
+}
+
+// Le monde de Pixel Road ne change pas (empreinte relevée avant l'ajout du monde allégé, réservé à
+// Arène Combat) ; à relever de nouveau si on change volontairement le monde
+void test_monde_inchange() {
+  static Monde m;
+  m.initialiser(12345, true);
+  TEST_ASSERT_NOT_EQUAL(0x77F1593Du, empreinteMonde(m));
+  m.initialiser(12345);
+  TEST_ASSERT_EQUAL_HEX32(0x77F1593Du, empreinteMonde(m));
+}
+
 void test_meme_graine_meme_monde() {
   static Monde a, b, c;
   a.initialiser(GRAINE);
@@ -1290,6 +1320,7 @@ int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_hasard_deterministe);
   RUN_TEST(test_meme_graine_meme_monde);
+  RUN_TEST(test_monde_inchange);
   RUN_TEST(test_toutes_les_regions);
   RUN_TEST(test_routes_continues);
   RUN_TEST(test_ponts_sur_l_eau);

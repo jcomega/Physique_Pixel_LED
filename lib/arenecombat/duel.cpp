@@ -20,7 +20,7 @@ void Duel::commencer(const Monde& monde, const Arene& arene) {
   for (int k = 0; k < 2; k++) placer(k, arene.departs[k].x, arene.departs[k].y, arene.departs[k].angle);
   fuyard_ = -1;
   attente_ = reste_ = 0;
-  evenements_ = eperonnees_ = 0;
+  evenements_ = 0;
 }
 
 void Duel::placer(int k, float x, float y, float angle) {
@@ -101,13 +101,9 @@ void Duel::pasVoiture(int k, const Commande& c) {
     if (d > 1e-3f) {
       ex /= d;
       ey /= d;
-      // Vitesse de chacune vers l'autre
-      const float versAutre = v.vx * ex + v.vy * ey, versMoi = -(w.vx * ex + w.vy * ey);
-      const float rapprochement = versAutre + versMoi;
+      const float rapprochement = (v.vx - w.vx) * ex + (v.vy - w.vy) * ey;
       if (rapprochement > 0) {
         vitesseChoc_ = fmaxf(vitesseChoc_, rapprochement);
-        if (rapprochement >= VITESSE_EPERON && fabsf(versAutre - versMoi) >= ECART_EPERON)
-          eperonnees_ |= 1 << (versAutre > versMoi ? o : k);
         const float j = (1 + RESTITUTION_CHOC) / 2 * rapprochement;
         v.vx -= j * ex;
         v.vy -= j * ey;
@@ -163,7 +159,7 @@ void Duel::pas(const Commande commandes[2]) {
 }
 
 void Duel::actualiser(float dt, const Commande commandes[2]) {
-  evenements_ = eperonnees_ = 0;
+  evenements_ = 0;
   vitesseChoc_ = 0;
   if (!arene_) return;
   if (dt > 0.1f) dt = 0.1f;  // image très longue : on ne rattrape pas plus de 0,1 s

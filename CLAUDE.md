@@ -204,7 +204,7 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   après 40 s. Dans le jeu (4c, la nuit seulement) : bleu nuit à toit blanc, gyrophare clignotant, halo au sol (5 px, en
   entiers), « POLICE -5s » + secousse + son de collision ; sirène en boucle sur la voix 3, volume 0,03 à 0,5 au carré
   de la proximité (200 à 30 px)
-- Arène Combat (étape 11, en cours ; règles et étapes a à e dans PLAN.md) : 2 joueurs à la télécommande en voiture,
+- Arène Combat (étape 11, en cours ; règles et étapes a à e dans PLAN.md ; a à d1 faites) : 2 joueurs à la télécommande en voiture,
   canon et mines. Étape a : lib/arenecombat (namespace arenecombat, testée en native ; lib/arene = mémoire des jeux) :
   arènes de 128 x 128 px = 2 x 2 cases du Monde de Pixel Road, la suivante collée à la sortie (entrée = même ouverture
   de 20 px), à sens unique (jamais de sortie à gauche), grille de cellules de 2 px (EAU, OBJET, MUR de 4 px, PISTE),
@@ -217,8 +217,14 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   sans turbo ou flèches, fond de chaque arène peint une fois (128 x 128) + eau + chevrons + voitures, glissement de
   0,5 s vers la suivante, préparée pendant la partie (4 ms par image) ; 50,9 images/s sur la carte. Dessin de la
   voiture commun : lib/pixelroad/dessin_voiture.h. Étape c : match.h (Match : 3 vies, 3 manches, intouchable 4 s ;
-  dessinerScore()), éperonnage signalé par Duel::eperonnees() (VITESSE_EPERON = 32 px/s), décompte avec bips
-  (Effet::BIP et BIP_DEPART de lib/courtcircuit/synthese.h), fin du match = retour au menu
+  dessinerScore()), décompte avec bips
+  (Effet::BIP et BIP_DEPART de lib/courtcircuit/synthese.h), fin du match = retour au menu.
+  Étape d1 : armes.h (Armes : 5 obus et 3 mines par manche, RECHARGE_CANON_S et RECHARGE_MINE_S = 0,5 s, obus arrêté par
+  le décor mais pas par l'eau, mine active après 1 s et dangereuse aussi pour celui qui l'a posée, aSec() = recharge
+  des deux) ; levier lu dans le jeu (une action par poussée), au téléphone Valider / dé ; se heurter n'enlève pas de
+  vie. noircirFond() peint les traces d'explosion dans le fond de l'arène (une fois, jamais sur l'eau). Monde::initialiser(graine, true)
+  = monde allégé (moitié moins de décor, lacs plus petits) pour Arène Combat seulement ; un test vérifie par une
+  empreinte que le monde de Pixel Road ne change pas
 - COURT-CIRCUIT (étape 12 ; règles dans PLAN.md) : pièces bicolores, 1 ou 2 joueurs. lib/courtcircuit (namespace
   courtcircuit, testée en native) : partie.h (Partie : grille 9 x 17, alignements, chutes, éclair, résistances, bits
   EVT_*), robot.h (joueur automatique pour les tests et les essais sur la carte, pas utilisé par le jeu), synthese.h

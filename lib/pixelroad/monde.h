@@ -82,7 +82,8 @@ struct Depart {
 
 class Monde {
  public:
-  void initialiser(uint32_t graine);
+  // allege (Arène Combat) : moitié moins de décor et lacs plus petits ; Pixel Road : false
+  void initialiser(uint32_t graine, bool allege = false);
   uint32_t graine() const { return graine_; }
 
   Region region(float x, float y) const;
@@ -145,6 +146,7 @@ class Monde {
   bool placeLibre(float x, float y, float demiL, float demiH) const;
 
   uint32_t graine_ = 0;
+  bool allege_ = false;
   mutable EntreeCache cache_[TAILLE_CACHE];
   mutable EntreeChamps cacheChamps_[TAILLE_CACHE_CHAMPS];
 };

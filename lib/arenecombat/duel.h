@@ -4,8 +4,6 @@
 // terre). Les voitures glissent le long des murs, de l'eau et des objets (comme dans Pixel Road),
 // pivotent sur place si elles sont bloquées, et rebondissent l'une sur l'autre (la vitesse le
 // long du choc se partage).
-// Éperonnage : la voiture percutée assez vite est signalée (eperonnees()) ; celle qui fonce n'a
-// rien, et dans un choc frontal à vitesses proches, personne.
 // Sortie : la voiture qui franchit la sortie disparaît (cachée, intouchable). Quand l'autre la
 // suit, ou DELAI_POURSUITE_S après, le jeu passe à l'arène suivante (changerArene()) : le fuyard
 // réapparaît devant l'entrée, le poursuivant juste derrière.
@@ -22,8 +20,6 @@ using pixelroad::Voiture;
 constexpr float DELAI_POURSUITE_S = 10;     // le poursuivant a 10 s pour suivre le fuyard
 constexpr float RESTITUTION_CHOC = 0.6f;    // rebond entre les voitures (0 : collées, 1 : billard)
 constexpr float VITESSE_CHOC_MIN = 20;      // px/s : choc plus lent = pas d'événement (on se pousse)
-constexpr float VITESSE_EPERON = 32;        // px/s : rapprochement minimal (maxi : herbe 28, terre 40, route 62)
-constexpr float ECART_EPERON = 8;           // px/s : de plus que l'autre, l'un vers l'autre
 constexpr float PIVOT_BLOQUEE = 1.2f;       // rad/s : voiture bloquée qui braque (comme Pixel Road)
 
 // Ce qui s'est passé pendant le dernier actualiser()
@@ -48,12 +44,10 @@ class Duel {
   float attente() const { return attente_; }     // secondes depuis la sortie du fuyard
   uint8_t evenements() const { return evenements_; }
   float vitesseChoc() const { return vitesseChoc_; }  // dernier actualiser() : rapprochement du choc (px/s)
-  uint8_t eperonnees() const { return eperonnees_; }  // dernier actualiser() : bit k = voiture k percutée
   const Arene& arene() const { return *arene_; }
 
   // Tests : voiture k à l'arrêt en (x, y, angle)
   void placer(int k, float x, float y, float angle);
-  void lancer(int k, float vx, float vy) { voitures_[k].vx = vx, voitures_[k].vy = vy; }
   // La voiture k posée en (x, y, angle) toucherait-elle le décor (mur, eau, objet, barrière) ?
   bool contreDecor(float x, float y, float angle) const;
   // Les voitures en (x1, y1, a1) et (x2, y2, a2) se chevauchent-elles ?
@@ -70,7 +64,7 @@ class Duel {
   bool cachees_[2] = {};
   int fuyard_ = -1;
   float attente_ = 0, reste_ = 0, vitesseChoc_ = 0;
-  uint8_t evenements_ = 0, eperonnees_ = 0;
+  uint8_t evenements_ = 0;
 };
 
 }  // namespace arenecombat

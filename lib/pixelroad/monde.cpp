@@ -91,11 +91,15 @@ Sol solRoute(TypeRoute t) {
 int32_t caseDe(float v) { return (int32_t)floorf(v / CASE); }
 }  // namespace
 
-void Monde::initialiser(uint32_t graine) {
+void Monde::initialiser(uint32_t graine, bool allege) {
   graine_ = graine;
+  allege_ = allege;
   for (auto& e : cache_) e.valide = false;
   for (auto& e : cacheChamps_) e.valide = false;
 }
+
+// Monde allégé : les lacs commencent plus haut dans le bruit (bien plus petits)
+constexpr float RETRAIT_LACS = 0.10f;
 
 // Champs exacts en un nœud de la maille (12 calculs de bruit)
 Monde::Champs Monde::champsCalcules(int32_t gx, int32_t gy) const {
@@ -109,6 +113,7 @@ Monde::Champs Monde::champsCalcules(int32_t gx, int32_t gy) const {
   c.humidite = bruitDouble(graine_, wx, wy, 440, SEL_HUMIDITE);
   c.riviere = (bruitValeur(graine_, x, y, 260, SEL_RIVIERE) * 3 + bruitValeur(graine_, x, y, 70, SEL_RIVIERE_DETAIL)) / 4;
   c.lac = bruitDouble(graine_, x, y, 150, SEL_LAC);
+  if (allege_) c.lac -= RETRAIT_LACS;
   c.champ = bruitValeur(graine_, x, y, 90, SEL_CHAMP);
   c.terreForet = bruitValeur(graine_, x, y, 40, SEL_TERRE);
   c.terreDesert = bruitValeur(graine_, x, y, 50, SEL_TERRE);
@@ -489,7 +494,8 @@ int Monde::objets(int32_t i, int32_t j, Objet* sortie) const {
   const float x0 = i * (float)CASE, y0 = j * (float)CASE;
   // Recette de la région du centre de la case ; chaque objet prend aussi la région de son point
   const Region regionCase = region(x0 + CASE / 2, y0 + CASE / 2);
-  const int essais = RECETTES[(int)regionCase].essais;
+  int essais = RECETTES[(int)regionCase].essais;
+  if (allege_) essais = (essais + 1) / 2;
   // En ville, on vise l'intérieur du pâté de maisons (hors rues et trottoirs)
   const float bordure = regionCase == Region::VILLE ? 14 : 0;
   for (int k = 0; k < essais && n < MAX_OBJETS; k++) {

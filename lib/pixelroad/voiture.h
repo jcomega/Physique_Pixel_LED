@@ -38,5 +38,7 @@ struct Voiture {
 
 // Nouvelle vitesse et direction après un pas sur ce sol (sans déplacer ni tester les collisions)
 void conduire(Voiture& v, const Commande& c, Sol sol, float dt);
+// Pareil avec une autre adhérence que celle du sol (Arène Combat)
+void conduire(Voiture& v, const Commande& c, const Adherence& a, float dt);
 
 }  // namespace pixelroad

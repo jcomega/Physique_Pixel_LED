@@ -442,7 +442,7 @@ void JeuPixelRoad::dessiner() {
   const uint32_t t0 = micros();
   assembler(ox, oy);
   dessinerPieces(ox, oy);
-  dessinerPoussiere(ox, oy);
+  poussiere_.dessiner(image_, L, H, ox, oy);
   if (tuiles_.nuit()) dessinerPhares(ox, oy);
   dessinerTrafic(ox, oy);
   dessinerPolice(ox, oy);
@@ -575,18 +575,6 @@ void JeuPixelRoad::dessinerFleche(int32_t ox, int32_t oy) {
   static const uint16_t COULEURS[3] = {JAUNE, VIOLET, CYAN};
   triangle(5.5f, 4.5f, 5, NOIR);  // contour
   triangle(4, 3, 3.5f, COULEURS[(int)cible_.type]);
-}
-
-// Particules de poussière (sous la voiture) : 2 x 2 px quand elles sont jeunes, puis 1 px
-void JeuPixelRoad::dessinerPoussiere(int32_t ox, int32_t oy) {
-  for (int k = 0; k < poussiere_.nombre(); k++) {
-    const Particule& p = poussiere_.particule(k);
-    const int px = (int)floorf(p.x) - ox, py = (int)floorf(p.y) - oy;
-    const int taille = p.age < p.duree * 0.4f ? 2 : 1;
-    for (int a = 0; a < taille; a++)
-      for (int b = 0; b < taille; b++)
-        if (px + b >= 0 && py + a >= 0 && px + b < L && py + a < H) image_[(py + a) * L + px + b] = p.couleur;
-  }
 }
 
 // Police (la nuit) : patrouilles, capture (-5 s : Tour::capturer()), sirène selon la distance

@@ -16,6 +16,7 @@
 //      au menu (Valider : tout de suite).
 //      Bonus (bonus.h), 2 par arène : munitions, réparation, bouclier (bulle bleue,
 //      arrête un coup, 10 s). Voiture bloquée : bouton de la télécommande = remise sur la route.
+//      Voiture détruite : grosse explosion pendant DUREE_DESTRUCTION_S, puis le score.
 //   Un joueur déconnecté : retour à l'attente, nouveau monde.
 // Chaque arène est peinte une fois dans un fond (tuiles du monde + mur + piste), puis chaque image
 // = fond avec l'eau animée + chevrons + voitures, envoyée d'un coup (pleinEcran()). L'arène
@@ -25,6 +26,7 @@
 #include "armes.h"
 #include "bonus.h"
 #include "duel.h"
+#include "effets.h"
 #include "jeu.h"
 #include "match.h"
 #include "synthese.h"
@@ -74,6 +76,8 @@ class JeuAreneCombat : public noyau::Jeu {
   void dessinerFinManche();
   void cadre(int16_t y, int16_t hauteur);
   void texteCentre(int16_t y, const char* texte, uint16_t couleur);
+  void laisserTraces(const pixelroad::Commande commandes[2], float dt);  // pneus et poussière
+  void oublierTraces();  // voitures déplacées : pas de trait depuis l'ancienne place
   void journal();
   void reglerMoteurs(const pixelroad::Commande commandes[2]);
 
@@ -92,11 +96,13 @@ class JeuAreneCombat : public noyau::Jeu {
   arenecombat::Match match_;
   arenecombat::Armes armes_;
   arenecombat::Bonus bonus_;
+  pixelroad::Traces traces_[2];        // traces de pneus, une par voiture
+  pixelroad::Poussiere poussieres_[2];
   noyau::Toile toile_;
   uint16_t* image_ = nullptr;
 
   noyau::Son sonMoteur_, sonChoc_, sonBarriere_, sonBip_, sonDepart_;
-  noyau::Son sonCanon_, sonImpact_, sonMine_, sonPosee_, sonBonus_, sonDepannage_;
+  noyau::Son sonCanon_, sonImpact_, sonMine_, sonPosee_, sonBonus_, sonDepannage_, sonVide_, sonMur_, sonDetruite_;
 
   Phase phase_ = Phase::Attente;
   float finDepannage_[2] = {};  // la voiture remise sur la route clignote jusqu'à ce temps_

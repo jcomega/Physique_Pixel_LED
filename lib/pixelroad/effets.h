@@ -5,6 +5,7 @@
 // marquées en dérapant ; sur l'herbe en dérapant ; gomme sur la route et le béton dans les
 // virages serrés à vive allure et en freinant fort. Poussière : quelques particules derrière la voiture (tableau
 // fixe), couleur selon le sol, dessinées à chaque image par le jeu.
+#include <cmath>
 #include <cstdint>
 
 #include "tuiles.h"
@@ -34,6 +35,27 @@ class Traces {
  public:
   void oublier() { valide_ = false; }  // dépannage, nouveau tour : pas de trait depuis l'ancienne place
   void avancer(const Voiture& v, const Commande& c, Sol sol, Tuiles& tuiles);
+  // Pareil ailleurs que dans des tuiles : marquer(x, y, genre) est appelée pour chaque point
+  template <class Marquer>
+  void avancer(const Voiture& v, const Commande& c, Sol sol, Marquer marquer) {
+    const Roues r = rouesArriere(v);
+    const GenreTrace g = trace(v, c, sol);
+    if (g != GenreTrace::AUCUNE && valide_) {
+      // Trait depuis la position précédente, par pas d'un demi-pixel (au plus 8 px : saut = rien)
+      const float ex = r.gx - avant_.gx, ey = r.gy - avant_.gy;
+      const float d = sqrtf(ex * ex + ey * ey);
+      if (d < 8) {
+        const int pas = 1 + (int)(d * 2);
+        for (int k = 1; k <= pas; k++) {
+          const float t = (float)k / pas;
+          marquer(avant_.gx + ex * t, avant_.gy + ey * t, g);
+          marquer(avant_.dx + (r.dx - avant_.dx) * t, avant_.dy + (r.dy - avant_.dy) * t, g);
+        }
+      }
+    }
+    avant_ = r;
+    valide_ = true;
+  }
 
  private:
   Roues avant_{};
@@ -81,6 +103,8 @@ class Poussiere {
   void actualiser(float dt);  // avancent, ralentissent, meurent
   int nombre() const { return n_; }
   const Particule& particule(int k) const { return p_[k]; }
+  // Dans une image dont le coin haut gauche est au point (ox, oy) du monde
+  void dessiner(uint16_t* image, int largeur, int hauteur, int32_t ox, int32_t oy) const;
 
  private:
   void ajouter(float x, float y, float vx, float vy, float duree, uint16_t couleur);

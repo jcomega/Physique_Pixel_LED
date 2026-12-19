@@ -27,6 +27,9 @@ constexpr float DEPANNAGE_PRES_DU_CHOC = 12;    // ... ou à moins de 12 px de c
 constexpr float DELAI_DEPANNAGE_S = 3;          // entre deux remises sur la route du même joueur
 constexpr float MARGE_DEPANNAGE = 5;            // px : place pour tourner autour du point choisi
 constexpr float ECART_DEPANNAGE = 16;           // px : loin de l'autre voiture et des mines
+// Adhérence d'Arène Combat : les sols hors route ralentissent bien moins que dans Pixel Road
+const pixelroad::Adherence& adherenceCombat(pixelroad::Sol sol);
+
 constexpr float PIVOT_BLOQUEE = 1.2f;       // rad/s : voiture bloquée qui braque (comme Pixel Road)
 
 // Ce qui s'est passé pendant le dernier actualiser()
@@ -41,6 +44,7 @@ class Duel {
   void actualiser(float dt, const Commande commandes[2]);
 
   // Changement d'arène à faire : les deux sont sortis, ou le fuyard attend depuis DELAI_POURSUITE_S
+  pixelroad::Sol sol(int k) const { return sols_[k]; }  // sous la voiture k (piste = terre)
   bool changementDemande() const;
   // Remet la voiture k sur la route ; eviter : points à éviter (mines). false : pas bloquée, trop
   // tôt après la précédente, ou aucune place
@@ -79,6 +83,7 @@ class Duel {
     float x = 0, y = 0, depuis = -1;
   };
   Contact contacts_[2];
+  pixelroad::Sol sols_[2] = {pixelroad::Sol::ROUTE, pixelroad::Sol::ROUTE};
   float delaiDepannage_[2] = {};
   uint8_t evenements_ = 0;
 };

@@ -60,7 +60,6 @@ class JeuPixelRoad : public noyau::Jeu {
   void preparerTuiles();
   void assembler(int32_t ox, int32_t oy);
   void dessinerPieces(int32_t ox, int32_t oy);
-  void dessinerPoussiere(int32_t ox, int32_t oy);
   // Voiture en (x, y, angle) du monde ; echelle 1 = 12 x 6 px ; couleur (r, g, b) de la carrosserie
   // toit : couleur (r, g, b) du toit, sinon la carrosserie éclaircie
   void dessinerVoiture(int32_t ox, int32_t oy, float x, float y, float angle, float echelle, const uint8_t* couleur,

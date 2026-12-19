@@ -75,6 +75,8 @@ class PeintureTuile {
 
 // Trace de pneu (voir effets.h) : légère (neige, sable, dérapage hors route) ou gomme (route)
 enum class GenreTrace : uint8_t { AUCUNE, LEGERE, GOMME };
+// Marque un pixel du sol s s'il montre le sol nu (ni décor, ni ombre) : couleur fixe selon le sol
+void marquerSol(uint16_t& pixel, Sol s, GenreTrace genre, bool nuit = false);
 
 class Tuiles {
  public:

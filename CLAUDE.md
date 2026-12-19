@@ -98,7 +98,7 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   et après ; destructeur appelé à la main). Registre src/jeux/registre.cpp, un dossier par jeu src/jeux/<id>/. Le
   programme principal lit les événements et les passe au jeu (Menu = retour au menu, intercepté). Menu (lib/noyau/menu.h) :
   un jeu à la fois, nom/icône lus dans /jeux/<id>/jeu.ini et icone.raw, dernier jeu en NVS ; tous les joueurs commandent.
-  Jeux actuels : Labyrinthe, Plateau, Evasion, Pixel Road (en cours), Arene Combat (en cours), COURT-CIRCUIT, Balles, Test (ancienne démo), Reglages (écran de réglages rangé comme un jeu). Modèle de la SD dans sdcard/, icônes PNG -> .raw avec tools/png2raw.py
+  Jeux actuels : Labyrinthe, Plateau, Evasion, Pixel Road (en cours), Arene Combat, COURT-CIRCUIT, Balles, Test (ancienne démo), Reglages (écran de réglages rangé comme un jeu). Modèle de la SD dans sdcard/, icônes PNG -> .raw avec tools/png2raw.py
 - Télécommande CyberBrick (telecommande/NOTES.md, étapes 1 à 5 faites, 2 télécommandes validées) : télécommande « bête » (telecommande/pixelled.py,
   MicroPython, état brut en ESP-NOW 50 fois/s, canal 1), interprétée dans lib/telecommande (namespace telecommande,
   testée en native : flèches du joystick gauche avec hystérésis 1200/600 et X retourné, bouton = Valider au relâchement,
@@ -205,7 +205,7 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   après 40 s. Dans le jeu (4c, la nuit seulement) : bleu nuit à toit blanc, gyrophare clignotant, halo au sol (5 px, en
   entiers), « POLICE -5s » + secousse + son de collision ; sirène en boucle sur la voix 3, volume 0,03 à 0,5 au carré
   de la proximité (200 à 30 px)
-- Arène Combat (étape 11, en cours ; règles et étapes a à e dans PLAN.md ; a à d1 faites, d2 codée) : 2 joueurs à la télécommande en voiture,
+- Arène Combat (étape 11 ; règles et étapes a à e dans PLAN.md, toutes faites) : 2 joueurs à la télécommande en voiture,
   canon et mines. Étape a : lib/arenecombat (namespace arenecombat, testée en native ; lib/arene = mémoire des jeux) :
   arènes de 128 x 128 px = 2 x 2 cases du Monde de Pixel Road, la suivante collée à la sortie (entrée = même ouverture
   de 20 px), à sens unique (jamais de sortie à gauche), grille de cellules de 2 px (EAU, OBJET, MUR de 4 px, PISTE),
@@ -230,6 +230,11 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   munitions de secours si aSec() ; pris même inutile), bouclier et réparation dans match.h (DUREE_BOUCLIER_S = 10).
   Duel::depanner() = remise sur la route (bouton de la télécommande, seulement après un contact avec le décor, 3 s
   entre deux, hors des ponts, Arene::accessible())
+  Étape e : adherenceCombat() (duel.h) = hors route bien moins lent que dans Pixel Road ; Traces et Poussiere de
+  effets.h communes aux deux jeux (Traces::avancer avec une fonction marquer, marquerSol() dans tuiles.h), peintes dans
+  le fond par marquerTrace() ; Armes::detruire() puis animer() = voiture détruite, DUREE_DESTRUCTION_S = 1 s avant le
+  score ; Effet::VIDE = plus de munitions ; EVT_IMPACT = décor, EVT_PARE = voiture intouchable. Équilibre (vitesses,
+  munitions, bonus, décor) validé en jeu par l'utilisateur : ne pas le changer sans demander
 - COURT-CIRCUIT (étape 12 ; règles dans PLAN.md) : pièces bicolores, 1 ou 2 joueurs. lib/courtcircuit (namespace
   courtcircuit, testée en native) : partie.h (Partie : grille 9 x 17, alignements, chutes, éclair, résistances, bits
   EVT_*), robot.h (joueur automatique pour les tests et les essais sur la carte, pas utilisé par le jeu), synthese.h

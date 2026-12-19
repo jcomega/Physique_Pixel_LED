@@ -504,6 +504,13 @@ void peindreArene(const Arene& a, int32_t i, int32_t j, uint16_t* pixels) {
     }
 }
 
+void marquerTrace(const Arene& a, const Monde& monde, uint16_t* fond, float x, float y, pixelroad::GenreTrace genre) {
+  const Cellule c = a.cellule(x, y);  // MUR hors de l'arène
+  if (c != LIBRE && c != PISTE) return;
+  const int lx = (int)floorf(x - a.x0()), ly = (int)floorf(y - a.y0());
+  pixelroad::marquerSol(fond[ly * COTE_ARENE + lx], c == PISTE ? Sol::TERRE : monde.sol(x, y), genre);
+}
+
 void dessinerSortie(const Arene& a, uint16_t* image, int largeur, int hauteur, int32_t ox, int32_t oy, int phase) {
   // 3 chevrons pointés vers la sortie, à 8, 16 et 24 px du bord ; celui qui est vif avance vers la sortie
   float sx, sy, dx, dy, tx, ty;

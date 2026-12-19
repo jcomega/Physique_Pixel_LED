@@ -385,6 +385,17 @@ void Tuiles::morceau(Tuile& t) {
   }
 }
 
+void marquerSol(uint16_t& p, Sol s, GenreTrace genre, bool nuit) {
+  if (s == Sol::EAU || s == Sol::PONT || genre == GenreTrace::AUCUNE) return;
+  const Teintes& te = TEINTES[(int)s];
+  // La nuit, les mêmes couleurs passées en nuit
+  auto vu = [nuit](uint16_t c) { return nuit ? enNuit(c) : c; };
+  // Seulement le sol nu (ses nuances, son bord ou une trace déjà là) : ni décor, ni ombre
+  if (p == vu(te.base) || p == vu(te.sombre) || p == vu(te.clair) || p == vu(te.bord) || p == vu(te.legere) ||
+      p == vu(te.gomme))
+    p = vu(genre == GenreTrace::GOMME ? te.gomme : te.legere);
+}
+
 void Tuiles::marquer(float x, float y, GenreTrace genre) {
   const int32_t wx = (int32_t)floorf(x), wy = (int32_t)floorf(y);
   const int32_t i = wx >= 0 ? wx / CASE : -((-wx + CASE - 1) / CASE), j = wy >= 0 ? wy / CASE : -((-wy + CASE - 1) / CASE);
@@ -392,16 +403,7 @@ void Tuiles::marquer(float x, float y, GenreTrace genre) {
   if (!t || t->etape != PRETE || genre == GenreTrace::AUCUNE) return;
   const int lx = wx - i * CASE, ly = wy - j * CASE;
   const Sol s = (Sol)t->sols[(ly + 1) * COTE_SOL + lx + 1];
-  if (s == Sol::EAU || s == Sol::PONT) return;
-  uint16_t& p = t->pixels[ly * CASE + lx];
-  const Teintes& te = TEINTES[(int)s];
-  // La nuit, les mêmes couleurs passées en nuit
-  auto vu = [this](uint16_t c) { return nuit_ ? enNuit(c) : c; };
-  const uint16_t marque = vu(genre == GenreTrace::GOMME ? te.gomme : te.legere);
-  // Seulement le sol nu (ses nuances, son bord ou une trace déjà là) : ni décor, ni ombre
-  if (p == vu(te.base) || p == vu(te.sombre) || p == vu(te.clair) || p == vu(te.bord) || p == vu(te.legere) ||
-      p == vu(te.gomme))
-    p = marque;
+  marquerSol(t->pixels[ly * CASE + lx], s, genre, nuit_);
 }
 
 const uint16_t* Tuiles::pixels(int32_t i, int32_t j, bool* avecEau) const {

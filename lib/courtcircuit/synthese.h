@@ -1,6 +1,6 @@
 #pragma once
-// Court-Circuit : musique et effets sonores composés pour ce jeu et calculés en mémoire au
-// lancement (aucun fichier sur la carte SD). C++ pur, testé en native.
+// Court-Circuit : effets sonores composés pour ce jeu et calculés en mémoire au
+// lancement (aucun fichier sur la carte SD ; musiques : musique.h). C++ pur, testé en native.
 // Petit synthétiseur de son « puce » : ondes carrées, triangle et bruit. 16 bits, mono.
 #include <cstdint>
 
@@ -10,7 +10,6 @@ constexpr uint32_t FREQUENCE_SONS = 16000;
 
 enum class Effet : uint8_t {
   DEPLACE, TOURNE, POSE, GRILLE, CHAINE, ECLAIR, RESISTANCES, CHARGE, DEPART, GAGNE, PERDU,
-  MUSIQUE,  // boucle de 16 mesures
   NB
 };
 

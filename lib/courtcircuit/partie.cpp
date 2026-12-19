@@ -31,6 +31,8 @@ uint32_t Partie::tirer(uint32_t& e) {
 }
 
 int Partie::nombreBugs(int niveau) { return 6 + 3 * (niveau - 1); }
+int Partie::hauteurBugs(int niveau) { return 9 + niveau / 6; }
+int Partie::rangeesDanger(int niveau) { return (RANGEES - hauteurBugs(niveau)) / 2; }
 
 void Partie::commencer(uint32_t graine, int niveau, int vitesse) {
   niveau_ = niveau < 1 ? 1 : niveau > NIVEAU_MAX ? NIVEAU_MAX : niveau;
@@ -46,7 +48,8 @@ void Partie::commencer(uint32_t graine, int niveau, int vitesse) {
   memset(marquees_, 0, sizeof(marquees_));
   charge_ = chaine_ = alignements_ = attaque_ = attente_ = 0;
   score_ = pieces_ = 0;
-  gauche_ = droite_ = bas_ = basBloque_ = false;
+  gauche_ = droite_ = basBloque_ = false;
+  bas_ = 0;
   placerBugs();
   evenements_ = 0;
   suivante_ = nouvellePiece();
@@ -57,7 +60,7 @@ void Partie::commencer(uint32_t graine, int niveau, int vitesse) {
 void Partie::placerBugs() {
   bugs_ = 0;
   const int voulus = nombreBugs(niveau_);
-  const int hauteur = 9 + niveau_ / 6;  // 9 à 12 rangées
+  const int hauteur = hauteurBugs(niveau_);
   for (int essai = 0; essai < 20000 && bugs_ < voulus; essai++) {
     const int c = (int)(tirer(hasardBugs_) % COLONNES), r = RANGEES - 1 - (int)(tirer(hasardBugs_) % hauteur);
     if (grille_[r][c].type != Type::VIDE) continue;
@@ -96,7 +99,7 @@ void Partie::entrerPiece() {
   pieces_++;
   chaine_ = alignements_ = 0;
   temps_ = contact_ = repetition_ = 0;
-  basBloque_ = bas_;  // la flèche bas doit être relâchée avant d'accélérer la pièce suivante
+  basBloque_ = bas_ > 0;  // la flèche bas doit être relâchée avant d'accélérer la pièce suivante
   etat_ = Etat::CHUTE;
   if (!tient(piece_)) {
     etat_ = Etat::PERDU;
@@ -167,12 +170,12 @@ bool Partie::action(Action a) {
   return false;
 }
 
-void Partie::maintenir(bool gauche, bool droite, bool bas) {
+void Partie::maintenir(bool gauche, bool droite, float bas) {
   if (gauche != gauche_ || droite != droite_) repetition_ = 0;
   gauche_ = gauche;
   droite_ = droite;
   bas_ = bas;
-  if (!bas) basBloque_ = false;
+  if (bas <= 0) basBloque_ = false;
 }
 
 void Partie::poser() {
@@ -346,15 +349,16 @@ void Partie::actualiser(float dt) {
           if (!deplacer(gauche_ ? -1 : 1)) break;
         }
       }
-      const bool rapide = bas_ && !basBloque_;
-      const float s = rapide && CHUTE_RAPIDE_S < periode() ? CHUTE_RAPIDE_S : periode();
+      const float bas = basBloque_ ? 0 : bas_;
+      float s = periode();
+      if (bas > 0 && CHUTE_RAPIDE_S / bas < s) s = CHUTE_RAPIDE_S / bas;
       Piece p = piece_;
       p.rangee++;
       if (!tient(p)) {
         // En bas : encore un instant pour la déplacer ou la tourner
         contact_ += dt;
         temps_ = 0;
-        if (contact_ >= (rapide ? CHUTE_RAPIDE_S : DELAI_POSE_S)) poser();
+        if (contact_ >= (bas >= 1 ? CHUTE_RAPIDE_S : DELAI_POSE_S)) poser();
         break;
       }
       while (temps_ >= s && tient(p)) {
@@ -391,6 +395,14 @@ int Partie::bugs(int couleur) const {
   for (const auto& rangee : grille_)
     for (const Cellule& c : rangee) n += c.type == Type::BUG && c.couleur == couleur;
   return n;
+}
+
+bool Partie::finProche() const {
+  if (bugs_ <= bugsFin(niveau_)) return true;
+  for (int r = 0; r < rangeesDanger(niveau_); r++)
+    for (int c = 0; c < COLONNES; c++)
+      if (grille_[r][c].type == Type::LED && !marquees_[r][c]) return true;
+  return false;
 }
 
 int Partie::prendreAttaque() {

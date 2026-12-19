@@ -677,10 +677,18 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
     - Duel : grilles côte à côte, niveau propre à chaque joueur ; 2 alignements ou plus avec
       une pièce = autant de résistances grises chez l'autre (4 au plus), grillées à côté d'une
       case de couleur grillée ; le premier à 3 manches gagne. Joueur déconnecté = pause.
+    - Descente au joystick (2026-12-19) : à partir de 75 % de la course, de 5 à 15 rangées par
+      seconde selon la poussée, pièce posée encore déplaçable 0,3 s ; flèche du téléphone
+      inchangée (25 rangées par seconde).
     - Commandes : ◀ ▶ déplacer, ▼ descendre vite, ▲ ou Valider tourner, dé ou levier vers le
       haut = chute directe, joystick droit = tourner dans un sens ou l'autre.
-    - Sons et musique (boucle originale de 29 s) calculés en mémoire au lancement : rien à
-      copier sur la SD, sauf `sdcard/jeux/courtcircuit/` pour l'icône.
+    - Sons calculés en mémoire au lancement : rien à copier sur la SD, sauf
+      `sdcard/jeux/courtcircuit/` pour l'icône.
+    - Musiques (2026-12-19, 3 morceaux originaux de 57 à 65 s) : au début de la manche, Rétro
+      joyeux ou Néon mystérieux (au hasard), en boucle ; puis Course finale, en boucle jusqu'au
+      bout, à la mesure suivante quand la fin approche pour un joueur (un tiers des bugs du départ ou moins, ou LED posées dans la moitié haute de la place libre au-dessus des bugs : 4 à 2
+      rangées selon le niveau). Calculées petit à petit (4 ms par
+      image) dès l'écran de choix, ~28 s par morceau, jouables dès 2 mesures calculées ; les trois restent en mémoire (6 Mo de l'arène).
     - Mesures sur la carte (duel joué par un robot, 45 s, avec le premier fond) : 50,9 images/s,
       image la plus longue 21 ms, sons et images prêts en 334 ms, 152 Ko de mémoire interne
       libre. Fond de circuit renforcé ensuite (pistes, pastilles, puces), très atténué dans

@@ -6,6 +6,7 @@
 
 #include "partie.h"
 #include "robot.h"
+#include "musique.h"
 #include "synthese.h"
 
 using namespace courtcircuit;
@@ -224,17 +225,43 @@ void test_repetition_et_chute_rapide() {
   vider();
   piece(0, 0, 0, 1);
   partie.action(Action::DROITE);
-  partie.maintenir(false, true, false);
+  partie.maintenir(false, true, 0);
   for (int i = 0; i < 10; i++) partie.actualiser(DT);  // 0,17 s : pas encore de répétition
   TEST_ASSERT_EQUAL(1, partie.piece().colonne);
   for (int i = 0; i < 60; i++) partie.actualiser(DT);
   TEST_ASSERT_EQUAL(COLONNES - 2, partie.piece().colonne);
   // Bas tenue : au fond en moins d'une seconde ; la pièce suivante attend qu'on la relâche
-  partie.maintenir(false, false, true);
+  partie.maintenir(false, false, 1);
   const uint32_t n = partie.pieces();
   for (int i = 0; i < 60; i++) partie.actualiser(DT);
   TEST_ASSERT_EQUAL(n + 1, partie.pieces());
   TEST_ASSERT_LESS_THAN(3, partie.piece().rangee);
+}
+
+// Joystick : vitesse proportionnelle, et la pièce arrivée en bas reste déplaçable 0,3 s
+void test_descente_progressive() {
+  const float poussees[2] = {0.2f, 0.6f};  // 5 et 15 rangées par seconde
+  int descendues[2];
+  for (int k = 0; k < 2; k++) {
+    vider();
+    piece(0, 0, 0, 1);
+    partie.maintenir(false, false, poussees[k]);
+    for (int i = 0; i < 48; i++) partie.actualiser(DT);  // 0,8 s
+    descendues[k] = partie.piece().rangee - 1;
+  }
+  TEST_ASSERT_INT_WITHIN(1, 4, descendues[0]);
+  TEST_ASSERT_INT_WITHIN(1, 12, descendues[1]);
+  vider();
+  piece(0, 0, 0, 1);
+  Piece p = partie.piece();
+  p.rangee = FOND;
+  partie.fixerPiece(p);
+  const uint32_t n = partie.pieces();
+  partie.maintenir(false, false, 0.6f);
+  for (int i = 0; i < 12; i++) partie.actualiser(DT);  // 0,2 s : pas encore posée
+  TEST_ASSERT_EQUAL(n, partie.pieces());
+  for (int i = 0; i < 12; i++) partie.actualiser(DT);
+  TEST_ASSERT_EQUAL(n + 1, partie.pieces());
 }
 
 // Des parties entières jouées par le robot : règles toujours respectées, niveaux gagnables
@@ -277,7 +304,7 @@ void test_robot() {
 
 // Chaque son tient dans la taille annoncée, s'entend, ne sature pas et finit sans claquement
 void test_sons() {
-  static int16_t tampon[FREQUENCE_SONS * 40];
+  static int16_t tampon[FREQUENCE_SONS * 4];
   for (int s = 0; s < (int)Effet::NB; s++) {
     const uint32_t n = tramesSon((Effet)s);
     TEST_ASSERT_GREATER_THAN(100, n);
@@ -290,6 +317,137 @@ void test_sons() {
     TEST_ASSERT_GREATER_THAN(6000, crete);
     TEST_ASSERT_LESS_THAN(32767, crete);
     TEST_ASSERT_LESS_THAN(2500, abs(tampon[n - 1]));
+  }
+}
+
+// Partitions justes ; chaque musique, écrite par petits bouts, tient dans sa taille, s'entend sans
+// saturer et boucle sans claquement
+void test_musiques() {
+  static int16_t tampon[FREQUENCE_MUSIQUE * 70];
+  static PreparationMusique preparation;
+  for (int m = 0; m < (int)Morceau::NB; m++) {
+    const Morceau morceau = (Morceau)m;
+    TEST_ASSERT_TRUE(PreparationMusique::partitionJuste(morceau));
+    const uint32_t n = tramesMorceau(morceau);
+    TEST_ASSERT_EQUAL(0, n % tramesMesure(morceau));
+    TEST_ASSERT_LESS_THAN(sizeof(tampon) / 2 - 100, n);
+    for (uint32_t k = 0; k < n + 100; k++) tampon[k] = 12345;
+    preparation.commencer(morceau, tampon);
+    int bouts = 0;
+    while (!preparation.avancer()) TEST_ASSERT_LESS_THAN(100000, ++bouts);
+    TEST_ASSERT_FALSE(preparation.enCours());
+    for (int k = 0; k < 100; k++) TEST_ASSERT_EQUAL(12345, tampon[n + k]);
+    int crete = 0;
+    double energie = 0;
+    for (uint32_t i = 0; i < n; i++) {
+      crete = abs(tampon[i]) > crete ? abs(tampon[i]) : crete;
+      energie += (double)tampon[i] * tampon[i];
+    }
+    TEST_ASSERT_LESS_THAN(30001, crete);
+    TEST_ASSERT_FLOAT_WITHIN(600, 5550, (float)sqrt(energie / n));  // même force pour les trois
+    TEST_ASSERT_LESS_THAN(1500, abs(tampon[0] - tampon[n - 1]));
+  }
+}
+
+// Jouée dès que 2 mesures sont prêtes, pendant le calcul : la lecture ne le rattrape jamais (avec
+// 1000 bouts par seconde ; mesuré sur la carte : 1300 au moins), ce qui est annoncé prêt ne change
+// plus (sauf la fin qui déborde sur la première mesure), et l'ancien contenu ne laisse pas de trace
+void test_musique_jouee_pendant_le_calcul() {
+  static int16_t tampon[FREQUENCE_MUSIQUE * 70], entendu[FREQUENCE_MUSIQUE * 70];
+  static PreparationMusique preparation;
+  for (int m = 0; m < (int)Morceau::NB; m++) {
+    const Morceau morceau = (Morceau)m;
+    const uint32_t n = tramesMorceau(morceau), mesure = tramesMesure(morceau);
+    for (uint32_t k = 0; k < n; k++) tampon[k] = -9999;
+    preparation.commencer(morceau, tampon);
+    uint32_t lues = 0;
+    int bouts = 0;
+    bool fini = false, joue = false;
+    while (!fini) {
+      fini = preparation.avancer();
+      if (!joue) {
+        joue = preparation.pretes() >= 2 * mesure;
+        continue;
+      }
+      const uint32_t jusque = (uint32_t)((uint64_t)++bouts * FREQUENCE_MUSIQUE / 1000);
+      if (jusque > n) break;
+      TEST_ASSERT_TRUE(jusque + FREQUENCE_MUSIQUE / 10 <= preparation.pretes() || preparation.pretes() == n);
+      for (; lues < jusque; lues++) entendu[lues] = tampon[lues];
+    }
+    TEST_ASSERT_TRUE(fini);
+    for (uint32_t k = mesure; k < lues; k++) TEST_ASSERT_EQUAL(entendu[k], tampon[k]);
+    for (uint32_t k = 0; k < n; k++) entendu[k] = tampon[k];
+    for (uint32_t k = 0; k < n; k++) tampon[k] = 5000;
+    preparation.commencer(morceau, tampon);
+    while (!preparation.avancer()) {}
+    TEST_ASSERT_EQUAL_INT16_ARRAY(entendu, tampon, n);
+  }
+}
+
+// Le morceau du début en boucle, puis celui de la fin à la mesure suivante quand la fin de partie
+// approche, et jamais avant qu'il soit calculé
+void test_deroulement_musique() {
+  const float dt = 0.02f;
+  const float mesure = (float)tramesMesure(Morceau::NEON) / FREQUENCE_MUSIQUE;
+  const float total = (float)tramesMorceau(Morceau::NEON) / FREQUENCE_MUSIQUE;
+  Deroulement d;
+  auto attendre = [&](bool proche, bool prete, float maxi) {
+    float t = 0;
+    while (t < maxi) {
+      t += dt;
+      if (d.actualiser(dt, proche, prete)) return t;
+    }
+    return -1.0f;
+  };
+  d.commencer(Morceau::NEON);
+  TEST_ASSERT_EQUAL_FLOAT(-1, attendre(false, true, total * 2.5f));  // il tourne tant que rien ne presse
+  TEST_ASSERT_EQUAL((int)Morceau::NEON, (int)d.morceau());
+  TEST_ASSERT_FLOAT_WITHIN(mesure, mesure / 2, attendre(true, true, 10));
+  TEST_ASSERT_EQUAL((int)Morceau::COURSE, (int)d.morceau());
+  TEST_ASSERT_EQUAL_FLOAT(-1, attendre(true, true, 100));  // elle tourne jusqu'au bout
+  // Danger bref au milieu d'une mesure : changement à la mesure suivante
+  d.commencer(Morceau::NEON);
+  TEST_ASSERT_EQUAL_FLOAT(-1, attendre(false, true, mesure * 1.5f));
+  TEST_ASSERT_FALSE(d.actualiser(dt, true, true));
+  TEST_ASSERT_FLOAT_WITHIN(0.1f, mesure * 0.5f, attendre(false, true, 10));
+  // Musique de fin pas encore calculée : on attend
+  d.commencer(Morceau::NEON);
+  TEST_ASSERT_EQUAL_FLOAT(-1, attendre(true, false, mesure * 2.5f));
+  TEST_ASSERT_EQUAL((int)Morceau::NEON, (int)d.morceau());
+  TEST_ASSERT_FLOAT_WITHIN(0.1f, mesure * 0.5f, attendre(false, true, 10));
+}
+
+void test_fin_proche() {
+  TEST_ASSERT_EQUAL(4, Partie::rangeesDanger(1));
+  TEST_ASSERT_EQUAL(3, Partie::rangeesDanger(14));
+  TEST_ASSERT_EQUAL(2, Partie::rangeesDanger(20));
+  TEST_ASSERT_EQUAL(2, Partie::bugsFin(1));
+  TEST_ASSERT_EQUAL(15, Partie::bugsFin(14));
+  const int niveaux[] = {2, 14, 20};
+  for (int niveau : niveaux) {
+    // Bugs enlevés un à un : fin proche au tiers, pas avant
+    Partie q;
+    q.commencer(5, niveau, 0);
+    for (int r = 0; r < RANGEES; r++)
+      for (int c = 0; c < COLONNES; c++) {
+        if (q.cellule(c, r).type != Type::BUG) continue;
+        TEST_ASSERT_EQUAL(q.bugs() <= Partie::bugsFin(niveau), q.finProche());
+        q.poserCellule(c, r, Cellule());
+      }
+    const int danger = Partie::rangeesDanger(niveau);
+    Partie p;
+    p.commencer(5, niveau, 0);
+    TEST_ASSERT_FALSE(p.finProche());
+    Cellule led;
+    led.type = Type::LED;
+    p.poserCellule(0, danger, led);
+    TEST_ASSERT_FALSE(p.finProche());
+    Cellule resistance;
+    resistance.type = Type::RESISTANCE;  // une résistance qui tombe ne compte pas
+    p.poserCellule(1, 0, resistance);
+    TEST_ASSERT_FALSE(p.finProche());
+    p.poserCellule(0, danger - 1, led);
+    TEST_ASSERT_TRUE(p.finProche());
   }
 }
 
@@ -306,7 +464,12 @@ int main() {
   RUN_TEST(test_eclair);
   RUN_TEST(test_gagne_et_perdu);
   RUN_TEST(test_repetition_et_chute_rapide);
+  RUN_TEST(test_descente_progressive);
   RUN_TEST(test_robot);
   RUN_TEST(test_sons);
+  RUN_TEST(test_musiques);
+  RUN_TEST(test_musique_jouee_pendant_le_calcul);
+  RUN_TEST(test_deroulement_musique);
+  RUN_TEST(test_fin_proche);
   return UNITY_END();
 }

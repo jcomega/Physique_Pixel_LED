@@ -4,7 +4,6 @@
 #endif
 #include "synthese.h"
 
-#include <cmath>
 #include <cstring>
 
 namespace courtcircuit {
@@ -102,62 +101,9 @@ const Liste LISTES[] = {LISTE(DEPLACE), LISTE(TOURNE),      LISTE(POSE),   LISTE
                         LISTE(RESISTANCES), LISTE(CHARGE), LISTE(DEPART), LISTE(GAGNE),  LISTE(PERDU)};
 #undef LISTE
 
-// ---------- Musique : la mineur, 132 à la noire, 16 mesures de 8 croches ----------
-constexpr int MESURES = 16, CROCHES = MESURES * 8;
-constexpr uint32_t CROCHE = F * 60 / 132 / 2;  // échantillons
-// Mélodie : notes MIDI ; 0 = silence, 1 = la note précédente continue
-const uint8_t MELODIE[CROCHES] = {
-    69, 0,  72, 71, 69, 0,  64, 67,  69, 1,  0,  64, 67, 69, 0,  0,   //
-    65, 0,  69, 72, 0,  71, 69, 65,  67, 1,  71, 0,  74, 71, 67, 0,   //
-    69, 0,  72, 71, 69, 0,  76, 74,  72, 1,  0,  67, 64, 67, 72, 0,   //
-    74, 0,  77, 74, 0,  72, 69, 65,  68, 1,  71, 0,  76, 1,  0,  0,   //
-    77, 76, 72, 0,  69, 72, 0,  0,   74, 72, 71, 0,  67, 71, 0,  0,   //
-    76, 0,  71, 0,  79, 76, 71, 67,  72, 1,  69, 0,  64, 0,  69, 0,   //
-    74, 0,  69, 74, 77, 0,  74, 0,   72, 0,  69, 72, 76, 0,  72, 0,   //
-    71, 68, 64, 68, 71, 0,  74, 71,  76, 1,  1,  0,  64, 68, 71, 0};
-// Accord de chaque mesure : fondamentale (basse), tierce et quinte en demi-tons
-struct Accord {
-  uint8_t basse, tierce, quinte;
-};
-const Accord ACCORDS[MESURES] = {{45, 3, 7}, {45, 3, 7}, {41, 4, 7}, {43, 4, 7}, {45, 3, 7}, {48, 4, 7},
-                                 {38, 3, 7}, {40, 4, 7}, {41, 4, 7}, {43, 4, 7}, {40, 3, 7}, {45, 3, 7},
-                                 {38, 3, 7}, {41, 4, 7}, {40, 4, 7}, {40, 4, 7}};
-
-float hertz(int midi) { return 440.0f * powf(2.0f, (midi - 69) / 12.0f); }
-
-void musique(int16_t* s, uint32_t n) {
-  for (int k = 0; k < CROCHES; k++) {
-    const uint32_t t = (uint32_t)k * CROCHE;
-    const Accord& a = ACCORDS[k / 8];
-    const int temps = k % 8;
-    if (MELODIE[k] > 1) {
-      int duree = 1;
-      while (k + duree < CROCHES && MELODIE[k + duree] == 1) duree++;
-      const float f = hertz(MELODIE[k]);
-      ajouter(s, n, Onde::CARREE, f, f, t, (uint32_t)duree * CROCHE * 9 / 10, 24);
-    }
-    // Basse syncopée : fondamentale, octave
-    static const int8_t BASSE[8] = {0, -1, 0, 12, -1, 0, 12, 7};
-    if (BASSE[temps] >= 0) {
-      const float f = hertz(a.basse + BASSE[temps]);
-      ajouter(s, n, Onde::TRIANGLE, f, f, t, CROCHE * 9 / 10, 42);
-    }
-    // Arpège discret en doubles croches
-    for (int d = 0; d < 2; d++) {
-      const int degres[4] = {0, a.tierce, a.quinte, 12};
-      const float f = hertz(a.basse + 24 + degres[(2 * k + d) % 4]);
-      ajouter(s, n, Onde::FINE, f, f, t + (uint32_t)d * CROCHE / 2, CROCHE / 2, 8);
-    }
-    // Batterie : grosse caisse, caisse claire, charleston
-    if (temps == 0 || temps == 3 || temps == 4) ajouter(s, n, Onde::TRIANGLE, 150, 45, t, F / 10, 46);
-    if (temps == 2 || temps == 6) ajouter(s, n, Onde::BRUIT, 6000, 3000, t, F / 12, 18);
-    ajouter(s, n, Onde::BRUIT, 15000, 15000, t + CROCHE / 2, F / 40, 7);
-  }
-}
 }  // namespace
 
 uint32_t tramesSon(Effet effet) {
-  if (effet == Effet::MUSIQUE) return CROCHES * CROCHE;
   const Liste& l = LISTES[(int)effet];
   uint32_t fin = 0;
   for (int k = 0; k < l.nb; k++) {
@@ -170,10 +116,6 @@ uint32_t tramesSon(Effet effet) {
 void synthetiser(Effet effet, int16_t* s) {
   const uint32_t n = tramesSon(effet);
   memset(s, 0, n * sizeof(int16_t));
-  if (effet == Effet::MUSIQUE) {
-    musique(s, n);
-    return;
-  }
   const Liste& l = LISTES[(int)effet];
   for (int k = 0; k < l.nb; k++) {
     const Note& x = l.notes[k];

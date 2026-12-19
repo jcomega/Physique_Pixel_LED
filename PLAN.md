@@ -677,6 +677,9 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
     - Duel : grilles côte à côte, niveau propre à chaque joueur ; 2 alignements ou plus avec
       une pièce = autant de résistances grises chez l'autre (4 au plus), grillées à côté d'une
       case de couleur grillée ; le premier à 3 manches gagne. Joueur déconnecté = pause.
+    - Descente au joystick (2026-12-19) : à partir de 75 % de la course, de 5 à 15 rangées par
+      seconde selon la poussée, pièce posée encore déplaçable 0,3 s ; flèche du téléphone
+      inchangée (25 rangées par seconde).
     - Commandes : ◀ ▶ déplacer, ▼ descendre vite, ▲ ou Valider tourner, dé ou levier vers le
       haut = chute directe, joystick droit = tourner dans un sens ou l'autre.
     - Sons et musique (boucle originale de 29 s) calculés en mémoire au lancement : rien à

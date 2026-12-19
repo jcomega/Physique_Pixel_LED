@@ -16,6 +16,10 @@ constexpr int MANCHES_POUR_GAGNER = 3;
 constexpr float DUREE_DEPART_S = 1.1f;
 constexpr float ATTENTE_RESULTAT_S = 0.8f;  // appuis ignorés juste après la fin (on martelait)
 constexpr float SEUIL_JOYSTICK = 0.6f, RETOUR_JOYSTICK = 0.3f;
+// Descente au joystick gauche : à partir de 3/4 de la course, de plus en plus vite jusqu'à fond
+// (fractions de la chute rapide : 5 à 15 rangées par seconde)
+constexpr float SEUIL_DESCENTE = 0.75f, RETOUR_DESCENTE = 0.5f;
+constexpr float DESCENTE_MIN = 0.2f, DESCENTE_MAX = 0.6f;
 
 // Voix du mélangeur
 constexpr uint8_t VOIX_ANNONCE = 0, VOIX_PIECE = 1, VOIX_GRILLE = 2, VOIX_MUSIQUE = 3;
@@ -226,13 +230,19 @@ void JeuCourtCircuit::evenement(const noyau::Evenement& e) {
 void JeuCourtCircuit::commander(int k) {
   using noyau::Entrees;
   const uint8_t m = c_->entrees->maintenus(joueurs_[k]);
-  parties_[k].maintenir(m & Entrees::MAINTENU_GAUCHE, m & Entrees::MAINTENU_DROITE, m & Entrees::MAINTENU_BAS);
-  // Joystick droit de la télécommande : un quart de tour par poussée
+  const bool gauche = m & Entrees::MAINTENU_GAUCHE, droite = m & Entrees::MAINTENU_DROITE;
   telecommande::Analogique a;
-  if (!c_->entrees->analogique(joueurs_[k], a)) {
+  if (!c_->entrees->analogique(joueurs_[k], a)) {  // téléphone
+    parties_[k].maintenir(gauche, droite, m & Entrees::MAINTENU_BAS ? 1.0f : 0.0f);
     joystick_[k] = 0;
+    descente_[k] = false;
     return;
   }
+  // Télécommande : descente progressive au joystick gauche
+  descente_[k] = a.gy > (descente_[k] ? RETOUR_DESCENTE : SEUIL_DESCENTE);
+  const float pousse = fmaxf(0.0f, (a.gy - SEUIL_DESCENTE) / (1 - SEUIL_DESCENTE));
+  parties_[k].maintenir(gauche, droite, descente_[k] ? DESCENTE_MIN + (DESCENTE_MAX - DESCENTE_MIN) * pousse : 0.0f);
+  // Joystick droit : un quart de tour par poussée
   if (joystick_[k] == 0 && fabsf(a.dx) > SEUIL_JOYSTICK) {
     joystick_[k] = a.dx > 0 ? 1 : -1;
     parties_[k].action(a.dx > 0 ? Action::TOURNER : Action::TOURNER_INVERSE);

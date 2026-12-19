@@ -224,17 +224,43 @@ void test_repetition_et_chute_rapide() {
   vider();
   piece(0, 0, 0, 1);
   partie.action(Action::DROITE);
-  partie.maintenir(false, true, false);
+  partie.maintenir(false, true, 0);
   for (int i = 0; i < 10; i++) partie.actualiser(DT);  // 0,17 s : pas encore de répétition
   TEST_ASSERT_EQUAL(1, partie.piece().colonne);
   for (int i = 0; i < 60; i++) partie.actualiser(DT);
   TEST_ASSERT_EQUAL(COLONNES - 2, partie.piece().colonne);
   // Bas tenue : au fond en moins d'une seconde ; la pièce suivante attend qu'on la relâche
-  partie.maintenir(false, false, true);
+  partie.maintenir(false, false, 1);
   const uint32_t n = partie.pieces();
   for (int i = 0; i < 60; i++) partie.actualiser(DT);
   TEST_ASSERT_EQUAL(n + 1, partie.pieces());
   TEST_ASSERT_LESS_THAN(3, partie.piece().rangee);
+}
+
+// Joystick : vitesse proportionnelle, et la pièce arrivée en bas reste déplaçable 0,3 s
+void test_descente_progressive() {
+  const float poussees[2] = {0.2f, 0.6f};  // 5 et 15 rangées par seconde
+  int descendues[2];
+  for (int k = 0; k < 2; k++) {
+    vider();
+    piece(0, 0, 0, 1);
+    partie.maintenir(false, false, poussees[k]);
+    for (int i = 0; i < 48; i++) partie.actualiser(DT);  // 0,8 s
+    descendues[k] = partie.piece().rangee - 1;
+  }
+  TEST_ASSERT_INT_WITHIN(1, 4, descendues[0]);
+  TEST_ASSERT_INT_WITHIN(1, 12, descendues[1]);
+  vider();
+  piece(0, 0, 0, 1);
+  Piece p = partie.piece();
+  p.rangee = FOND;
+  partie.fixerPiece(p);
+  const uint32_t n = partie.pieces();
+  partie.maintenir(false, false, 0.6f);
+  for (int i = 0; i < 12; i++) partie.actualiser(DT);  // 0,2 s : pas encore posée
+  TEST_ASSERT_EQUAL(n, partie.pieces());
+  for (int i = 0; i < 12; i++) partie.actualiser(DT);
+  TEST_ASSERT_EQUAL(n + 1, partie.pieces());
 }
 
 // Des parties entières jouées par le robot : règles toujours respectées, niveaux gagnables
@@ -306,6 +332,7 @@ int main() {
   RUN_TEST(test_eclair);
   RUN_TEST(test_gagne_et_perdu);
   RUN_TEST(test_repetition_et_chute_rapide);
+  RUN_TEST(test_descente_progressive);
   RUN_TEST(test_robot);
   RUN_TEST(test_sons);
   return UNITY_END();

@@ -21,6 +21,7 @@ constexpr size_t TRAMES_ECOUTE = 480;   // 10 ms de micros par mesure
 constexpr size_t TRAMES_MELANGE = 480;  // 10 ms de sons en mémoire mélangés par bloc
 constexpr size_t TRAMES_VIDAGE = 6 * 240;  // tampons DMA de ESP_I2S : joués avant de couper l'ampli
 constexpr uint32_t DELAI_AMPLI_MS = 50;    // ampli allumé avant le son (valeur de diag_audio)
+constexpr uint32_t PERIODE_SURVEILLANCE_MS = 1000;  // réglages du codec vérifiés pendant les sons
 constexpr int TAILLE_FILE = 8;
 constexpr size_t LONGUEUR_CHEMIN = 128;
 
@@ -311,6 +312,18 @@ void Audio::boucle() {
     portEXIT_CRITICAL(&verrou_);
   };
 
+  // Réglages du codec du haut-parleur : vérifiés, et réécrits s'ils sont perdus
+  uint32_t dernierControle = 0;
+  auto derniereReponse = ES8311::Controle::INTACT;
+  auto surveillerCodec = [&]() {
+    if (!hautParleurOk_ || millis() - dernierControle < PERIODE_SURVEILLANCE_MS) return;
+    dernierControle = millis();
+    const auto reponse = hautParleur->surveiller();
+    if (reponse == ES8311::Controle::REPARE) Serial.printf("Audio : codec repare en %lu ms\n", (unsigned long)(millis() - dernierControle));
+    else if (reponse != derniereReponse && reponse == ES8311::Controle::ECHEC) Serial.println("Audio : codec muet ou reparation ratee");
+    derniereReponse = reponse;
+  };
+
   Commande c;
   while (true) {
     // Au repos : on dort jusqu'au prochain ordre. Sinon : ordres en attente d'abord, puis un bloc
@@ -320,6 +333,7 @@ void Audio::boucle() {
       continue;
     }
     if (lecture_) {
+      surveillerCodec();
       jouerBloc();
     } else if (ecouteDemandee) {
       ecouterBloc();

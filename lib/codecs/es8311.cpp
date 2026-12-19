@@ -40,13 +40,53 @@ bool ES8311::begin() {
   ok &= ecrire(0x13, 0x10);  // sortie casque/HP activée
   ok &= ecrire(0x1C, 0x6A);  // égaliseur ADC contourné
   ok &= ecrire(0x37, 0x08);  // rampe du DAC
+  ok &= ecrire(0x31, 0x00);  // son non coupé : la réinitialisation ne remet pas ce registre à zéro
+  if (ok && !_memorise) _memorise = memoriser();  // une seule fois : la référence reste celle du départ
   return ok;
 }
 
 bool ES8311::setVolume(uint8_t volume) {
   if (volume > 100) volume = 100;
   const uint8_t reg = volume == 0 ? 0 : (volume * 256) / 100 - 1;
-  return ecrire(0x32, reg);
+  if (!ecrire(0x32, reg)) return false;
+  for (size_t i = 0; i < NB_SURVEILLES; i++)
+    if (SURVEILLES[i] == 0x32) _reference[i] = reg;
+  return true;
+}
+
+bool ES8311::memoriser() {
+  for (size_t i = 0; i < NB_SURVEILLES; i++)
+    if (!lire(SURVEILLES[i], _reference[i])) return false;
+  return true;
+}
+
+ES8311::Controle ES8311::surveiller() {
+  if (!_memorise) return Controle::INTACT;  // rien à comparer
+  uint8_t lues[NB_SURVEILLES];
+  size_t changes = 0;
+  for (size_t i = 0; i < NB_SURVEILLES; i++) {
+    if (!lire(SURVEILLES[i], lues[i])) return Controle::ECHEC;
+    if (lues[i] == _reference[i]) continue;
+    // Relu une fois : une erreur de lecture sur le bus n'est pas un réglage perdu
+    if (!lire(SURVEILLES[i], lues[i])) return Controle::ECHEC;
+    if (lues[i] != _reference[i]) changes++;
+  }
+  if (changes == 0) return Controle::INTACT;
+  Serial.printf("ES8311 : %u reglage(s) perdu(s) sur %u :", (unsigned)changes, (unsigned)NB_SURVEILLES);
+  for (size_t i = 0; i < NB_SURVEILLES; i++)
+    if (lues[i] != _reference[i]) Serial.printf(" %02x:%02x->%02x", SURVEILLES[i], _reference[i], lues[i]);
+  Serial.println();
+  if (!begin()) return Controle::ECHEC;  // on réessaiera au prochain contrôle
+  // Le reste (volume, registres que begin() n'écrit pas), puis relecture : réparé pour de vrai ?
+  bool repare = true;
+  for (size_t i = 0; i < NB_SURVEILLES; i++) {
+    uint8_t valeur;
+    if (!lire(SURVEILLES[i], valeur)) return Controle::ECHEC;
+    if (valeur == _reference[i]) continue;
+    if (!ecrire(SURVEILLES[i], _reference[i]) || !lire(SURVEILLES[i], valeur)) return Controle::ECHEC;
+    repare &= valeur == _reference[i];
+  }
+  return repare ? Controle::REPARE : Controle::ECHEC;
 }
 
 bool ES8311::ecrire(uint8_t reg, uint8_t val) {
@@ -57,9 +97,15 @@ bool ES8311::ecrire(uint8_t reg, uint8_t val) {
 }
 
 uint8_t ES8311::lire(uint8_t reg) {
+  uint8_t valeur = 0;
+  return lire(reg, valeur) ? valeur : 0;
+}
+
+bool ES8311::lire(uint8_t reg, uint8_t &valeur) {
   _wire.beginTransmission(_adr);
   _wire.write(reg);
-  if (_wire.endTransmission(false) != 0) return 0;
-  if (_wire.requestFrom(_adr, (uint8_t)1) != 1) return 0;
-  return _wire.read();
+  if (_wire.endTransmission(false) != 0) return false;
+  if (_wire.requestFrom(_adr, (uint8_t)1) != 1) return false;
+  valeur = _wire.read();
+  return true;
 }

@@ -17,6 +17,8 @@
 // et micros ne fonctionnent jamais en même temps : un son interrompt l'écoute, qui reprend
 // toute seule à la fin du son.
 // Ampli allumé seulement pendant les sons (pas de souffle au repos).
+// Pendant les sons, les réglages du codec du haut-parleur sont vérifiés chaque seconde et réécrits
+// s'ils sont perdus (message « ES8311 » sur le port série).
 //
 // Une seule instance (une seule carte). Wire doit déjà être démarré (Entrees::demarrer).
 // Bus I2C partagé avec les entrées : la bibliothèque Wire protège chaque échange par un verrou.

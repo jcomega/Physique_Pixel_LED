@@ -14,9 +14,23 @@ public:
   // Volume numérique 0..100
   bool setVolume(uint8_t volume);
 
+  // Surveillance (la puce a déjà perdu ses réglages en plein jeu, le 2026-12-19 : plus aucun son).
+  // Compare les registres à leur valeur après begin() ; s'ils ont changé, écrit lesquels sur le
+  // port série et réinitialise la puce et vérifie en relisant. ~2 ms si tout va bien.
+  enum class Controle : uint8_t { INTACT, REPARE, ECHEC };  // ECHEC : puce muette ou réparation ratée
+  Controle surveiller();
+
 private:
   bool ecrire(uint8_t reg, uint8_t val);
   uint8_t lire(uint8_t reg);
+  bool lire(uint8_t reg, uint8_t &valeur);  // false : pas de réponse
+  bool memoriser();                         // registres surveillés -> _reference
+
+  static constexpr uint8_t SURVEILLES[] = {0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A,
+                                           0x0D, 0x0E, 0x12, 0x13, 0x14, 0x1C, 0x31, 0x32, 0x37};
+  static constexpr size_t NB_SURVEILLES = sizeof(SURVEILLES);
+  uint8_t _reference[NB_SURVEILLES] = {};
+  bool _memorise = false;
   uint8_t _adr;
   TwoWire &_wire;
 };

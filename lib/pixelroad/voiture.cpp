@@ -39,8 +39,9 @@ const Adherence& adherence(Sol sol) {
 float Voiture::vitesseAvant() const { return vx * sinf(angle) - vy * cosf(angle); }
 float Voiture::vitesseTravers() const { return vx * cosf(angle) + vy * sinf(angle); }
 
-void conduire(Voiture& v, const Commande& c, Sol sol, float dt) {
-  const Adherence& a = adherence(sol);
+void conduire(Voiture& v, const Commande& c, Sol sol, float dt) { conduire(v, c, adherence(sol), dt); }
+
+void conduire(Voiture& v, const Commande& c, const Adherence& a, float dt) {
   float avant = v.vitesseAvant();
 
   // 1) Direction : braquage réduit à basse vitesse et à très haute vitesse (jeu d'origine)

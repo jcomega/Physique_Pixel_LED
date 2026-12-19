@@ -18,9 +18,10 @@ constexpr float DUREE_EXPLOSION_S = 0.35f;
 constexpr int RAYON_TRACE_OBUS = 5, RAYON_TRACE_MINE = 10;  // px : zone noircie par l'explosion
 
 // Ce qui s'est passé pendant le dernier actualiser() (sons)
-constexpr uint8_t EVT_IMPACT = 1;  // obus contre le décor ou une voiture intouchable
+constexpr uint8_t EVT_IMPACT = 1;  // obus contre le décor
 constexpr uint8_t EVT_OBUS = 2;    // obus sur une voiture
 constexpr uint8_t EVT_MINE = 4;    // mine qui explose
+constexpr uint8_t EVT_PARE = 8;    // obus sur une voiture intouchable
 
 // Le point (x, y) est-il sur la voiture, agrandie de marge ?
 bool surVoiture(const Voiture& v, float x, float y, float marge);
@@ -46,6 +47,11 @@ class Armes {
 
   int obus(int k) const { return obus_[k]; }
   int mines(int k) const { return mines_[k]; }
+  // Voiture détruite en (x, y) : plusieurs explosions qui se suivent. Puis, la manche finie, animer()
+  // fait avancer les explosions seules (obus et mines figés)
+  void detruire(float x, float y);
+  void animer(float dt);
+
   uint8_t evenements() const { return evenements_; }
 
   // Noircit le fond peint de l'arène (COTE_ARENE x COTE_ARENE, RGB565) autour des explosions qui
@@ -70,11 +76,11 @@ class Armes {
     bool active;  // posée
   };
   struct Explosion {
-    float x, y, age;
+    float x, y, age;  // age < 0 : pas encore commencée
     bool active;
     uint8_t trace;  // rayon de la trace à laisser (0 : déjà faite)
   };
-  void exploser(float x, float y, int rayonTrace);
+  void exploser(float x, float y, int rayonTrace, float retard = 0);
 
   static constexpr int MAX_OBUS = 2 * OBUS_PAR_MANCHE, MAX_EXPLOSIONS = 8;
   Obus tirs_[MAX_OBUS] = {};

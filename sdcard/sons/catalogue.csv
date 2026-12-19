@@ -14,7 +14,7 @@ coin01.wav,bonus,0.41,-18,pixelroad,oui,oui,création de l'auteur du projet,libr
 collision.wav,choc,0.34,-28,arenecombat pixelroad,oui,oui,création de l'auteur du projet,libre de droits,choc de voiture
 correct_answer1.wav,victoire,1.54,-11,,oui,oui,création de l'auteur du projet,libre de droits,bonne réponse
 correct_answer3.wav,victoire,2.45,-13,,oui,oui,création de l'auteur du projet,libre de droits,"bonne réponse, plus longue"
-detruite.wav,explosion,1.98,-22,,oui,oui,https://opengameart.org/content/sci-fi-sounds (explosionCrunch_004),CC0,voiture détruite
+detruite.wav,explosion,1.98,-22,arenecombat,oui,oui,https://opengameart.org/content/sci-fi-sounds (explosionCrunch_004),CC0,voiture détruite
 dice1.wav,jeu de plateau,4.12,-22,plateau test,oui,oui,création de l'auteur du projet,libre de droits,lancer de dé
 ennemi.wav,ambiance,0.46,-23,evasion,oui,oui,https://opengameart.org/content/interface-sounds (error_005),CC0,"ennemi ajouté, renforcé"
 heartbeats1.wav,ambiance,8.24,-18,evasion,oui,oui,création de l'auteur du projet,libre de droits,battements de cœur lents
@@ -39,7 +39,7 @@ mine_a.wav,explosion,1.50,-21,arenecombat,oui,oui,https://opengameart.org/conten
 mine_b.wav,explosion,1.80,-24,,oui,oui,https://opengameart.org/content/sci-fi-sounds (lowFrequency_explosion_000),CC0,mine
 mine_posee.wav,arme,0.50,-21,arenecombat,oui,oui,https://opengameart.org/content/sci-fi-sounds (doorClose_000),CC0,mine posée
 moteur.wav,véhicule,0.75,-30,arenecombat pixelroad test,oui,oui,création de l'auteur du projet,libre de droits,"moteur, en boucle"
-mur.wav,choc,0.90,-21,,oui,oui,https://opengameart.org/content/battle-at-sea (cannon_hit_wall_no_splash),CC0,obus contre un mur
+mur.wav,choc,0.90,-21,arenecombat,oui,oui,https://opengameart.org/content/battle-at-sea (cannon_hit_wall_no_splash),CC0,obus contre un mur
 pion_a.wav,jeu de plateau,0.28,-26,,oui,oui,https://opengameart.org/content/interface-sounds (drop_004),CC0,pion posé ; trop faible sur la table
 pion_b.wav,jeu de plateau,0.29,-21,plateau,oui,oui,https://opengameart.org/content/interface-sounds (confirmation_001),CC0,pion posé
 secousse.wav,interface,,,test,non,non,,,facultatif : sans ce fichier le jeu Test fabrique un bip

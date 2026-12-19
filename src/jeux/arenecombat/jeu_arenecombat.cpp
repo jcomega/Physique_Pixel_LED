@@ -14,9 +14,10 @@ constexpr int16_t L = noyau::Ecran::LARGEUR, H = noyau::Ecran::HAUTEUR;
 constexpr float DUREE_GLISSEMENT_S = 0.5f;   // l'image glisse vers l'arène suivante
 constexpr float SEUIL_LEVIER = 0.6f, RETOUR_LEVIER = 0.3f;
 constexpr float DUREE_DECOMPTE_S = 3;
-constexpr float DUREE_FIN_MANCHE_S = 3;      // score, puis manche suivante
-constexpr float DUREE_FIN_MATCH_S = 6;       // gagnant du match, puis retour au menu
-constexpr float ATTENTE_FIN_MATCH_S = 1;     // appuis ignorés juste après la fin du match
+constexpr float DUREE_DESTRUCTION_S = 1;     // explosion de la voiture, avant le score
+constexpr float DUREE_FIN_MANCHE_S = DUREE_DESTRUCTION_S + 3;  // score, puis manche suivante
+constexpr float DUREE_FIN_MATCH_S = DUREE_DESTRUCTION_S + 6;       // gagnant du match, puis retour au menu
+constexpr float ATTENTE_FIN_MATCH_S = DUREE_DESTRUCTION_S + 1;     // appuis ignorés juste après la fin du match
 constexpr float CLIGNOTE_DEPANNAGE_S = 1;     // pour retrouver sa voiture (elle reste vulnérable)
 constexpr uint32_t BUDGET_SUIVANTE_US = 4000;  // préparation de l'arène suivante, par image
 constexpr uint32_t PERIODE_JOURNAL_MS = 2000;
@@ -30,6 +31,8 @@ const char* const SON_IMPACT = "/sons/touche_a.wav";
 const char* const SON_MINE = "/sons/mine_a.wav";
 const char* const SON_POSEE = "/sons/mine_posee.wav";
 const char* const SON_BONUS = "/sons/bonus.wav";
+const char* const SON_MUR = "/sons/mur.wav";
+const char* const SON_DETRUITE = "/sons/detruite.wav";
 const char* const SON_DEPANNAGE = "/sons/test.wav";  // comme Pixel Road
 constexpr uint8_t VOIX_BARRIERE = 0, VOIX_CHOC = 2, VOIX_BIP = 2, VOIX_ARME = 0, VOIX_EXPLOSION = 2;
 constexpr uint8_t VOIX_MOTEURS[2] = {1, 3};
@@ -72,8 +75,11 @@ void JeuAreneCombat::init(noyau::Contexte& contexte) {
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_POSEE, sonPosee_);
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_BONUS, sonBonus_);
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_DEPANNAGE, sonDepannage_);
+  noyau::sons::charger(*c_->stockage, *c_->arene, SON_MUR, sonMur_);
+  noyau::sons::charger(*c_->stockage, *c_->arene, SON_DETRUITE, sonDetruite_);
   creerSon(courtcircuit::Effet::BIP, sonBip_);
   creerSon(courtcircuit::Effet::BIP_DEPART, sonDepart_);
+  creerSon(courtcircuit::Effet::VIDE, sonVide_);
   nouvellePartie();
   debutMesure_ = millis();
 }
@@ -106,6 +112,7 @@ void JeuAreneCombat::nouvellePartie() {
   fenetreTuiles();
   for (int k = 0; k < 4; k++) composerTuile(0, k, true);
   duel_.commencer(monde_, arenes_[0]);
+  oublierTraces();
   commencerSuivante();
   phase_ = Phase::Attente;
   for (uint8_t voix : VOIX_MOTEURS) c_->audio->arreterVoix(voix);
@@ -223,6 +230,7 @@ void JeuAreneCombat::glisserVersSuivante() {
   courante_ = 1 - courante_;
   suivante_ = Suivante::Aucune;  // la place de l'ancienne arène est encore affichée pendant le glissement
   glisse_ = 0;
+  oublierTraces();
   phase_ = Phase::Glissement;
   mancheSuivante_ = false;
 }
@@ -238,6 +246,9 @@ void JeuAreneCombat::finirManche() {
   attente_ = 0;
   for (int k = 0; k < 2; k++) c_->audio->regler(VOIX_MOTEURS[k], 0, 1);
   const int g = match_.gagnantManche();
+  const Voiture& perdante = duel_.voiture(1 - g);
+  armes_.detruire(perdante.x, perdante.y);
+  if (sonDetruite_.donnees) c_->audio->jouer(sonDetruite_, VOIX_EXPLOSION, 1.0f);
   char texte[96];
   snprintf(texte, sizeof(texte), "J%u gagne %s : %d a %d", joueurs_[g], match_.gagnantMatch() >= 0 ? "le match" : "la manche",
            match_.manches(0), match_.manches(1));
@@ -327,6 +338,7 @@ void JeuAreneCombat::depanner(int k) {
   Serial.printf("[arenecombat] J%u remise sur la route %s (%.1f ms)\n", joueurs_[k], fait ? "faite" : "refusee",
                 (micros() - t0) / 1000.0f);
   if (!fait) return;
+  traces_[k].oublier();
   finDepannage_[k] = temps_ + CLIGNOTE_DEPANNAGE_S;
   if (sonDepannage_.donnees) c_->audio->jouer(sonDepannage_, VOIX_ARME, 0.9f);
 }
@@ -346,7 +358,11 @@ void JeuAreneCombat::ramasser() {
 }
 
 void JeuAreneCombat::utiliser(int k, bool canon) {
-  if (!(canon ? armes_.tirer(k, duel_) : armes_.poser(k, duel_))) return;
+  if (!(canon ? armes_.tirer(k, duel_) : armes_.poser(k, duel_))) {
+    if ((canon ? armes_.obus(k) : armes_.mines(k)) == 0 && !duel_.cachee(k) && sonVide_.donnees)
+      c_->audio->jouer(sonVide_, VOIX_ARME, 1.0f);
+    return;
+  }
   const noyau::Son& son = canon ? sonCanon_ : sonPosee_;
   if (son.donnees) c_->audio->jouer(son, VOIX_ARME, 0.9f);
   Serial.printf("[arenecombat] J%u %s : reste %d obus, %d mine(s)\n", joueurs_[k], canon ? "tire" : "pose une mine",
@@ -364,6 +380,28 @@ void JeuAreneCombat::reglerMoteurs(const Commande commandes[2]) {
   }
 }
 
+void JeuAreneCombat::oublierTraces() {
+  for (Traces& t : traces_) t.oublier();
+  for (Poussiere& p : poussieres_) p.vider();
+}
+
+// Traces de pneus peintes dans le fond de l'arène, fumée et poussière (mêmes règles que Pixel Road)
+void JeuAreneCombat::laisserTraces(const Commande commandes[2], float dt) {
+  const Arene& a = arenes_[courante_];
+  uint16_t* fond = fonds_[courante_];
+  for (int k = 0; k < 2; k++) {
+    if (duel_.cachee(k)) {
+      traces_[k].oublier();
+      continue;
+    }
+    const Voiture& v = duel_.voiture(k);
+    const Sol sol = duel_.sol(k);
+    traces_[k].avancer(v, commandes[k], sol,
+                       [&](float x, float y, GenreTrace genre) { marquerTrace(a, monde_, fond, x, y, genre); });
+    poussieres_[k].emettre(v, sol, derape(v, commandes[k], sol), dt);
+  }
+}
+
 void JeuAreneCombat::actualiser(uint32_t dtMs) {
   if (!image_) return;
   const float dt = dtMs / 1000.0f;
@@ -375,6 +413,7 @@ void JeuAreneCombat::actualiser(uint32_t dtMs) {
   }
   if (phase_ != Phase::Attente)
     for (int k = 0; k < 2; k++) lireLevier(k);
+  for (Poussiere& p : poussieres_) p.actualiser(dt);
   switch (phase_) {
     case Phase::Attente:
       choisirJoueurs();
@@ -392,6 +431,8 @@ void JeuAreneCombat::actualiser(uint32_t dtMs) {
       break;
     }
     case Phase::FinManche:
+      armes_.animer(dt);  // explosion de la voiture détruite
+      armes_.noircirFond(arenes_[courante_], fonds_[courante_]);
       if (match_.gagnantMatch() >= 0) {
         if (attente_ >= DUREE_FIN_MATCH_S) quitter();
       } else if (attente_ >= DUREE_FIN_MANCHE_S) {
@@ -403,6 +444,7 @@ void JeuAreneCombat::actualiser(uint32_t dtMs) {
       const int fuyardAvant = duel_.fuyard();
       const uint32_t t0 = micros();
       duel_.actualiser(dt, commandes);
+      laisserTraces(commandes, dt);
       usDuel_ += micros() - t0;
       reglerMoteurs(commandes);
       if (duel_.evenements() & EVT_CHOC) {
@@ -415,8 +457,10 @@ void JeuAreneCombat::actualiser(uint32_t dtMs) {
       armes_.noircirFond(arenes_[courante_], fonds_[courante_]);
       const uint8_t evt = armes_.evenements();
       if ((evt & EVT_MINE) && sonMine_.donnees) c_->audio->jouer(sonMine_, VOIX_EXPLOSION, 1.0f);
-      else if ((evt & (EVT_OBUS | EVT_IMPACT)) && sonImpact_.donnees)
+      else if ((evt & (EVT_OBUS | EVT_PARE)) && sonImpact_.donnees)
         c_->audio->jouer(sonImpact_, VOIX_EXPLOSION, evt & EVT_OBUS ? 1.0f : 0.5f);
+      else if ((evt & EVT_IMPACT) && sonMur_.donnees)
+        c_->audio->jouer(sonMur_, VOIX_EXPLOSION, 0.7f);
       for (int k = 0; k < 2; k++) {
         if (!(touchees & (1 << k))) continue;
         if (match_.bouclier(k)) Serial.printf("[arenecombat] J%u : coup arrete par le bouclier\n", joueurs_[k]);
@@ -493,8 +537,10 @@ void JeuAreneCombat::dessiner() {
     dessinerScore(match_, couleurs, image_, L, H);
     armes_.dessinerMunitions(image_, L, H);
   }
+  for (const Poussiere& p : poussieres_) p.dessiner(image_, L, H, ox, oy);
   for (int k = 0; k < 2; k++) {
     if (duel_.cachee(k)) continue;
+    if (phase_ == Phase::FinManche && match_.vies(k) == 0) continue;  // détruite
     if (phase_ == Phase::Jeu && (match_.intouchable(k) || temps_ < finDepannage_[k]) && (int)(temps_ * 12) % 2)
       continue;  // touchée ou remise sur la route : clignote
     const Voiture& v = duel_.voiture(k);
@@ -505,7 +551,7 @@ void JeuAreneCombat::dessiner() {
   if (phase_ != Phase::Attente) armes_.dessinerTirs(image_, L, H, ox, oy);
   if (phase_ == Phase::Attente) dessinerAttente();
   else if (phase_ == Phase::Jeu) dessinerJeu();
-  else if (phase_ == Phase::FinManche) dessinerFinManche();
+  else if (phase_ == Phase::FinManche && attente_ >= DUREE_DESTRUCTION_S) dessinerFinManche();
   else if (phase_ == Phase::Decompte) {
     char chiffre[4];
     snprintf(chiffre, sizeof(chiffre), "%d", max(1, (int)ceilf(DUREE_DECOMPTE_S - attente_)));

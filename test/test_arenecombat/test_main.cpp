@@ -2,12 +2,15 @@
 #include <unity.h>
 
 #include <cmath>
+#include <cstdio>
 #include <cstring>
+#include <initializer_list>
 
 #include "arenes.h"
 #include "armes.h"
 #include "bonus.h"
 #include "duel.h"
+#include "effets.h"
 #include "match.h"
 #include "tuiles.h"
 
@@ -514,6 +517,87 @@ void test_places_des_bonus() {
     });
 }
 
+// Hors route : la voiture garde au moins 65 % de sa vitesse sur route, et la route reste plus rapide
+void test_sols_moins_lents() {
+  using pixelroad::Sol;
+  const float route = adherenceCombat(Sol::ROUTE).vitesseMax;
+  for (Sol s : {Sol::HERBE, Sol::CHAMP, Sol::TERRE, Sol::SABLE, Sol::NEIGE}) {
+    Voiture v;
+    for (int k = 0; k < 360; k++) conduire(v, {1, 0}, adherenceCombat(s), pixelroad::PAS_S);
+    TEST_ASSERT_TRUE(v.vitesseAvant() >= 0.65f * route && v.vitesseAvant() < route);
+    TEST_ASSERT_TRUE(v.vitesseAvant() > pixelroad::adherence(s).vitesseMax);
+  }
+}
+
+// Traces de pneus : une voiture à fond qui braque marque le fond, jamais le mur, l'eau ni le décor
+void test_traces_de_pneus() {
+  static uint16_t fond[COTE_ARENE * COTE_ARENE], avant[COTE_ARENE * COTE_ARENE];
+  static uint16_t tuile[CASE * CASE];
+  static uint8_t sols[(CASE + 2) * (CASE + 2)];
+  monde.initialiser(GRAINE, true);
+  int marques = 0;
+  for (int n = 0; n < 6; n++) {
+    Arene& a = arenes[n & 1];
+    preparerArene(monde, GRAINE, n ? &arenes[(n - 1) & 1] : nullptr, a);
+    for (int k = 0; k < 4; k++) {
+      const int32_t i = a.ci + k % 2, j = a.cj + k / 2;
+      for (int y = 0; y < CASE + 2; y++)
+        for (int x = 0; x < CASE + 2; x++)
+          sols[y * (CASE + 2) + x] = (uint8_t)monde.sol(i * CASE + x - 1 + 0.5f, j * CASE + y - 1 + 0.5f);
+      pixelroad::peindreTuile(monde, i, j, sols, tuile);
+      peindreArene(a, i, j, tuile);
+      for (int y = 0; y < CASE; y++)
+        memcpy(&fond[((k / 2) * CASE + y) * COTE_ARENE + (k % 2) * CASE], &tuile[y * CASE], CASE * 2);
+    }
+    memcpy(avant, fond, sizeof(fond));
+    duel.commencer(monde, a);
+    pixelroad::Traces traces;
+    Commande c[2];
+    c[0].gaz = 1;
+    for (int s = 0; s < 200 && !duel.cachee(0); s++) {
+      c[0].volant = s > 40 ? (s / 50) % 2 * 2 - 1 : 0;
+      duel.actualiser(0.02f, c);
+      if (duel.cachee(0)) break;
+      traces.avancer(duel.voiture(0), c[0], duel.sol(0),
+                     [&](float x, float y, pixelroad::GenreTrace g) { marquerTrace(a, monde, fond, x, y, g); });
+    }
+    for (int k = 0; k < COTE_ARENE * COTE_ARENE; k++) {
+      if (fond[k] == avant[k]) continue;
+      marques++;
+      const uint8_t cel = a.grille[(k / COTE_ARENE / PAS_GRILLE) * COTE_GRILLE + k % COTE_ARENE / PAS_GRILLE];
+      TEST_ASSERT_TRUE(cel == LIBRE || cel == PISTE);
+      TEST_ASSERT_FALSE(pixelroad::estEau(avant[k]) || pixelroad::estEau(fond[k]));
+    }
+  }
+  printf("  %d pixels marques dans 6 arenes\n", marques);
+  TEST_ASSERT_GREATER_THAN(150, marques);
+}
+
+// Voiture détruite : explosions qui se suivent, finies avant le score, puis plus rien
+void test_voiture_detruite() {
+  static uint16_t image[COTE_ARENE * COTE_ARENE];
+  float x, y, dx, dy;
+  const Arene& a = faceASortie(x, y, dx, dy);
+  Armes armes;
+  armes.nouvelleManche();
+  armes.detruire(a.x0() + 64, a.y0() + 64);
+  auto allumes = [&] {
+    memset(image, 0, sizeof(image));
+    armes.dessinerTirs(image, COTE_ARENE, COTE_ARENE, (int32_t)a.x0(), (int32_t)a.y0());
+    int n = 0;
+    for (uint16_t p : image) n += p != 0;
+    return n;
+  };
+  int maxi = 0;
+  for (int s = 0; s < 30; s++) {
+    armes.animer(0.02f);
+    maxi = allumes() > maxi ? allumes() : maxi;
+  }
+  TEST_ASSERT_GREATER_THAN(200, maxi);  // une explosion seule : ~190 px au plus
+  for (int s = 0; s < 20; s++) armes.animer(0.02f);  // 1 s en tout
+  TEST_ASSERT_EQUAL(0, allumes());
+}
+
 void test_bonus() {
   float x, y, dx, dy;
   const Arene& a = faceASortie(x, y, dx, dy);
@@ -744,6 +828,9 @@ int main() {
   RUN_TEST(test_traces);
   RUN_TEST(test_peu_d_eau_et_d_objets);
   RUN_TEST(test_places_des_bonus);
+  RUN_TEST(test_sols_moins_lents);
+  RUN_TEST(test_traces_de_pneus);
+  RUN_TEST(test_voiture_detruite);
   RUN_TEST(test_bonus);
   RUN_TEST(test_bouclier_et_reparation);
   RUN_TEST(test_remise_sur_la_route);

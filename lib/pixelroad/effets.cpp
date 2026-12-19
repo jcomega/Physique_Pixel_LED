@@ -40,23 +40,7 @@ GenreTrace trace(const Voiture& v, const Commande& c, Sol sol) {
 }
 
 void Traces::avancer(const Voiture& v, const Commande& c, Sol sol, Tuiles& tuiles) {
-  const Roues r = rouesArriere(v);
-  const GenreTrace g = trace(v, c, sol);
-  if (g != GenreTrace::AUCUNE && valide_) {
-    // Trait depuis la position précédente, par pas d'un demi-pixel (au plus 8 px : saut = rien)
-    const float ex = r.gx - avant_.gx, ey = r.gy - avant_.gy;
-    const float d = sqrtf(ex * ex + ey * ey);
-    if (d < 8) {
-      const int pas = 1 + (int)(d * 2);
-      for (int k = 1; k <= pas; k++) {
-        const float t = (float)k / pas;
-        tuiles.marquer(avant_.gx + ex * t, avant_.gy + ey * t, g);
-        tuiles.marquer(avant_.dx + (r.dx - avant_.dx) * t, avant_.dy + (r.dy - avant_.dy) * t, g);
-      }
-    }
-  }
-  avant_ = r;
-  valide_ = true;
+  avancer(v, c, sol, [&tuiles](float x, float y, GenreTrace g) { tuiles.marquer(x, y, g); });
 }
 
 float Poussiere::hasard() {
@@ -170,6 +154,18 @@ void Poussiere::actualiser(float dt) {
     p.vx *= frein;
     p.vy *= frein;
     k++;
+  }
+}
+
+// 2 x 2 px quand elles sont jeunes, puis 1 px
+void Poussiere::dessiner(uint16_t* image, int largeur, int hauteur, int32_t ox, int32_t oy) const {
+  for (int k = 0; k < n_; k++) {
+    const Particule& p = p_[k];
+    const int px = (int)floorf(p.x) - ox, py = (int)floorf(p.y) - oy;
+    const int taille = p.age < p.duree * 0.4f ? 2 : 1;
+    for (int a = 0; a < taille; a++)
+      for (int b = 0; b < taille; b++)
+        if (px + b >= 0 && py + a >= 0 && px + b < largeur && py + a < hauteur) image[(py + a) * largeur + px + b] = p.couleur;
   }
 }
 

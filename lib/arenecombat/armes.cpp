@@ -102,7 +102,18 @@ int Armes::minesPosees(Place* sortie) const {
   return n;
 }
 
-void Armes::exploser(float x, float y, int rayonTrace) {
+void Armes::animer(float dt) {
+  for (Explosion& e : explosions_)
+    if (e.active && (e.age += dt) >= DUREE_EXPLOSION_S) e.active = false;
+}
+
+void Armes::detruire(float x, float y) {
+  for (Explosion& e : explosions_) e.active = false;
+  static const float ECLATS[6][3] = {{0, 0, 0}, {-6, -4, 0.1f}, {6, 3, 0.18f}, {3, -7, 0.28f}, {-4, 6, 0.36f}, {0, 0, 0.46f}};
+  for (const auto& e : ECLATS) exploser(x + e[0], y + e[1], RAYON_TRACE_MINE, e[2]);
+}
+
+void Armes::exploser(float x, float y, int rayonTrace, float retard) {
   Explosion* plusVieille = &explosions_[0];
   for (Explosion& e : explosions_) {
     if (!e.active) {
@@ -111,7 +122,7 @@ void Armes::exploser(float x, float y, int rayonTrace) {
     }
     if (e.age > plusVieille->age) plusVieille = &e;
   }
-  *plusVieille = {x, y, 0, true, (uint8_t)rayonTrace};
+  *plusVieille = {x, y, -retard, true, (uint8_t)rayonTrace};
 }
 
 uint8_t Armes::actualiser(float dt, const Duel& duel, uint8_t intouchables) {
@@ -120,8 +131,7 @@ uint8_t Armes::actualiser(float dt, const Duel& duel, uint8_t intouchables) {
   uint8_t touchees = 0;
   for (float& r : recharge_) r = r > dt ? r - dt : 0;
   for (float& r : rechargeMine_) r = r > dt ? r - dt : 0;
-  for (Explosion& e : explosions_)
-    if (e.active && (e.age += dt) >= DUREE_EXPLOSION_S) e.active = false;
+  animer(dt);
 
   for (Obus& o : tirs_) {
     if (!o.actif) continue;
@@ -131,7 +141,7 @@ uint8_t Armes::actualiser(float dt, const Duel& duel, uint8_t intouchables) {
       if (!duel.cachee(autre) && surVoiture(duel.voiture(autre), o.x, o.y, 1)) {
         o.actif = false;
         if (intouchables & (1 << autre)) {
-          evenements_ |= EVT_IMPACT;
+          evenements_ |= EVT_PARE;
         } else {
           touchees |= 1 << autre;
           evenements_ |= EVT_OBUS;
@@ -169,7 +179,7 @@ uint8_t Armes::actualiser(float dt, const Duel& duel, uint8_t intouchables) {
 // ---------- Dessin ----------
 void Armes::noircirFond(const Arene& a, uint16_t* fond) {
   for (Explosion& e : explosions_) {
-    if (!e.active || e.trace == 0) continue;
+    if (!e.active || e.trace == 0 || e.age < 0) continue;
     const int cx = (int)floorf(e.x - a.x0()), cy = (int)floorf(e.y - a.y0()), r = e.trace;
     e.trace = 0;
     for (int y = cy - r < 0 ? 0 : cy - r; y <= cy + r && y < COTE_ARENE; y++)
@@ -214,7 +224,7 @@ void Armes::dessinerTirs(uint16_t* image, int largeur, int hauteur, int32_t ox, 
     rect(image, largeur, hauteur, x, y, 2, 2, JAUNE);
   }
   for (const Explosion& e : explosions_) {
-    if (!e.active) continue;
+    if (!e.active || e.age < 0) continue;
     const float t = e.age / DUREE_EXPLOSION_S, r = 2 + 6 * sqrtf(t), creux = t > 0.5f ? r * (t - 0.5f) * 1.8f : 0;
     const int cx = (int)floorf(e.x) - ox, cy = (int)floorf(e.y) - oy;
     for (int dy = -8; dy <= 8; dy++)

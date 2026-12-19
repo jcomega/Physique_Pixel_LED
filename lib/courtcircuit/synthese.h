@@ -11,6 +11,7 @@ constexpr uint32_t FREQUENCE_SONS = 16000;
 enum class Effet : uint8_t {
   DEPLACE, TOURNE, POSE, GRILLE, CHAINE, ECLAIR, RESISTANCES, CHARGE, DEPART, GAGNE, PERDU,
   BIP, BIP_DEPART,  // décompte façon course : un bip par chiffre, puis un long plus aigu (Arène Combat)
+  VIDE,             // clic-clac sec : plus de munitions (Arène Combat)
   NB
 };
 

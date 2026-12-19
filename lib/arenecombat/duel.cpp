@@ -14,6 +14,25 @@ using pixelroad::DEMI_LONGUEUR;
 using pixelroad::PAS_S;
 using pixelroad::Sol;
 
+const pixelroad::Adherence& adherenceCombat(Sol sol) {
+  static const pixelroad::Adherence TABLE[] = {
+      {68, 1.0f, 30},    // GRANDE_ROUTE
+      {62, 1.0f, 30},    // ROUTE
+      {56, 0.95f, 12},   // CHEMIN
+      {62, 1.0f, 30},    // PONT
+      {56, 0.95f, 25},   // BETON
+      {50, 0.9f, 10},    // HERBE (Pixel Road : 28)
+      {48, 0.9f, 9},     // CHAMP (26)
+      {52, 0.9f, 8},     // TERRE (40)
+      {44, 0.85f, 7},    // SABLE (18)
+      {48, 0.85f, 4},    // NEIGE (32)
+      {50, 0.6f, 1.2f},  // GLACE
+      {0, 0, 30},        // EAU (infranchissable)
+  };
+  static_assert(sizeof(TABLE) / sizeof(TABLE[0]) == (int)Sol::NB, "une ligne par sol");
+  return TABLE[(int)sol];
+}
+
 void Duel::commencer(const Monde& monde, const Arene& arene) {
   monde_ = &monde;
   arene_ = &arene;
@@ -132,8 +151,9 @@ bool Duel::depanner(int k, const Place* eviter, int nbEviter) {
 void Duel::pasVoiture(int k, const Commande& c) {
   Voiture& v = voitures_[k];
   const Sol sol = arene_->surPiste(v.x, v.y) ? Sol::TERRE : monde_->sol(v.x, v.y);
+  sols_[k] = sol;
   const float angleAvant = v.angle;
-  conduire(v, c, sol, PAS_S);
+  conduire(v, c, adherenceCombat(sol), PAS_S);
   // Tourner est aussi un déplacement : refusé s'il fait entrer la voiture dans un obstacle
   if (v.angle != angleAvant && (contreDecor(v.x, v.y, v.angle) || contreAutre(k, v.x, v.y, v.angle)))
     v.angle = angleAvant;

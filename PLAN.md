@@ -215,7 +215,8 @@ Ajoutés le 2026-12-18 (CC0 ou calculés) :
 | `temps.wav` | Pixel Road : bonus de temps |
 | `barriere.wav` | Arène Combat : entrée qui se ferme (chocs : `collision.wav` ; moteurs : `moteur.wav`, voix 1 et 3) |
 | `canon_a`, `touche_a`, `mine_posee`, `mine_a` | Arène Combat : tir, obus qui touche (moins fort sur le décor), mine posée, mine qui explose |
-| `canon_b/c.wav`, `touche_b.wav`, `mur.wav`, `mine_b.wav`, `vide.wav`, `detruite.wav` | Arène Combat, étape e : pas encore utilisés |
+| `mur.wav`, `detruite.wav` | Arène Combat : obus contre le décor, voiture détruite |
+| `canon_b/c.wav`, `touche_b.wav`, `mine_b.wav`, `vide.wav` | variantes pour Arène Combat, pas utilisées (`vide.wav` trop faible : son calculé à la place) |
 | `bonus.wav` | Arène Combat : bonus ramassé (remise sur la route : `test.wav`, comme Pixel Road) |
 | `menu_a`, `pion_a`, `choc`, `tic` | trop faibles sur le petit haut-parleur de la table (essai du 2026-12-18) : pas utilisés |
 | `jingle_hit`, `jingle_sax`, `jingle_steel` | variantes, pas utilisées |
@@ -619,7 +620,7 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
         feux plus vifs. Second essai : 3 captures (dont 2 par les deux patrouilles à moins
         d'1 s d'écart), assemblage 7,3 ms, police 0,17 ms par image, ~34 images/s, image la
         plus longue de chaque période sous 45 ms.
-11. **Arène Combat** (décidé le 2026-12-17 ; repris le 2026-12-19, étapes a à d1 faites, d2 codée) : 2 joueurs en même temps, chacun avec une
+11. **Arène Combat** (décidé le 2026-12-17 ; repris le 2026-12-19, étapes a à e faites) : 2 joueurs en même temps, chacun avec une
     télécommande CyberBrick, se combattent en voiture dans des arènes fixes tirées du monde de
     Pixel Road. Nom dans le menu : **ARENE COMBAT**.
     - Chaque arène a une entrée et une sortie ; les deux joueurs commencent dans la même. Le
@@ -691,8 +692,7 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
         noircis dans le fond peint (rayon 5 px obus, 10 px mine, jamais l'eau), jusqu'au
         changement d'arène. Mesures sur la carte (2 manches, 7 obus, 5 mines) : 51 images/s
         pendant les explosions, 40 à 45 aux changements d'arène et au score (comme avant).
-      - 2026-12-19 : **d2, bonus** (`lib/arenecombat/bonus.h`, testé en native ; développement mis
-        en pause, pas encore de PR) : munitions (+3 obus, +1 mine, au plus 5 et 3), réparation
+      - 2026-12-19 : **d2, bonus** (`lib/arenecombat/bonus.h`, testé en native ; fusionnée, #52) : munitions (+3 obus, +1 mine, au plus 5 et 3), réparation
         (+1 vie, 3 au plus), bouclier (arrête un coup, 10 s au plus, la bulle clignote les 3
         dernières secondes) ; 2 par arène, toujours atteignables, remplacés ailleurs 10 s après
         avoir été pris ; plus de munitions chez personne = bonus munitions tout de suite (à la
@@ -700,9 +700,17 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
         trop durs) : bouton de la télécommande quand la voiture est bloquée, 3 s d'attente entre
         deux. Essai des bonus sur la carte : ~50 images/s ; une manche de 3 min 45 (4 réparations
         sur 9 bonus, ponts) : si elles restent longues, rendre la réparation plus rare.
-        Pas encore essayés en jeu : bouclier de 10 s et remise sur la route.
-      - À la reprise : essayer ces deux points, relever les mesures, PR de d2, puis étape e.
-        Pixel Road, sur une autre branche : moins d'eau (demande de l'utilisateur ; même
+      - 2026-12-19 : **e, sons et effets**. Hors route, les voitures ralentissent bien moins que
+        dans Pixel Road (`adherenceCombat()` : herbe 50 px/s au lieu de 28, neige 48, sable 44,
+        route 62). Traces de pneus, fumée et poussière de Pixel Road, peintes dans le fond de
+        l'arène jusqu'au changement. Sons : clic-clac sans munitions (calculé), obus contre le
+        décor (`mur.wav`), voiture détruite (`detruite.wav`, explosions pendant 1 s avant le
+        score). Match complet sur la carte (2 télécommandes, 5 manches de 25 s à 1 min 30, 3 à 2,
+        retour au menu) : ~50 images/s, aucune erreur ; 12 obus sur 40 ont touché, 13 bonus pris,
+        2 coups arrêtés par le bouclier. Équilibre jugé bon : ne plus y toucher. La remise sur la
+        route n'a pas servi pendant ce match : à essayer.
+      - Reste à faire, dans Pixel Road, sur une autre branche :
+        moins d'eau (demande de l'utilisateur ; même
         réduction des lacs qu'ici, sans toucher aux arbres ni aux rivières, empreinte du test à
         relever de nouveau). Voiture coincée
         entre deux voitures du trafic : corrigé le 2026-12-19 (demi-tour des voitures arrêtées 2 s

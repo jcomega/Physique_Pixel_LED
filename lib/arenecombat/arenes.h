@@ -15,6 +15,7 @@
 #include <cstdint>
 
 #include "monde.h"
+#include "tuiles.h"
 
 namespace arenecombat {
 
@@ -111,6 +112,10 @@ bool passage(const Arene& a);
 // Peint le mur, la barrière de l'entrée et la piste (terre, ou planches sur l'eau) par-dessus la
 // tuile déjà peinte de la case (i, j) de l'arène (pixels : CASE x CASE, RGB565, comme Tuiles)
 void peindreArene(const Arene& a, int32_t i, int32_t j, uint16_t* pixels);
+
+// Trace de pneu dans le fond peint de l'arène (COTE_ARENE x COTE_ARENE) au point (x, y) du monde :
+// seulement le sol nu (ni mur, ni décor, ni eau, ni pont)
+void marquerTrace(const Arene& a, const Monde& monde, uint16_t* fond, float x, float y, pixelroad::GenreTrace genre);
 
 // Chevrons jaunes devant la sortie, pointés vers elle, dans une image (largeur x hauteur) dont le
 // coin haut gauche est au point (ox, oy) du monde ; phase : décalage de l'animation (0, 1, 2…)

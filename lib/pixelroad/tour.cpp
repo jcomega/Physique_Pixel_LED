@@ -38,6 +38,7 @@ void Tour::commencer(const Monde& monde) {
   tempsDepuisChoc_ = 100;
   tempsDepuisContact_ = 100;
   contactConnu_ = false;
+  depannages_ = 0;
   dernierObstacle_ = TypeObjet::NB;
   nbPrises_ = 0;
   for (auto& v : voisines_) v.valide = false;
@@ -153,6 +154,11 @@ bool Tour::depanner() {
   const bool presDuChoc = ex * ex + ey * ey < DEPANNAGE_PRES_DU_CHOC * DEPANNAGE_PRES_DU_CHOC;
   if (tempsDepuisContact_ > DEPANNAGE_APRES_CONTACT_S && !presDuChoc) return false;
   const Voiture v = voiture_;
+  // Redemandé peu après, au même endroit : plus loin à chaque fois
+  const bool encore = depannages_ > 0 && ecoule_ - finDepannage_ < DEPANNAGE_REPETE_S &&
+                      hypotf(v.x - xDepannage_, v.y - yDepannage_) < RAYON_DEPANNAGE;
+  depannages_ = encore ? depannages_ + 1 : 1;
+  const float ecart = fminf((depannages_ - 1) * ECART_DEPANNAGES, ECART_DEPANNAGES_MAX);
   sansTrafic_ = true;
   // Dégagé : la voiture tient dans les 8 directions aussi à MARGE_DEPANNAGE px autour du point,
   // pour avoir la place de tourner en roulant
@@ -164,40 +170,47 @@ bool Tour::depanner() {
         if (collision(x + e[0], y + e[1], o * 3.14159265f / 4)) return false;
     return true;
   };
-  // Cercles de plus en plus grands autour de la voiture (points espacés d'environ 2 px) : le premier
-  // point de route (pas un pont) dégagé, où la voiture tient dans les 8 directions, ici et autour (elle
-  // peut tourner et repartir où le joueur veut) ; à défaut, le premier où elle tient dans une direction
-  float px = 0, py = 0, pa = 0;
+
+  // Points du milieu des routes voisines, du plus proche au plus loin : le premier dégagé (pas un
+  // pont) ; à défaut, le premier où la voiture tient dans le sens de la route
+  constexpr int PAS_ROUTE = 16;  // points par route : environ tous les 4 px
+  Route routes[18];
+  int nb = 0;
+  const int32_t ci = caseDe(v.x), cj = caseDe(v.y);
+  for (int32_t j = cj - 1; j <= cj + 1; j++)
+    for (int32_t i = ci - 1; i <= ci + 1; i++)
+      for (Axe axe : {HORIZONTALE, VERTICALE})
+        if (monde_->route(i, j, axe, routes[nb])) nb++;
+  float px = 0, py = 0, pa = 0, sx = 0, sy = 0, sa = 0;
   bool trouve = false, secours = false;
-  float sx = 0, sy = 0, sa = 0;
-  for (float r = 0; r <= RAYON_DEPANNAGE && !trouve; r += 2) {
-    const int n = r < 1 ? 1 : (int)(2 * 3.14159265f * r / 2);
-    for (int k = 0; k < n && !trouve; k++) {
-      const float a = k * 2 * 3.14159265f / n;
-      const float x = v.x + r * cosf(a), y = v.y + r * sinf(a);
-      const Sol s = monde_->sol(x, y);
-      if (!estRoute(s) || s == Sol::PONT) continue;
-      // Son sens d'abord, puis les 8 directions
-      const bool sens = !collision(x, y, v.angle);
-      int libres = 0;
-      float premiere = 0;
-      for (int o = 0; o < 8; o++) {
-        const float angle = o * 3.14159265f / 4;
+  // Par anneaux de 4 px autour de la voiture (pas de tri ni de liste à garder)
+  for (float r = 0; r < RAYON_DEPANNAGE && !trouve; r += 4) {
+    for (int k = 0; k < nb && !trouve; k++) {
+      for (int n = 0; n <= PAS_ROUTE && !trouve; n++) {
+        const float u = (float)n / PAS_ROUTE;
+        float x, y;
+        Monde::point(routes[k], u, x, y);
+        const float d = hypotf(x - v.x, y - v.y);
+        if (d < r || d >= r + 4) continue;
+        if (ecart > 0 && hypotf(x - xDepannage_, y - yDepannage_) < ecart) continue;
+        const Sol s = monde_->sol(x, y);
+        if (!estRoute(s) || s == Sol::PONT) continue;
+        float ax, ay, bx, by;
+        Monde::point(routes[k], fmaxf(0, u - 0.03f), ax, ay);
+        Monde::point(routes[k], fminf(1, u + 0.03f), bx, by);
+        const float angle = atan2f(bx - ax, ay - by);
         if (collision(x, y, angle)) continue;
-        if (libres++ == 0) premiere = angle;
-      }
-      if (!sens && libres == 0) continue;
-      const float angle = sens ? v.angle : premiere;
-      if (libres == 8 && sens && degage(x, y)) {
-        px = x;
-        py = y;
-        pa = angle;
-        trouve = true;
-      } else if (!secours) {
-        sx = x;
-        sy = y;
-        sa = angle;
-        secours = true;
+        if (degage(x, y)) {
+          px = x;
+          py = y;
+          pa = angle;
+          trouve = true;
+        } else if (!secours) {
+          sx = x;
+          sy = y;
+          sa = angle;
+          secours = true;
+        }
       }
     }
   }
@@ -207,12 +220,29 @@ bool Tour::depanner() {
     pa = sa;
     trouve = true;
   }
-  if (!trouve) {
+  if (trouve) {
+    // Des deux sens de la route : celui de la voiture s'il est libre tout droit, sinon le plus libre
+    chargerVoisinage(caseDe(px), caseDe(py));
+    if (cosf(pa - v.angle) < 0) pa += 3.14159265f;
+    // (un pont compte comme un obstacle : étroit, la voiture s'y bloque en faisant demi-tour)
+    auto libre = [&](float angle) {
+      for (float d = 6; d <= LIBRE_DEPANNAGE; d += 6) {
+        const float x = px + d * sinf(angle), y = py - d * cosf(angle);
+        if (monde_->sol(x, y) == Sol::PONT || collision(x, y, angle)) return d - 6;
+      }
+      return LIBRE_DEPANNAGE;
+    };
+    const float devant = libre(pa);
+    if (devant < LIBRE_DEPANNAGE && libre(pa + 3.14159265f) > devant) pa += 3.14159265f;
+  } else {
     const Depart d = monde_->depart();
     px = d.x;
     py = d.y;
     pa = d.angle;
   }
+  xDepannage_ = px;
+  yDepannage_ = py;
+  finDepannage_ = ecoule_;
   placer(px, py, pa);
   sansTrafic_ = false;
   if (trafic_) trafic_->degager(px, py, DEGAGEMENT_TRAFIC);  // sinon, remis entre les mêmes voitures
@@ -228,8 +258,7 @@ void Tour::placer(float x, float y, float angle) {
   voiture_.x = x;
   voiture_.y = y;
   voiture_.angle = angle;
-  for (auto& v : voisines_) v.valide = false;
-  chargerVoisinage(caseDe(x), caseDe(y));
+  chargerVoisinage(caseDe(x), caseDe(y));  // garde les cases déjà connues (~5 ms chacune sur l'ESP32)
   sol_ = monde_->sol(x, y);
   poseLibre_ = collision(x, y, angle) == 0;
 }

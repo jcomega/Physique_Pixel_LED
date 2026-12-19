@@ -30,6 +30,10 @@ constexpr float MARGE_DEPANNAGE = 6;   // px : place libre autour du point de d�
 constexpr float DEPANNAGE_APRES_CONTACT_S = 3;  // dépannage accepté 3 s après un choc...
 constexpr float DEPANNAGE_PRES_DU_CHOC = 12;    // ... ou tant que la voiture reste à moins de 12 px du choc
 constexpr float RAYON_DEPANNAGE = 56;  // px : route cherchée autour de la voiture, sinon retour au départ
+constexpr float LIBRE_DEPANNAGE = 42;  // px : route libre tout droit voulue devant la voiture dépannée
+constexpr float DEPANNAGE_REPETE_S = 10;  // redemandé avant ce délai au même endroit : posée plus loin...
+constexpr float ECART_DEPANNAGES = 24;     // ... d'autant de px à chaque fois...
+constexpr float ECART_DEPANNAGES_MAX = 48;  // ... au plus
 constexpr float PIVOT_BLOQUEE = 1.2f;  // rad/s : voiture bloquée qui braque (manœuvre sur place)
 
 enum class Etat : uint8_t { ATTENTE, COURSE, FINI };
@@ -73,7 +77,8 @@ class Tour {
 
   // Dépannage (pendant la course, seulement si la voiture a touché un obstacle depuis moins de
   // DEPANNAGE_APRES_CONTACT_S, ou n'a pas quitté l'endroit de ce choc : bloquée, sans pousser) :
-  // voiture à l'arrêt sur la route dégagée la plus proche (hors pont) ; au départ si rien autour.
+  // voiture à l'arrêt sur la route dégagée la plus proche (hors pont), dans le sens de la route, du
+  // côté où elle peut rouler ; plus loin si on le redemande aussitôt ; au départ si rien autour.
   // false sinon (rien ne change)
   bool depanner();
 
@@ -109,6 +114,8 @@ class Tour {
   float tempsDepuisChoc_ = 100;
   float tempsDepuisContact_ = 100;
   float xContact_ = 0, yContact_ = 0;
+  int depannages_ = 0;  // de suite au même endroit
+  float xDepannage_ = 0, yDepannage_ = 0, finDepannage_ = 0;  // dernier dépannage (endroit, ecoule_)
   bool contactConnu_ = false;  // un choc depuis le début du tour ou le dernier dépannage
   TypeObjet dernierObstacle_ = TypeObjet::NB;
 

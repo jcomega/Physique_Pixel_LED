@@ -499,6 +499,35 @@ void test_depannage_vers_un_endroit_degage() {
   }
 }
 
+// Au bout d'un pont, face à l'eau (partie du 2026-12-19, monde 470846098 : 9 dépannages en 10 s) : la
+// voiture doit repartir du côté où elle peut rouler, et un deuxième dépannage la pose plus loin
+void test_depannage_dans_le_sens_de_la_route() {
+  static Monde m;
+  m.initialiser(470846098u);
+  static Tour t;
+  for (int a = -2; a <= 2; a++) {
+    t.commencer(m);
+    t.actualiser(0.01f, {1, 0});
+    t.placer(697, -93, a * 0.2f);
+    t.heurter(1, 50);
+    TEST_ASSERT_TRUE(t.depanner());
+    const Voiture v1 = t.voiture();
+    TEST_ASSERT_TRUE(estRoute(m.sol(v1.x, v1.y)));
+    // Redemandé tout de suite : plus au même endroit
+    t.heurter(1, 50);
+    TEST_ASSERT_TRUE(t.depanner());
+    const Voiture v2 = t.voiture();
+    TEST_ASSERT_TRUE_MESSAGE(hypotf(v2.x - v1.x, v2.y - v1.y) >= 20, "repose au meme endroit");
+    TEST_ASSERT_TRUE(estRoute(m.sol(v2.x, v2.y)));
+    // Des deux endroits, tout droit sans toucher au volant
+    for (const Voiture& v : {v1, v2}) {
+      t.placer(v.x, v.y, v.angle);
+      for (int k = 0; k < 30; k++) t.actualiser(0.05f, {1, 0});
+      TEST_ASSERT_TRUE_MESSAGE(hypotf(t.voiture().x - v.x, t.voiture().y - v.y) > 30, "repart contre l'eau");
+    }
+  }
+}
+
 void test_pieces_combo_et_bonus() {
   static Monde m;
   m.initialiser(GRAINE);
@@ -1402,6 +1431,7 @@ int main(int, char**) {
   RUN_TEST(test_depannage_seulement_en_course);
   RUN_TEST(test_depannage_seulement_apres_un_contact);
   RUN_TEST(test_depannage_vers_un_endroit_degage);
+  RUN_TEST(test_depannage_dans_le_sens_de_la_route);
   RUN_TEST(test_pieces_combo_et_bonus);
   RUN_TEST(test_chrono_premiere_acceleration);
   RUN_TEST(test_duree_de_generation);

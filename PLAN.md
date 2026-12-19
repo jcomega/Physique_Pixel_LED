@@ -214,7 +214,8 @@ Ajoutés le 2026-12-18 (CC0 ou calculés) :
 | `ennemi.wav` | Evasion : ennemi ajouté |
 | `temps.wav` | Pixel Road : bonus de temps |
 | `barriere.wav` | Arène Combat : entrée qui se ferme (chocs : `collision.wav` ; moteurs : `moteur.wav`, voix 1 et 3) |
-| `canon_a/b/c.wav`, `touche_a/b.wav`, `mur.wav`, `mine_posee.wav`, `mine_a/b.wav`, `vide.wav`, `bonus.wav`, `detruite.wav` | Arène Combat, étapes c à e : pas encore utilisés |
+| `canon_a`, `touche_a`, `mine_posee`, `mine_a` | Arène Combat : tir, obus qui touche (moins fort sur le décor), mine posée, mine qui explose |
+| `canon_b/c.wav`, `touche_b.wav`, `mur.wav`, `mine_b.wav`, `vide.wav`, `bonus.wav`, `detruite.wav` | Arène Combat, étapes d2 et e : pas encore utilisés |
 | `menu_a`, `pion_a`, `choc`, `tic` | trop faibles sur le petit haut-parleur de la table (essai du 2026-12-18) : pas utilisés |
 | `jingle_hit`, `jingle_sax`, `jingle_steel` | variantes, pas utilisées |
 
@@ -617,7 +618,7 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
         feux plus vifs. Second essai : 3 captures (dont 2 par les deux patrouilles à moins
         d'1 s d'écart), assemblage 7,3 ms, police 0,17 ms par image, ~34 images/s, image la
         plus longue de chaque période sous 45 ms.
-11. **Arène Combat** (décidé le 2026-12-17 ; repris le 2026-12-19, étapes a à c faites) : 2 joueurs en même temps, chacun avec une
+11. **Arène Combat** (décidé le 2026-12-17 ; repris le 2026-12-19, étapes a à d1 faites) : 2 joueurs en même temps, chacun avec une
     télécommande CyberBrick, se combattent en voiture dans des arènes fixes tirées du monde de
     Pixel Road. Nom dans le menu : **ARENE COMBAT**.
     - Chaque arène a une entrée et une sortie ; les deux joueurs commencent dans la même. Le
@@ -629,10 +630,11 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
       dans une nouvelle arène, vie pleine ; le premier à 3 manches gagne.
     - Commandes : comme la voiture radiocommandée de Pixel Road, sans turbo ; le levier droit
       (revient seul au milieu) tire : vers le haut = canon, vers le bas = mine ; bouton tenu 2 s
-      = Menu. Munitions séparées (canon 5, mines 3, à confirmer à l'étape d).
+      = Menu. Munitions par manche : 5 obus et 3 mines. Au téléphone : Valider =
+      canon, dé = mine.
     - Étapes (une PR et un aperçu sur le Mac chacune) : a) arènes ; b) jeu : 2 voitures qui
       roulent et se heurtent, passage d'une arène à l'autre, entrée du menu et icône ; c) vie,
-      manches, score ; d) bonus, canon, mines ; e) sons, effets, essai à 2 télécommandes.
+      manches, score ; d1) canon, mines ; d2) bonus ; e) sons, effets, essai à 2 télécommandes.
       - 2026-12-17 : **a, arènes** (`lib/arenecombat`, namespace `arenecombat`, testée en
         native ; `lib/arene` est déjà la mémoire des jeux). Arène = 128 x 128 px = 2 x 2 cases
         du Monde ; la suivante est collée à la sortie de la précédente (son entrée = la même
@@ -668,13 +670,29 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
         arène 0,3 s.
       - 2026-12-19 : **c, vie, manches, score** (`lib/arenecombat/match.h`, testé en native) :
         3 vies (carrés) et manches gagnées (points jaunes) dans les coins du haut. Éperonnage, en
-        attendant le canon et les mines (à garder ou non à l'étape d) : rapprochement d'au moins
+        attendant le canon et les mines (retiré à l'étape d1) : rapprochement d'au moins
         32 px/s et 8 px/s de plus que l'autre = la voiture percutée perd 1 vie, puis clignote,
         intouchable, 4 s ; choc frontal à vitesses proches = rien. Décompte de 3 s avec un bip par
         chiffre et un long au départ (calculés, rien sur la SD). Manche perdue : score 3 s, puis
         arène suivante, déjà prête. Match gagné (3 manches) : score 6 s, puis retour au menu
         (Valider : tout de suite). Match joué sur la table : chocs de 24 à 74 px/s, manches de 15
         à 37 s, 51 images/s ; seuil jugé bon par l'utilisateur (65 proposé, refusé).
+      - 2026-12-19 : **d1, canon et mines** (`lib/arenecombat/armes.h`, testé en native). Un obus
+        par poussée du levier, 0,5 s au moins entre deux ; 155 px/s, tout droit, arrêté par le
+        décor, passe au-dessus de l'eau. Mine posée derrière la voiture, active au bout d'1 s,
+        0,5 s au moins entre deux ; elle touche aussi celui qui l'a posée. Voiture intouchable :
+        arrête l'obus, la mine attend. Munitions gardées d'une arène à l'autre, affichées sous les
+        vies ; plus rien chez personne = recharge pour les deux, en attendant les bonus. Se
+        heurter n'enlève plus de vie. Arènes allégées (demande de l'utilisateur, réglage jugé
+        parfait) : moitié moins de décor tiré au sort et lacs plus petits, par une option du
+        Monde que Pixel Road n'utilise pas ; sur 600 arènes, plus de 25 % d'eau : 10 % -> 1 %,
+        obstacles des arènes chargées : 16 -> 11. Traces d'explosion : sol, mur et décor
+        noircis dans le fond peint (rayon 5 px obus, 10 px mine, jamais l'eau), jusqu'au
+        changement d'arène. Mesures sur la carte (2 manches, 7 obus, 5 mines) : 51 images/s
+        pendant les explosions, 40 à 45 aux changements d'arène et au score (comme avant).
+      - À faire : **d2, bonus** : munitions (+3 obus, +1 mine), réparation (+1 vie, 3 au plus),
+        bouclier (arrête le prochain coup) ; 2 par arène, toujours atteignables, remplacés
+        ailleurs ~10 s après avoir été pris.
 12. **COURT-CIRCUIT** (décidé le 2026-12-18) : jeu original de pièces bicolores qui tombent, 1 ou
     2 joueurs (téléphones ou télécommandes). Des paires de LED tombent sur un circuit imprimé ;
     aligner 4 cases ou plus d'une couleur grille les LED et les bugs électroniques.

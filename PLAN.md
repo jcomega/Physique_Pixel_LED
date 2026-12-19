@@ -706,7 +706,14 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
         réduction des lacs qu'ici, sans toucher aux arbres ni aux rivières, empreinte du test à
         relever de nouveau). Voiture coincée
         entre deux voitures du trafic : corrigé le 2026-12-19 (demi-tour des voitures arrêtées 2 s
-        par le joueur, dépannage qui retire celles à moins de 30 px ; à confirmer en jeu). Armes dans Pixel Road : écartées pour l'instant.
+        par le joueur, dépannage qui retire celles à moins de 30 px ; à confirmer en jeu).
+        Dépannage encore à revoir (essai du 2026-12-19, 25 dépannages en 2 min 40) : demandé
+        plusieurs fois de suite, il repose la voiture au même endroit, dans le même sens, par
+        exemple au bout d'un pont tournée vers l'eau (monde 470846098, x 697 y -86 : 9 fois en
+        10 s). Piste : la tourner dans le sens de la route. Les images les plus longues (120 à
+        200 ms) tombent dans les mêmes secondes : recherche de la place sans doute trop longue
+        d'un coup, à mesurer.
+        Armes dans Pixel Road : écartées pour l'instant.
 12. **COURT-CIRCUIT** (décidé le 2026-12-18) : jeu original de pièces bicolores qui tombent, 1 ou
     2 joueurs (téléphones ou télécommandes). Des paires de LED tombent sur un circuit imprimé ;
     aligner 4 cases ou plus d'une couleur grille les LED et les bugs électroniques.

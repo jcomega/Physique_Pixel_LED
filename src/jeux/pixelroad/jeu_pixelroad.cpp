@@ -251,14 +251,16 @@ void JeuPixelRoad::evenement(const noyau::Evenement& e) {
       const bool sienne = joueurDuTour() == 0 || e.joueur == joueurDuTour() || e.type == TypeEvenement::Bouton;
       if (!((valider && sienne) || secousse) || tour_.etat() != Etat::COURSE) break;
       const char* source = secousse ? "secousse" : "Valider";
+      const uint32_t t0 = micros();
       if (tour_.depanner()) {
+        const uint32_t duree = micros() - t0;
         traces_.oublier();  // pas de trait jusqu'au point de dépannage
         finDepannage_ = temps_ + 1.5f;
         if (sonDepannage_.donnees) c_->audio->jouer(sonDepannage_, VOIX_EFFET, 1.0f);
         const Voiture& v = tour_.voiture();
         camera_.centrer(v);
-        Serial.printf("[pixelroad] depannage (%s) : x %.0f y %.0f, %.1f s restantes\n", source, v.x, v.y,
-                      tour_.temps());
+        Serial.printf("[pixelroad] depannage (%s) : x %.0f y %.0f, %.1f s restantes, %.1f ms\n", source, v.x, v.y,
+                      tour_.temps(), duree / 1000.0f);
       } else {
         // Refusé : pas de choc récent, et loin du dernier choc (tape involontaire en roulant)
         Serial.printf("[pixelroad] depannage refuse (%s) : pas de choc depuis %.0f s ni a moins de %.0f px\n",

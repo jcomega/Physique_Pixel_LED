@@ -156,8 +156,10 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   même graine = même monde ; un Monde par tâche, cache interne), voiture.h (conduire() à pas fixe de 1/120 s,
   adhérence selon le sol), tour.h (Tour : chrono 60 s dès la
   première accélération, pièces, combo, collisions, choc sous VITESSE_CHOC_MIN = 25 px/s sans pénalité ;
-  la voiture glisse le long de l'eau et des objets, pivote sur place si bloquée ; depanner() = route la plus proche
-  où la voiture tient dans les 8 directions, ici et à MARGE_DEPANNAGE px autour (sinon dans une direction), gratuit,
+  la voiture glisse le long de l'eau et des objets, pivote sur place si bloquée ; depanner() = milieu de la route
+  la plus proche où la voiture tient dans les 8 directions, ici et à MARGE_DEPANNAGE px autour (sinon dans le sens de la
+  route), hors des ponts, tournée dans le sens de la route du côté libre (LIBRE_DEPANNAGE, un pont = pas libre) ;
+  redemandé dans les 10 s au même endroit : 24 puis 48 px plus loin ; ~20 ms sur l'ESP32 ; gratuit,
   seulement 3 s après un choc ou à moins de 12 px de ce choc (bloquée sans pousser), un par choc).
   Champs de bruit calculés sur une maille de 8 px puis interpolés (cache) ; ZoneSol = sol d'une tuile d'un coup,
   identique à sol() (test). RecherchePiece (tour.h) : pièce non ramassée la plus proche (4 cases

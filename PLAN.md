@@ -215,7 +215,8 @@ Ajoutés le 2026-12-18 (CC0 ou calculés) :
 | `temps.wav` | Pixel Road : bonus de temps |
 | `barriere.wav` | Arène Combat : entrée qui se ferme (chocs : `collision.wav` ; moteurs : `moteur.wav`, voix 1 et 3) |
 | `canon_a`, `touche_a`, `mine_posee`, `mine_a` | Arène Combat : tir, obus qui touche (moins fort sur le décor), mine posée, mine qui explose |
-| `canon_b/c.wav`, `touche_b.wav`, `mur.wav`, `mine_b.wav`, `vide.wav`, `bonus.wav`, `detruite.wav` | Arène Combat, étapes d2 et e : pas encore utilisés |
+| `canon_b/c.wav`, `touche_b.wav`, `mur.wav`, `mine_b.wav`, `vide.wav`, `detruite.wav` | Arène Combat, étape e : pas encore utilisés |
+| `bonus.wav` | Arène Combat : bonus ramassé (remise sur la route : `test.wav`, comme Pixel Road) |
 | `menu_a`, `pion_a`, `choc`, `tic` | trop faibles sur le petit haut-parleur de la table (essai du 2026-12-18) : pas utilisés |
 | `jingle_hit`, `jingle_sax`, `jingle_steel` | variantes, pas utilisées |
 
@@ -618,7 +619,7 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
         feux plus vifs. Second essai : 3 captures (dont 2 par les deux patrouilles à moins
         d'1 s d'écart), assemblage 7,3 ms, police 0,17 ms par image, ~34 images/s, image la
         plus longue de chaque période sous 45 ms.
-11. **Arène Combat** (décidé le 2026-12-17 ; repris le 2026-12-19, étapes a à d1 faites) : 2 joueurs en même temps, chacun avec une
+11. **Arène Combat** (décidé le 2026-12-17 ; repris le 2026-12-19, étapes a à d1 faites, d2 codée) : 2 joueurs en même temps, chacun avec une
     télécommande CyberBrick, se combattent en voiture dans des arènes fixes tirées du monde de
     Pixel Road. Nom dans le menu : **ARENE COMBAT**.
     - Chaque arène a une entrée et une sortie ; les deux joueurs commencent dans la même. Le
@@ -690,9 +691,29 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
         noircis dans le fond peint (rayon 5 px obus, 10 px mine, jamais l'eau), jusqu'au
         changement d'arène. Mesures sur la carte (2 manches, 7 obus, 5 mines) : 51 images/s
         pendant les explosions, 40 à 45 aux changements d'arène et au score (comme avant).
-      - À faire : **d2, bonus** : munitions (+3 obus, +1 mine), réparation (+1 vie, 3 au plus),
-        bouclier (arrête le prochain coup) ; 2 par arène, toujours atteignables, remplacés
-        ailleurs ~10 s après avoir été pris.
+      - 2026-12-19 : **d2, bonus** (`lib/arenecombat/bonus.h`, testé en native ; développement mis
+        en pause, pas encore de PR) : munitions (+3 obus, +1 mine, au plus 5 et 3), réparation
+        (+1 vie, 3 au plus), bouclier (arrête un coup, 10 s au plus, la bulle clignote les 3
+        dernières secondes) ; 2 par arène, toujours atteignables, remplacés ailleurs 10 s après
+        avoir été pris ; plus de munitions chez personne = bonus munitions tout de suite (à la
+        place de la recharge automatique). Remise sur la route (demande de l'utilisateur, ponts
+        trop durs) : bouton de la télécommande quand la voiture est bloquée, 3 s d'attente entre
+        deux. Essai des bonus sur la carte : ~50 images/s ; une manche de 3 min 45 (4 réparations
+        sur 9 bonus, ponts) : si elles restent longues, rendre la réparation plus rare.
+        Pas encore essayés en jeu : bouclier de 10 s et remise sur la route.
+      - À la reprise : essayer ces deux points, relever les mesures, PR de d2, puis étape e.
+        Pixel Road, sur une autre branche : moins d'eau (demande de l'utilisateur ; même
+        réduction des lacs qu'ici, sans toucher aux arbres ni aux rivières, empreinte du test à
+        relever de nouveau). Voiture coincée
+        entre deux voitures du trafic : corrigé le 2026-12-19 (demi-tour des voitures arrêtées 2 s
+        par le joueur, dépannage qui retire celles à moins de 30 px ; à confirmer en jeu).
+        Dépannage encore à revoir (essai du 2026-12-19, 25 dépannages en 2 min 40) : demandé
+        plusieurs fois de suite, il repose la voiture au même endroit, dans le même sens, par
+        exemple au bout d'un pont tournée vers l'eau (monde 470846098, x 697 y -86 : 9 fois en
+        10 s). Piste : la tourner dans le sens de la route. Les images les plus longues (120 à
+        200 ms) tombent dans les mêmes secondes : recherche de la place sans doute trop longue
+        d'un coup, à mesurer.
+        Armes dans Pixel Road : écartées pour l'instant.
 12. **COURT-CIRCUIT** (décidé le 2026-12-18) : jeu original de pièces bicolores qui tombent, 1 ou
     2 joueurs (téléphones ou télécommandes). Des paires de LED tombent sur un circuit imprimé ;
     aligner 4 cases ou plus d'une couleur grille les LED et les bugs électroniques.

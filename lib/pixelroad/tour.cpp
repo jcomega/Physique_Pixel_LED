@@ -215,6 +215,7 @@ bool Tour::depanner() {
   }
   placer(px, py, pa);
   sansTrafic_ = false;
+  if (trafic_) trafic_->degager(px, py, DEGAGEMENT_TRAFIC);  // sinon, remis entre les mêmes voitures
   contact_ = 0;
   tempsDepuisContact_ = 100;  // un nouveau dépannage demandera un nouveau contact
   contactConnu_ = false;

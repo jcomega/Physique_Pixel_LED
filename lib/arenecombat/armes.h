@@ -22,11 +22,15 @@ constexpr uint8_t EVT_IMPACT = 1;  // obus contre le décor ou une voiture intou
 constexpr uint8_t EVT_OBUS = 2;    // obus sur une voiture
 constexpr uint8_t EVT_MINE = 4;    // mine qui explose
 
+// Le point (x, y) est-il sur la voiture, agrandie de marge ?
+bool surVoiture(const Voiture& v, float x, float y, float marge);
+
 class Armes {
  public:
   void nouvelleManche();  // munitions pleines, plus rien dans l'arène
   void recharger();       // munitions pleines
-  bool aSec() const;      // plus aucune munition, obus ni mine : la manche ne pourrait plus finir
+  void ajouter(int k, int obus, int mines);  // bonus : au plus les munitions d'un début de manche
+  bool aSec() const;                         // plus personne n'a de munitions
   void vider();           // changement d'arène : munitions gardées
 
   // La voiture k tire ou pose une mine ; false : plus de munitions, trop tôt après la précédente, pas de place
@@ -35,6 +39,10 @@ class Armes {
   // Avance de dt secondes. intouchables : bit k = la voiture k ne craint rien (l'obus s'arrête
   // dessus, la mine attend). Retourne les voitures touchées (bit k)
   uint8_t actualiser(float dt, const Duel& duel, uint8_t intouchables);
+
+  // Endroits des mines posées (MAX_MINES au plus) : nombre écrit
+  int minesPosees(Place* sortie) const;
+  static constexpr int MAX_MINES = 2 * MINES_PAR_MANCHE;
 
   int obus(int k) const { return obus_[k]; }
   int mines(int k) const { return mines_[k]; }
@@ -68,7 +76,7 @@ class Armes {
   };
   void exploser(float x, float y, int rayonTrace);
 
-  static constexpr int MAX_OBUS = 2 * OBUS_PAR_MANCHE, MAX_MINES = 2 * MINES_PAR_MANCHE, MAX_EXPLOSIONS = 8;
+  static constexpr int MAX_OBUS = 2 * OBUS_PAR_MANCHE, MAX_EXPLOSIONS = 8;
   Obus tirs_[MAX_OBUS] = {};
   Mine posees_[MAX_MINES] = {};
   Explosion explosions_[MAX_EXPLOSIONS] = {};

@@ -19,7 +19,7 @@ using pixelroad::rgb565;
 using pixelroad::Sol;
 
 namespace {
-constexpr uint32_t SEL_SORTIE = 0xA7E;
+constexpr uint32_t SEL_SORTIE = 0xA7E, SEL_BONUS = 0xB05;
 constexpr int N = COTE_GRILLE;
 constexpr float DEMI_CELLULE = PAS_GRILLE / 2.0f;
 
@@ -275,6 +275,34 @@ void placerArrivees(Arene& a) {
   a.arrivees[1] = a.departs[1];
 }
 
+// Places des bonus : cellules atteintes par une voiture (10 px libres autour), prises dans un ordre
+// mélangé, espacées, loin des bords et de l'entrée, pas sous le score et les munitions (coins du
+// haut) ; arène étroite : plus rapprochées, jusqu'à en avoir PLACES_BONUS_MIN. À appeler après
+// parcourirDepuisEntree
+void placerBonus(Arene& a, uint32_t graine) {
+  constexpr float BORD = 12, SCORE_L = 25, SCORE_H = 27;
+  constexpr float ECARTS[3] = {18, 12, 10}, LOIN_ENTREE[3] = {34, 24, 14};
+  float ex, ey;
+  pointOuverture(a.entree, ex, ey);
+  const uint32_t debut = hacher(graine, a.numero, 0, SEL_BONUS);
+  a.nbBonus = 0;
+  for (int essai = 0; essai < 3 && a.nbBonus < PLACES_BONUS_MIN; essai++)
+    for (uint32_t n = 0; n < N * N && a.nbBonus < MAX_PLACES_BONUS; n++) {
+      const uint32_t c = (debut + n * 1597u) % (N * N);  // pas impair : passe une fois par chaque cellule
+      if (!atteint[c] || !passable(a.grille[c]) || a.grille[c] == BARRIERE) continue;
+      const float lx = (c % N) * PAS_GRILLE + DEMI_CELLULE, ly = (c / N) * PAS_GRILLE + DEMI_CELLULE;
+      if (lx < BORD || ly < BORD || lx > COTE_ARENE - BORD || ly > COTE_ARENE - BORD) continue;
+      if (ly < SCORE_H && (lx < SCORE_L || lx > COTE_ARENE - SCORE_L)) continue;
+      if (hypotf(lx - ex, ly - ey) < LOIN_ENTREE[essai]) continue;
+      bool libre = true;
+      for (int k = 0; k < a.nbBonus && libre; k++)
+        libre = hypotf(a.bonus[k].x - a.x0() - lx, a.bonus[k].y - a.y0() - ly) >= ECARTS[essai];
+      if (!libre) continue;
+      a.bonus[a.nbBonus].x = a.x0() + lx;
+      a.bonus[a.nbBonus++].y = a.y0() + ly;
+    }
+}
+
 // Clairière de terre devant l'entrée (quand aucune place de départ n'est libre)
 void degagerEntree(Arene& a) {
   float ex, ey, dx, dy, tx, ty;
@@ -296,6 +324,13 @@ Cellule Arene::cellule(float x, float y) const {
   const int gx = (int)floorf((x - x0()) / PAS_GRILLE), gy = (int)floorf((y - y0()) / PAS_GRILLE);
   if (gx < 0 || gy < 0 || gx >= N || gy >= N) return MUR;
   return (Cellule)grille[gy * N + gx];
+}
+
+bool Arene::accessible(float x, float y) const {
+  const int gx = (int)floorf((x - x0()) / PAS_GRILLE), gy = (int)floorf((y - y0()) / PAS_GRILLE);
+  if (gx < 0 || gy < 0 || gx >= N || gy >= N) return false;
+  const int c = gy * N + gx;
+  return acces[c / 8] >> (c % 8) & 1;
 }
 
 bool Arene::sorti(float x, float y) const {
@@ -329,6 +364,7 @@ bool passage(const Arene& a) { return parcourirDepuisEntree(a); }
 
 void PreparationArene::commencer(const Monde& monde, uint32_t graine, const Arene* precedente, Arene& a) {
   monde_ = &monde;
+  graine_ = graine;
   a_ = &a;
   // Position et entrée : collée à la sortie de la précédente
   Bord marche = DROITE;  // sens du déplacement d'une arène à la suivante
@@ -405,6 +441,10 @@ bool PreparationArene::avancer() {
         placerDeparts(a);
       }
       placerArrivees(a);
+      placerBonus(a, graine_);
+      memset(a.acces, 0, sizeof(a.acces));
+      for (int c = 0; c < N * N; c++)
+        if (atteint[c]) a.acces[c / 8] |= 1 << (c % 8);
       etape_ = Etape::FINI;
       return true;
     default:

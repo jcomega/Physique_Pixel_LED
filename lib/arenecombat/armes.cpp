@@ -17,12 +17,6 @@ namespace {
 constexpr uint16_t JAUNE = 0xFE85, BLANC = 0xFFFF, ORANGE = 0xFC40, ROUGE = 0xF904, SOMBRE = 0x2104, GRIS = 0x8410,
                    VIDE = 0x4208, FOND = 0x10A3;
 
-// Le point (x, y) est-il sur la voiture, agrandie de marge ?
-bool surVoiture(const Voiture& v, float x, float y, float marge) {
-  const float dx = x - v.x, dy = y - v.y, s = sinf(v.angle), c = cosf(v.angle);
-  return fabsf(dx * s - dy * c) <= DEMI_LONGUEUR + marge && fabsf(dx * c + dy * s) <= DEMI_LARGEUR + marge;
-}
-
 bool arreteObus(const Arene& a, float x, float y) {
   const Cellule c = a.cellule(x, y);
   return c == OBJET || c == MUR || c == BARRIERE;
@@ -33,6 +27,11 @@ void rect(uint16_t* image, int largeur, int hauteur, int x, int y, int l, int h,
     for (int i = x < 0 ? 0 : x; i < x + l && i < largeur; i++) image[j * largeur + i] = couleur;
 }
 }  // namespace
+
+bool surVoiture(const Voiture& v, float x, float y, float marge) {
+  const float dx = x - v.x, dy = y - v.y, s = sinf(v.angle), c = cosf(v.angle);
+  return fabsf(dx * s - dy * c) <= DEMI_LONGUEUR + marge && fabsf(dx * c + dy * s) <= DEMI_LARGEUR + marge;
+}
 
 void Armes::nouvelleManche() {
   vider();
@@ -47,13 +46,12 @@ void Armes::recharger() {
   }
 }
 
-bool Armes::aSec() const {
-  for (const Obus& o : tirs_)
-    if (o.actif) return false;
-  for (const Mine& m : posees_)
-    if (m.active) return false;
-  return obus_[0] + obus_[1] + mines_[0] + mines_[1] == 0;
+void Armes::ajouter(int k, int obus, int mines) {
+  obus_[k] = obus_[k] + obus > OBUS_PAR_MANCHE ? OBUS_PAR_MANCHE : obus_[k] + obus;
+  mines_[k] = mines_[k] + mines > MINES_PAR_MANCHE ? MINES_PAR_MANCHE : mines_[k] + mines;
 }
+
+bool Armes::aSec() const { return obus_[0] + obus_[1] + mines_[0] + mines_[1] == 0; }
 
 void Armes::vider() {
   for (Obus& o : tirs_) o.actif = false;
@@ -95,6 +93,13 @@ bool Armes::poser(int k, const Duel& duel) {
     return false;
   }
   return false;
+}
+
+int Armes::minesPosees(Place* sortie) const {
+  int n = 0;
+  for (const Mine& m : posees_)
+    if (m.active) sortie[n].x = m.x, sortie[n++].y = m.y;
+  return n;
 }
 
 void Armes::exploser(float x, float y, int rayonTrace) {

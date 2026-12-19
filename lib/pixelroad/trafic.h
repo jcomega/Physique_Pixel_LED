@@ -6,7 +6,8 @@
 // une route au hasard (pas de demi-tour, sauf au bout d'un cul-de-sac ; routes menant à un
 // cul-de-sac évitées s'il y a un autre choix) ; aux ronds-points, elles font le tour de l'anneau.
 // Les voitures qui viennent en face ne font pas freiner (sur un chemin, l'autre voie est tout
-// près) ; arrêtée ou presque (< 1 px/s) par le trafic pendant BLOQUEE_S : elle passe à travers. Elles apparaissent hors de l'écran (entre APPARITION_MIN et APPARITION_MAX px du
+// près) ; arrêtée par le joueur pendant DEMI_TOUR_S : demi-tour (sinon, une de chaque côté, elles le
+// coinçaient) ; arrêtée ou presque (< 1 px/s) par le trafic pendant BLOQUEE_S : elle passe à travers. Elles apparaissent hors de l'écran (entre APPARITION_MIN et APPARITION_MAX px du
 // joueur) et disparaissent au-delà de DISPARITION px. La recherche d'une route où apparaître est
 // étalée sur RAYON_RECHERCHE_TRAFIC * 2 + 1 images (une rangée de cases par image : d'un coup, ~15 ms sur l'ESP32). Même graine et mêmes mouvements du joueur =
 // même trafic (chaque tour commence avec le même trafic au départ).
@@ -27,6 +28,8 @@ constexpr float DISPARITION = 165;
 constexpr float PERIODE_APPARITION_S = 0.85f;
 constexpr int RAYON_RECHERCHE_TRAFIC = 3;     // cases autour du joueur où chercher une route
 constexpr float ARRET_CHOC_S = 1;      // voiture heurtée par le joueur : arrêtée 1 s
+constexpr float DEMI_TOUR_S = 2;       // arrêtée à cause du joueur : elle repart dans l'autre sens (pas dans un carrefour)
+constexpr float DEGAGEMENT_TRAFIC = 30;  // px : voitures retirées autour du joueur dépanné
 constexpr float BLOQUEE_S = 3;         // bloquée par une autre voiture du trafic : elle passe
 
 // Voiture du trafic : position sur le réseau (SurRoute, routes.h) et état
@@ -37,6 +40,7 @@ struct VoitureTrafic : SurRoute {
   uint8_t couleur = 0;            // 0 à NB_COULEURS_TRAFIC - 1
   float arret = 0;       // s : arrêtée après un choc
   float bloquee = 0;     // s : bloquée par une autre voiture du trafic
+  float attente = 0;     // s : arrêtée à cause du joueur
   uint16_t id = 0;       // hasard des choix aux carrefours
 };
 
@@ -62,6 +66,9 @@ class Trafic {
   int touche(float x, float y, float angle, float demiL, float demiW) const;
   // Voiture k heurtée par le joueur : elle s'arrête ARRET_CHOC_S
   void heurtee(int k);
+
+  // Retire les voitures à moins de rayon px de (x, y) : joueur dépanné
+  void degager(float x, float y, float rayon);
 
   const VoitureTrafic& voiture(int k) const { return voitures_[k]; }
   int nombre() const;

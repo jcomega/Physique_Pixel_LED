@@ -1,5 +1,5 @@
 #pragma once
-// Jeu « ARENE COMBAT » (étape 11d) : 2 joueurs en voiture dans une suite d'arènes tirées du monde
+// Jeu « ARENE COMBAT » (étape 11) : 2 joueurs en voiture dans une suite d'arènes tirées du monde
 // de Pixel Road (lib/arenecombat).
 //   1. Attente : la première arène en fond, J1 et J2 (les 2 premiers joueurs connectés) à leur
 //      couleur ; Valider (ou BOOT) = jouer, quand ils sont deux.
@@ -14,6 +14,8 @@
 //      par poussée) ; au téléphone : Valider = canon, dé = mine. À 0 : manche perdue ; score pendant 3 s, puis arène
 //      suivante, décompte (un bip par chiffre, un long au départ), vie pleine. Le premier à 3 manches gagne : score pendant 6 s, puis retour
 //      au menu (Valider : tout de suite).
+//      Bonus (bonus.h), 2 par arène : munitions, réparation, bouclier (bulle bleue,
+//      arrête un coup, 10 s). Voiture bloquée : bouton de la télécommande = remise sur la route.
 //   Un joueur déconnecté : retour à l'attente, nouveau monde.
 // Chaque arène est peinte une fois dans un fond (tuiles du monde + mur + piste), puis chaque image
 // = fond avec l'eau animée + chevrons + voitures, envoyée d'un coup (pleinEcran()). L'arène
@@ -21,6 +23,7 @@
 // Mesures sur le port série toutes les 2 s.
 #include "arenes.h"
 #include "armes.h"
+#include "bonus.h"
 #include "duel.h"
 #include "jeu.h"
 #include "match.h"
@@ -58,6 +61,8 @@ class JeuAreneCombat : public noyau::Jeu {
   void passerManche();
   pixelroad::Commande lireCommande(uint8_t joueur) const;
   void lireLevier(int k);
+  void ramasser();                   // bonus pris : effet, son
+  void depanner(int k);              // remise sur la route
   void utiliser(int k, bool canon);  // tire ou pose une mine, avec le son
   void fenetreTuiles();
   void composerTuile(int place, int k, bool exiger);
@@ -86,13 +91,15 @@ class JeuAreneCombat : public noyau::Jeu {
   arenecombat::Duel duel_;
   arenecombat::Match match_;
   arenecombat::Armes armes_;
+  arenecombat::Bonus bonus_;
   noyau::Toile toile_;
   uint16_t* image_ = nullptr;
 
   noyau::Son sonMoteur_, sonChoc_, sonBarriere_, sonBip_, sonDepart_;
-  noyau::Son sonCanon_, sonImpact_, sonMine_, sonPosee_;
+  noyau::Son sonCanon_, sonImpact_, sonMine_, sonPosee_, sonBonus_, sonDepannage_;
 
   Phase phase_ = Phase::Attente;
+  float finDepannage_[2] = {};  // la voiture remise sur la route clignote jusqu'à ce temps_
   int8_t levier_[2] = {};    // levier déjà poussé : 1 (canon), -1 (mine), 0 au milieu
   uint8_t joueurs_[2] = {};  // numéros des 2 joueurs (0 : pas encore là)
   float temps_ = 0;          // secondes depuis le début (animations)

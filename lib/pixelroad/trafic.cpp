@@ -134,6 +134,11 @@ void Trafic::heurtee(int k) {
   voitures_[k].v = 0;
 }
 
+void Trafic::degager(float x, float y, float rayon) {
+  for (VoitureTrafic& v : voitures_)
+    if (v.active && (v.x - x) * (v.x - x) + (v.y - y) * (v.y - y) < rayon * rayon) v.active = false;
+}
+
 void Trafic::actualiser(float dt, const Voiture& joueur) {
   if (!monde_) return;
   const Monde& m = *monde_;
@@ -209,6 +214,28 @@ void Trafic::actualiser(float dt, const Voiture& joueur) {
     if (ecart < DISTANCE_SUIVI) vise *= fmaxf(0, fminf(1, (ecart - ECART_ARRET) / (DISTANCE_SUIVI - ECART_ARRET)));
     v.v += fmaxf(-FREINAGE * dt, fminf(ACCELERATION * dt, vise - v.v));
     // Presque arrêtée à cause du trafic (elle peut s'approcher au ralenti sans fin) : compte
+    // Arrêtée à cause du joueur : demi-tour au bout de DEMI_TOUR_S, un peu plus loin de lui si l'autre
+    // voie passe sous sa voiture (virage) ; gênée par une autre voiture : elle passe à travers, comme
+    // après BLOQUEE_S
+    const bool attendJoueur = v.v < VITESSE_BLOQUEE && ecartJoueur < DISTANCE_SUIVI;
+    if (attendJoueur) v.attente += dt;
+    if (v.attente >= DEMI_TOUR_S && !v.carrefour) {
+      bool fait = false;
+      for (int recul = 0; recul <= 9 && !fait; recul += 3) {
+        VoitureTrafic essai = v;
+        demiTour(m, essai);
+        avancerSurRoute(m, essai, (float)recul, auHasard_);
+        poserSurRoute(essai, essai.x, essai.y, essai.angle);
+        if (chevauchent(essai.x, essai.y, essai.angle, TRAFIC_DEMI_L, TRAFIC_DEMI_W, joueur.x, joueur.y, joueur.angle,
+                        DEMI_LONGUEUR, DEMI_LARGEUR, 0.1f))
+          continue;
+        essai.v = essai.attente = 0;
+        essai.bloquee = BLOQUEE_S;
+        v = essai;
+        fait = true;
+      }
+      if (fait) continue;
+    }
     const bool arreteeParTrafic = v.v < VITESSE_BLOQUEE && ecartTrafic < ecartJoueur && !passe;
     if (v.v <= 0) {
       v.v = 0;
@@ -223,6 +250,7 @@ void Trafic::actualiser(float dt, const Voiture& joueur) {
     if (chevauchent(x, y, a, TRAFIC_DEMI_L, TRAFIC_DEMI_W, joueur.x, joueur.y, joueur.angle, DEMI_LONGUEUR,
                     DEMI_LARGEUR, 0.1f)) {
       v.v = 0;
+      if (!attendJoueur) v.attente += dt;  // tout contre lui, mais pas droit devant
       continue;
     }
     bool gene = false;
@@ -241,6 +269,7 @@ void Trafic::actualiser(float dt, const Voiture& joueur) {
     }
     // Dégagée (rien qui gêne ni devant) : elle regarde de nouveau les autres
     essai.bloquee = gene || (passe && ecartTrafic < DISTANCE_SUIVI) ? v.bloquee : arreteeParTrafic ? v.bloquee + dt : 0;
+    if (v.v >= VITESSE_BLOQUEE) essai.attente = 0;  // elle roule
     essai.x = x;
     essai.y = y;
     essai.angle = a;

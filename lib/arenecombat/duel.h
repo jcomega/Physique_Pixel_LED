@@ -4,6 +4,8 @@
 // terre). Les voitures glissent le long des murs, de l'eau et des objets (comme dans Pixel Road),
 // pivotent sur place si elles sont bloquées, et rebondissent l'une sur l'autre (la vitesse le
 // long du choc se partage).
+// Remise sur la route : une voiture bloquée contre le décor repart à l'arrêt à l'endroit dégagé le
+// plus proche (depanner()), jamais sur un pont.
 // Sortie : la voiture qui franchit la sortie disparaît (cachée, intouchable). Quand l'autre la
 // suit, ou DELAI_POURSUITE_S après, le jeu passe à l'arène suivante (changerArene()) : le fuyard
 // réapparaît devant l'entrée, le poursuivant juste derrière.
@@ -20,6 +22,11 @@ using pixelroad::Voiture;
 constexpr float DELAI_POURSUITE_S = 10;     // le poursuivant a 10 s pour suivre le fuyard
 constexpr float RESTITUTION_CHOC = 0.6f;    // rebond entre les voitures (0 : collées, 1 : billard)
 constexpr float VITESSE_CHOC_MIN = 20;      // px/s : choc plus lent = pas d'événement (on se pousse)
+constexpr float DEPANNAGE_APRES_CONTACT_S = 3;  // accepté 3 s après avoir touché le décor...
+constexpr float DEPANNAGE_PRES_DU_CHOC = 12;    // ... ou à moins de 12 px de cet endroit
+constexpr float DELAI_DEPANNAGE_S = 3;          // entre deux remises sur la route du même joueur
+constexpr float MARGE_DEPANNAGE = 5;            // px : place pour tourner autour du point choisi
+constexpr float ECART_DEPANNAGE = 16;           // px : loin de l'autre voiture et des mines
 constexpr float PIVOT_BLOQUEE = 1.2f;       // rad/s : voiture bloquée qui braque (comme Pixel Road)
 
 // Ce qui s'est passé pendant le dernier actualiser()
@@ -35,6 +42,9 @@ class Duel {
 
   // Changement d'arène à faire : les deux sont sortis, ou le fuyard attend depuis DELAI_POURSUITE_S
   bool changementDemande() const;
+  // Remet la voiture k sur la route ; eviter : points à éviter (mines). false : pas bloquée, trop
+  // tôt après la précédente, ou aucune place
+  bool depanner(int k, const Place* eviter, int nbEviter);
   // Arène suivante (doit rester valable) : le fuyard à arrivees[0], l'autre à arrivees[1], à l'arrêt
   void changerArene(const Arene& suivante);
 
@@ -64,6 +74,12 @@ class Duel {
   bool cachees_[2] = {};
   int fuyard_ = -1;
   float attente_ = 0, reste_ = 0, vitesseChoc_ = 0;
+  // Dernier contact avec le décor (depuis : secondes, < 0 = aucun), attente avant un dépannage
+  struct Contact {
+    float x = 0, y = 0, depuis = -1;
+  };
+  Contact contacts_[2];
+  float delaiDepannage_[2] = {};
   uint8_t evenements_ = 0;
 };
 

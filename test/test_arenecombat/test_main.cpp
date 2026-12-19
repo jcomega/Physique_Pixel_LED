@@ -6,6 +6,7 @@
 
 #include "arenes.h"
 #include "armes.h"
+#include "bonus.h"
 #include "duel.h"
 #include "match.h"
 #include "tuiles.h"
@@ -423,7 +424,7 @@ void test_mines() {
   attendre(RECHARGE_MINE_S + 0.1f, 3);
   TEST_ASSERT_EQUAL(0, armes.mines(0));
   TEST_ASSERT_FALSE(armes.poser(0, duel));  // plus de mines
-  // À sec : seulement quand personne n'a plus rien, mines posées comprises
+  // À sec : plus personne n'a de munitions
   while (armes.mines(1)) {
     TEST_ASSERT_TRUE(armes.poser(1, duel));
     attendre(RECHARGE_MINE_S + 0.1f, 3);
@@ -433,12 +434,14 @@ void test_mines() {
       attendre(1, 3);
       armes.tirer(k, duel);
     }
-  attendre(1, 3);
+  TEST_ASSERT_TRUE(armes.aSec());  // même s'il reste des mines posées
+  armes.ajouter(0, BONUS_OBUS, BONUS_MINES);
+  TEST_ASSERT_EQUAL(BONUS_OBUS, armes.obus(0));
+  TEST_ASSERT_EQUAL(BONUS_MINES, armes.mines(0));
   TEST_ASSERT_FALSE(armes.aSec());
-  armes.vider();
-  TEST_ASSERT_TRUE(armes.aSec());
-  armes.recharger();
-  TEST_ASSERT_FALSE(armes.aSec());
+  for (int n = 0; n < 5; n++) armes.ajouter(0, BONUS_OBUS, BONUS_MINES);
+  TEST_ASSERT_EQUAL(OBUS_PAR_MANCHE, armes.obus(0));
+  TEST_ASSERT_EQUAL(MINES_PAR_MANCHE, armes.mines(0));
 }
 
 // Traces des explosions : sol noirci une seule fois autour du point touché, eau intacte
@@ -493,6 +496,128 @@ void test_peu_d_eau_et_d_objets() {
   });
   TEST_ASSERT_LESS_THAN(NB_ARENES / 20, noyees);
   TEST_ASSERT_LESS_THAN(NB_ARENES / 20, chargees);
+}
+
+// Places des bonus : assez nombreuses, atteintes par une voiture, pas sous le score
+void test_places_des_bonus() {
+  for (uint32_t graine = 1; graine <= 3; graine++)
+    parcourir(graine * 777, NB_ARENES, [&](const Arene& a, const Arene*) {
+      TEST_ASSERT_GREATER_OR_EQUAL(PLACES_BONUS_MIN, a.nbBonus);
+      TEST_ASSERT_TRUE(passage(a));
+      for (int k = 0; k < a.nbBonus; k++) {
+        const float x = a.bonus[k].x, y = a.bonus[k].y;
+        for (int dy = -4; dy <= 4; dy++)
+          for (int dx = -4; dx <= 4; dx++) TEST_ASSERT_TRUE(a.libre(x + dx, y + dy));
+        TEST_ASSERT_FALSE(y - a.y0() < 24 && (x - a.x0() < 22 || x - a.x0() > COTE_ARENE - 22));
+        for (int l = 0; l < k; l++) TEST_ASSERT_TRUE(hypotf(a.bonus[l].x - x, a.bonus[l].y - y) >= 10);
+      }
+    });
+}
+
+void test_bonus() {
+  float x, y, dx, dy;
+  const Arene& a = faceASortie(x, y, dx, dy);
+  Bonus bonus;
+  TypeBonus t;
+  int vus[(int)TypeBonus::NB] = {};
+  for (uint32_t graine = 1; graine <= 60; graine++) {
+    bonus.placer(duel, graine);
+    TEST_ASSERT_TRUE(bonus.present(0) && bonus.present(1) && !bonus.present(2));
+    TEST_ASSERT_TRUE(bonus.type(0) != bonus.type(1));
+    TEST_ASSERT_TRUE(bonus.x(0) != bonus.x(1) || bonus.y(0) != bonus.y(1));
+    vus[(int)bonus.type(0)]++;
+  }
+  for (int n : vus) TEST_ASSERT_GREATER_THAN(5, n);
+  // Pris par la voiture qui passe dessus, une fois ; remplacé ailleurs 10 s plus tard
+  const float bx = bonus.x(0), by = bonus.y(0);
+  const TypeBonus type = bonus.type(0);
+  duel.placer(1, bx, by, 0);
+  bonus.actualiser(0.02f, duel, false);
+  TEST_ASSERT_TRUE(bonus.pris(1, t) && t == type);
+  TEST_ASSERT_FALSE(bonus.pris(0, t));
+  duel.placer(1, x - dx * 12, y - dy * 12, angleVers(dx, dy));
+  for (float s = 0; s < DELAI_BONUS_S - 0.5f; s += 0.02f) {
+    bonus.actualiser(0.02f, duel, false);
+    TEST_ASSERT_FALSE(bonus.present(0) || bonus.pris(1, t));
+  }
+  for (int n = 0; n < 50; n++) bonus.actualiser(0.02f, duel, false);
+  TEST_ASSERT_TRUE(bonus.present(0));
+  TEST_ASSERT_TRUE(bonus.x(0) != bx || bonus.y(0) != by);
+  TEST_ASSERT_TRUE(a.libre(bonus.x(0), bonus.y(0)));
+  // Plus de munitions chez personne : toujours un bonus munitions, tout de suite, et un seul
+  for (uint32_t graine = 1; graine <= 60; graine++) {
+    bonus.placer(duel, graine);
+    for (int n = 0; n < 5; n++) bonus.actualiser(0.02f, duel, true);
+    int munitions = 0;
+    for (int n = 0; n < Bonus::EMPLACEMENTS; n++) munitions += bonus.present(n) && bonus.type(n) == TypeBonus::MUNITIONS;
+    TEST_ASSERT_EQUAL(1, munitions);
+  }
+}
+
+void test_bouclier_et_reparation() {
+  Match m;
+  m.commencer();
+  m.reparer(0);
+  TEST_ASSERT_EQUAL(VIES_MAX, m.vies(0));
+  m.proteger(0);
+  TEST_ASSERT_FALSE(m.toucher(0));  // arrêté par le bouclier, perdu
+  TEST_ASSERT_FALSE(m.bouclier(0));
+  TEST_ASSERT_EQUAL(VIES_MAX, m.vies(0));
+  TEST_ASSERT_TRUE(m.toucher(0));
+  m.proteger(0);
+  TEST_ASSERT_FALSE(m.toucher(0));  // intouchable : le bouclier reste
+  TEST_ASSERT_TRUE(m.bouclier(0));
+  m.reparer(0);
+  TEST_ASSERT_EQUAL(VIES_MAX, m.vies(0));
+  m.nouvelleManche();
+  TEST_ASSERT_FALSE(m.bouclier(0));
+  // Il disparaît au bout de 10 s ; en reprendre un remet la durée au départ
+  m.proteger(0);
+  for (int n = 0; n < 45; n++) m.actualiser(0.1f);
+  TEST_ASSERT_TRUE(m.bouclier(0) && !m.bouclierFaiblit(0));
+  m.proteger(0);
+  for (int n = 0; n < 80; n++) m.actualiser(0.1f);
+  TEST_ASSERT_TRUE(m.bouclier(0) && m.bouclierFaiblit(0));
+  for (int n = 0; n < 25; n++) m.actualiser(0.1f);
+  TEST_ASSERT_FALSE(m.bouclier(0) || m.bouclierFaiblit(0));
+  TEST_ASSERT_TRUE(m.toucher(0));
+}
+
+// Remise sur la route : dans beaucoup d'arènes, une voiture qui a foncé dans le décor repart d'un
+// endroit accessible, hors de l'eau et des ponts, loin de l'autre voiture et des mines
+void test_remise_sur_la_route() {
+  int faites = 0, loin = 0;
+  monde.initialiser(GRAINE, true);
+  for (int n = 0; n < 80; n++) {
+    Arene& a = arenes[n & 1];
+    preparerArene(monde, GRAINE, n ? &arenes[(n - 1) & 1] : nullptr, a);
+    duel.commencer(monde, a);
+    Place mine = a.departs[1];
+    TEST_ASSERT_FALSE(duel.depanner(0, &mine, 1));  // rien touché
+    Commande c[2];
+    c[0].gaz = 1;
+    c[0].volant = (n % 3 - 1) * 0.4f;
+    for (int i = 0; i < 300 && !duel.cachee(0); i++) duel.actualiser(0.02f, c);
+    if (duel.cachee(0)) {
+      TEST_ASSERT_FALSE(duel.depanner(0, &mine, 1));
+      continue;
+    }
+    const float ax = duel.voiture(0).x, ay = duel.voiture(0).y;
+    if (!duel.depanner(0, &mine, 1)) continue;
+    faites++;
+    const Voiture& v = duel.voiture(0);
+    TEST_ASSERT_TRUE(a.accessible(v.x, v.y));
+    for (int o = 0; o < 8; o++) TEST_ASSERT_FALSE(duel.contreDecor(v.x, v.y, o * 3.14159265f / 4));
+    const pixelroad::Sol sol = monde.sol(v.x, v.y);
+    TEST_ASSERT_TRUE(sol != pixelroad::Sol::PONT && sol != pixelroad::Sol::EAU);
+    TEST_ASSERT_TRUE(hypotf(v.x - mine.x, v.y - mine.y) >= ECART_DEPANNAGE);
+    TEST_ASSERT_TRUE(hypotf(v.x - duel.voiture(1).x, v.y - duel.voiture(1).y) >= ECART_DEPANNAGE);
+    TEST_ASSERT_TRUE(v.vx == 0 && v.vy == 0);
+    if (hypotf(v.x - ax, v.y - ay) > 50) loin++;
+    TEST_ASSERT_FALSE(duel.depanner(0, &mine, 1));  // pas deux de suite
+  }
+  TEST_ASSERT_GREATER_THAN(40, faites);
+  TEST_ASSERT_LESS_THAN(faites / 8, loin);  // près de l'endroit où elle était bloquée
 }
 
 void test_match() {
@@ -618,6 +743,10 @@ int main() {
   RUN_TEST(test_mines);
   RUN_TEST(test_traces);
   RUN_TEST(test_peu_d_eau_et_d_objets);
+  RUN_TEST(test_places_des_bonus);
+  RUN_TEST(test_bonus);
+  RUN_TEST(test_bouclier_et_reparation);
+  RUN_TEST(test_remise_sur_la_route);
   RUN_TEST(test_match);
   RUN_TEST(test_duel_pousser);
   RUN_TEST(test_duel_sortie_et_changement);

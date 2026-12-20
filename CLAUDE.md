@@ -98,7 +98,7 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   et après ; destructeur appelé à la main). Registre src/jeux/registre.cpp, un dossier par jeu src/jeux/<id>/. Le
   programme principal lit les événements et les passe au jeu (Menu = retour au menu, intercepté). Menu (lib/noyau/menu.h) :
   un jeu à la fois, nom/icône lus dans /jeux/<id>/jeu.ini et icone.raw, dernier jeu en NVS ; tous les joueurs commandent.
-  Jeux actuels : Labyrinthe, Plateau, Evasion, Pixel Road (en cours), Arene Combat, COURT-CIRCUIT, Balles, Test (ancienne démo), Reglages (écran de réglages rangé comme un jeu). Modèle de la SD dans sdcard/, icônes PNG -> .raw avec tools/png2raw.py
+  Jeux actuels : Labyrinthe, Plateau, Evasion, Pixel Road (en cours), Arene Combat, COURT-CIRCUIT, LAVE RUSH, Balles, Test (ancienne démo), Reglages (écran de réglages rangé comme un jeu). Modèle de la SD dans sdcard/, icônes PNG -> .raw avec tools/png2raw.py
 - Télécommande CyberBrick (telecommande/NOTES.md, étapes 1 à 5 faites, 2 télécommandes validées) : télécommande « bête » (telecommande/pixelled.py,
   MicroPython, état brut en ESP-NOW 50 fois/s, canal 1), interprétée dans lib/telecommande (namespace telecommande,
   testée en native : flèches du joystick gauche avec hystérésis 1200/600 et X retourné, bouton = Valider au relâchement,
@@ -251,8 +251,23 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   mesure suivante quand Partie::finProche()), dessin.h (circuit, cadres, cases, bugs ;
   assombrir() = circuit atténué derrière les grilles et les textes). Jeu src/jeux/courtcircuit/ : fond peint une fois par
   écran, voix 0 annonces, 1 pièce, 2 grillades, 3 musique
+- LAVE RUSH (étape 14 ; règles et étapes dans PLAN.md, reste l'étape 4 : sons, meilleurs scores, icône) : survie en tank
+  dans le Monde de Pixel Road. lib/laverush (namespace laverush, testée en native) : lave.h (Lave : grille de cases de
+  8 px, fenêtre de 64 x 64 cases autour du tank, cases annoncées avant de brûler ; coulées hors de l'écran codées mais
+  désactivées, COULEES dans lave.cpp), decor.h (Decor : objets des 5 x 5 cases du monde autour du joueur, une nouvelle
+  case au plus par image car objets() prend ~5 ms ; libre(), arreteObus()), combat.h (Combat : obus, mines, ennemis,
+  cœurs, caisses, armes spéciales), survie.h (Survie : tank = disque, 5 vies, depanner(), score), dessin_lave.h.
+  Ennemis : un seul réfléchit par image, au plus 4, arrivent surtout devant un joueur qui roule ; violets, verts quand ils
+  portent une caisse (chasseur = va la chercher exprès, un seul à la fois). Caisses : contenu tiré dans
+  tirerContenu() selon ce qui manque, adapté dans ouvrir() s'il ne sert à rien ; caisse dorée = lâchée par un voleur.
+  Commandes : levier vers le haut = obus ou arme spéciale, vers le bas = mine (téléphone : Valider et dé) ; dépannage =
+  bouton de la télécommande, tape sur le plateau ou BOOT, seulement après un contact. Jeu src/jeux/laverush/ : voix 0
+  armes du joueur, 1 moteur, 2 effets, 3 tirs ennemis. Dessin des mines, obus et explosions commun avec Arène Combat
+  (lib/arenecombat/dessin_armes.h), lave animée commune avec Plateau (ligneLave() de dessin_carte.h).
+  Difficulté validée en jeu par l'utilisateur : ne pas la changer sans demander
 - Toile (lib/noyau/toile.h) : Adafruit GFX sur une image RGB565 en mémoire (texte, formes) pour les jeux plein
-  écran avant envoyerImage() ; texteContour() = texte lisible sur n'importe quel fond
+  écran avant envoyerImage() ; texteContour() = texte lisible sur n'importe quel fond ;
+  flecheBord() = flèche au bord de l'écran (Pixel Road, LAVE RUSH)
 - Formats (lib/formats, namespace formats, C++ pur sans allocation, testé en native) : wav.h, melangeur.h, ini.h (LecteurIni,
   clé=valeur), niveau.h (Niveau : commentaires, en-tête largeur=… hauteur=…, puis grille texte), raw.h (images RGB565
   avec en-tête de 4 octets largeur/hauteur). Les textes sont découpés sur place : les lire avec un '\0' final

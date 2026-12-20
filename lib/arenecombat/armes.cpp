@@ -6,6 +6,7 @@
 
 #include <cmath>
 
+#include "dessin_armes.h"
 #include "tuiles.h"
 
 namespace arenecombat {
@@ -14,17 +15,11 @@ using pixelroad::DEMI_LARGEUR;
 using pixelroad::DEMI_LONGUEUR;
 
 namespace {
-constexpr uint16_t JAUNE = 0xFE85, BLANC = 0xFFFF, ORANGE = 0xFC40, ROUGE = 0xF904, SOMBRE = 0x2104, GRIS = 0x8410,
-                   VIDE = 0x4208, FOND = 0x10A3;
+constexpr uint16_t JAUNE = 0xFE85, ROUGE = 0xF904, VIDE = 0x4208, FOND = 0x10A3;
 
 bool arreteObus(const Arene& a, float x, float y) {
   const Cellule c = a.cellule(x, y);
   return c == OBJET || c == MUR || c == BARRIERE;
-}
-
-void rect(uint16_t* image, int largeur, int hauteur, int x, int y, int l, int h, uint16_t couleur) {
-  for (int j = y < 0 ? 0 : y; j < y + h && j < hauteur; j++)
-    for (int i = x < 0 ? 0 : x; i < x + l && i < largeur; i++) image[j * largeur + i] = couleur;
 }
 }  // namespace
 
@@ -204,36 +199,19 @@ void Armes::noircirFond(const Arene& a, uint16_t* fond) {
 void Armes::dessinerMines(uint16_t* image, int largeur, int hauteur, int32_t ox, int32_t oy) const {
   for (const Mine& m : posees_) {
     if (!m.active) continue;
-    const int x = (int)floorf(m.x) - ox - 2, y = (int)floorf(m.y) - oy - 2;
-    rect(image, largeur, hauteur, x + 1, y, 3, 5, SOMBRE);  // disque de 5 px
-    rect(image, largeur, hauteur, x, y + 1, 5, 3, SOMBRE);
-    // Voyant : gris en attente, puis rouge clignotant
-    const bool vif = (int)(m.age * 4) % 2 == 0;
-    rect(image, largeur, hauteur, x + 1, y + 1, 3, 3, m.age < ARMEMENT_MINE_S ? GRIS : vif ? ROUGE : 0x7800);
+    dessinerMine(image, largeur, hauteur, (int)floorf(m.x) - ox, (int)floorf(m.y) - oy, m.age, m.age >= ARMEMENT_MINE_S);
   }
 }
 
 void Armes::dessinerTirs(uint16_t* image, int largeur, int hauteur, int32_t ox, int32_t oy) const {
   for (const Obus& o : tirs_) {
     if (!o.actif) continue;
-    // Traînée derrière l'obus
-    const int tx = (int)floorf(o.x - o.vx * 0.02f) - ox, ty = (int)floorf(o.y - o.vy * 0.02f) - oy;
-    rect(image, largeur, hauteur, tx, ty, 1, 1, ORANGE);
-    const int x = (int)floorf(o.x) - ox - 1, y = (int)floorf(o.y) - oy - 1;
-    rect(image, largeur, hauteur, x - 1, y - 1, 4, 4, 0);
-    rect(image, largeur, hauteur, x, y, 2, 2, JAUNE);
+    dessinerObus(image, largeur, hauteur, (int)floorf(o.x) - ox, (int)floorf(o.y) - oy,
+                 (int)floorf(o.x - o.vx * 0.02f) - ox, (int)floorf(o.y - o.vy * 0.02f) - oy);
   }
   for (const Explosion& e : explosions_) {
     if (!e.active || e.age < 0) continue;
-    const float t = e.age / DUREE_EXPLOSION_S, r = 2 + 6 * sqrtf(t), creux = t > 0.5f ? r * (t - 0.5f) * 1.8f : 0;
-    const int cx = (int)floorf(e.x) - ox, cy = (int)floorf(e.y) - oy;
-    for (int dy = -8; dy <= 8; dy++)
-      for (int dx = -8; dx <= 8; dx++) {
-        const float d2 = (float)(dx * dx + dy * dy);
-        if (d2 > r * r || d2 < creux * creux) continue;
-        const uint16_t couleur = d2 < r * r * 0.2f ? BLANC : d2 < r * r * 0.55f ? JAUNE : t < 0.6f ? ORANGE : ROUGE;
-        rect(image, largeur, hauteur, cx + dx, cy + dy, 1, 1, couleur);
-      }
+    dessinerExplosion(image, largeur, hauteur, (int)floorf(e.x) - ox, (int)floorf(e.y) - oy, e.age / DUREE_EXPLOSION_S);
   }
 }
 
@@ -241,11 +219,11 @@ void Armes::dessinerMunitions(uint16_t* image, int largeur, int hauteur) const {
   constexpr int CADRE_L = 18, Y = 11, CADRE_H = 9;  // même largeur que dessinerScore()
   for (int k = 0; k < 2; k++) {
     const int x0 = k == 0 ? 0 : largeur - CADRE_L;
-    rect(image, largeur, hauteur, x0, Y, CADRE_L, CADRE_H, FOND);
+    remplirRect(image, largeur, hauteur, x0, Y, CADRE_L, CADRE_H, FOND);
     auto rangee = [&](int nombre, int reste, int pas, int l, int y, int h, uint16_t couleur) {
       for (int n = 0; n < nombre; n++) {
         const int x = k == 0 ? x0 + 2 + n * pas : x0 + CADRE_L - 2 - l - n * pas;
-        rect(image, largeur, hauteur, x, y, l, h, n < reste ? couleur : VIDE);
+        remplirRect(image, largeur, hauteur, x, y, l, h, n < reste ? couleur : VIDE);
       }
     };
     rangee(OBUS_PAR_MANCHE, obus_[k], 3, 2, Y + 1, 3, JAUNE);

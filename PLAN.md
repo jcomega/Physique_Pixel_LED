@@ -187,7 +187,7 @@ reprennent après.
 | `correct_answer1.wav` | 1,5 s | libre (ancien son de victoire) ; jeu Test (Valider = son suivant) |
 | `correct_answer3.wav` | 2,5 s | libre ; jeu Test |
 | `blip01.wav` | 0,5 s | libre ; jeu Test |
-| `coin01.wav` | 0,4 s | Pixel Road : pièce ramassée ; jeu Test |
+| `coin01.wav` | 0,4 s | Pixel Road : pièce ramassée ; LAVE RUSH : caisse ; jeu Test |
 | `moteur.wav` | 0,75 s | Pixel Road : moteur en boucle (voix 1), plus aigu avec la vitesse ; jeu Test : ▲ |
 | `collision.wav` | 0,34 s | Pixel Road : choc qui coûte du temps (voix 2) |
 | `test.wav` | 0,37 s | Pixel Road : dépannage (voix 2) |
@@ -214,10 +214,11 @@ Ajoutés le 2026-12-18 (CC0 ou calculés) :
 | `ennemi.wav` | Evasion : ennemi ajouté |
 | `temps.wav` | Pixel Road : bonus de temps |
 | `barriere.wav` | Arène Combat : entrée qui se ferme (chocs : `collision.wav` ; moteurs : `moteur.wav`, voix 1 et 3) |
-| `canon_a`, `touche_a`, `mine_posee`, `mine_a` | Arène Combat : tir, obus qui touche (moins fort sur le décor), mine posée, mine qui explose |
-| `mur.wav`, `detruite.wav` | Arène Combat : obus contre le décor, voiture détruite |
-| `canon_b/c.wav`, `touche_b.wav`, `mine_b.wav`, `vide.wav` | variantes pour Arène Combat, pas utilisées (`vide.wav` trop faible : son calculé à la place) |
-| `bonus.wav` | Plateau : case bonus ; Arène Combat : bonus ramassé (remise sur la route : `test.wav`, comme Pixel Road) |
+| `canon_a`, `touche_a`, `mine_posee`, `mine_a` | Arène Combat et LAVE RUSH : tir, obus qui touche (moins fort sur le décor), mine posée, mine qui explose (aussi le méga-obus) |
+| `mur.wav`, `detruite.wav` | Arène Combat et LAVE RUSH : obus contre le décor, voiture ou tank détruit |
+| `canon_b.wav` | LAVE RUSH : tir ennemi |
+| `canon_c.wav`, `touche_b.wav`, `mine_b.wav`, `vide.wav` | variantes pour Arène Combat, pas utilisées (`vide.wav` trop faible : son calculé à la place) |
+| `bonus.wav` | Plateau : case bonus ; LAVE RUSH : cœur ramassé ; Arène Combat : bonus ramassé (remise sur la route : `test.wav`, comme Pixel Road) |
 | `menu_a`, `pion_a`, `choc`, `tic` | trop faibles sur le petit haut-parleur de la table (essai du 2026-12-18) : pas utilisés |
 | `jingle_hit`, `jingle_sax`, `jingle_steel` | variantes, pas utilisées |
 
@@ -763,6 +764,26 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
       l'écran à la couleur du joueur, positions toujours visibles, dé aussi sur le bouton, son du
       dé plus fort. Ces retouches sont sur la carte, pas encore essayées en partie.
     - Reste à décider : l'effet de la lave sur un pion qu'elle recouvre.
+14. **LAVE RUSH** (règles décidées le 2026-12-20) : survie en tank dans le monde de Pixel Road,
+    envahi par la lave.
+    - Règles : chacun son tour dans le même monde, pas de limite de temps, 5 vies ; score = secondes
+      de survie + 10 par ennemi détruit. Se heurter au décor ou à un tank n'enlève rien. La lave
+      naît autour du tank et gagne du terrain de plus en plus vite (pleine vitesse à 2 min 30).
+    - Étape 1 (tank et lave) ✅ essayée. Il suffisait de rouler pour échapper à la lave : des coulées
+      hors de l'écran sont codées mais désactivées (décision : la laisser telle quelle, les ennemis
+      occupent le joueur).
+    - Étape 2 (armes et ennemis) ✅ : obus et mines d'Arène Combat, munitions qui reviennent seules ;
+      jusqu'à 4 tanks qui arrivent devant le joueur, lui coupent la route, tirent, posent des mines
+      et évitent la lave ; tank coincé remis ailleurs. Premiers réglages trop durs (6 et 8 coups
+      reçus en 51 et 71 s), adoucis puis validés : **ne plus changer la difficulté sans demander**.
+    - Étape 3 (caisses surprises, à la place des trésors et des magasins prévus) ✅ : contenu
+      découvert en roulant dessus, surtout ce qui manque ; méga-obus et mitraillette seulement dans
+      les caisses ; méchants voleurs (verts) et chasseurs de caisses ; caisse dorée « super bonus »
+      en détruisant un voleur. Idée écartée : un grappin.
+    - 2026-12-20, dernier essai : 233, 199 et 251 points en 104 à 142 s, 37 caisses dont 5 dorées,
+      ~35 images/s, aucune erreur.
+    - Étape 4 (à faire) : sons, meilleurs scores, icône et `jeu.ini` sur la microSD. À revoir aussi :
+      en début de partie, une caisse ne donne souvent que 5 points (tout est déjà plein).
 
 ### Configuration de l'écran (décidée le 2026-12-06)
 

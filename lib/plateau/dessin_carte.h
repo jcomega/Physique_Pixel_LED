@@ -14,6 +14,8 @@ constexpr uint16_t couleur565(int r, int g, int b) {
 
 // Toute l'image, bord de 1 px compris (noir)
 void dessinerCarte(uint16_t* image, const Carte& carte, uint32_t ms);
+// n pixels de lave animée à partir du point (x, y) du décor (aussi pour LAVE RUSH)
+void ligneLave(uint16_t* dest, int x, int y, int n, uint32_t ms);
 // Une case d'une seule couleur
 void remplirCase(uint16_t* image, Case c, uint16_t couleur);
 // Bord de 1 px autour du plateau (couleur du joueur dont c'est le tour)

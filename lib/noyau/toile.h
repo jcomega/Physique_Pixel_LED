@@ -19,6 +19,8 @@ class Toile : public Adafruit_GFX {
 
   // Texte entouré d'un contour d'1 px (lisible sur n'importe quel fond), taille 1 ou plus
   void texteContour(int16_t x, int16_t y, const char* texte, uint16_t couleur, uint16_t contour);
+  // Flèche au bord de l'image vers la direction (dx, dy) depuis le centre, contour noir (Pixel Road, LAVE RUSH)
+  void flecheBord(float dx, float dy, uint16_t couleur);
   // Largeur en pixels d'un texte à la taille courante
   int16_t largeurTexte(const char* texte) const;
 

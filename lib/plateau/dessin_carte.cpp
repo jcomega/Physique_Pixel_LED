@@ -38,6 +38,13 @@ inline int niveau(int s) {
 }
 }  // namespace
 
+void ligneLave(uint16_t* dest, int x, int y, int n, uint32_t ms) {
+  const uint32_t t = ms / 70;
+  const int onde = sinus(y * 2 + t) / 2;
+  for (const uint16_t* fin = dest + n; dest < fin; dest++, x++)
+    *dest = LAVE[niveau(sinus(x * 3 + onde + t) + sinus(y * 4 - x - t))];
+}
+
 void remplirCase(uint16_t* image, Case c, uint16_t couleur) {
   const int x0 = MARGE + c.x * TAILLE_CASE, y0 = MARGE + c.y * TAILLE_CASE;
   for (int y = y0; y < y0 + TAILLE_CASE; y++)
@@ -58,7 +65,7 @@ void dessinerPions(uint16_t* image, Case c, const uint16_t* couleurs, int n) {
 
 void dessinerCarte(uint16_t* image, const Carte& carte, uint32_t ms) {
   dessinerBord(image, 0);
-  const uint32_t tEau = ms / 45, tLave = ms / 70;
+  const uint32_t tEau = ms / 45;
   const bool allume = clignoteAllume(ms);
   for (int8_t j = 0; j < COTE; j++)
     for (int8_t i = 0; i < COTE; i++) {
@@ -75,10 +82,13 @@ void dessinerCarte(uint16_t* image, const Carte& carte, uint32_t ms) {
       const int x0 = MARGE + i * TAILLE_CASE, y0 = MARGE + j * TAILLE_CASE;
       for (int y = y0; y < y0 + TAILLE_CASE; y++) {
         uint16_t* p = image + y * COTE_IMAGE + x0;
+        if (t == Terrain::LAVE) {
+          ligneLave(p, x0, y, TAILLE_CASE, ms);
+          continue;
+        }
         for (int x = x0; x < x0 + TAILLE_CASE; x++, p++) {
           switch (t) {
             case Terrain::EAU: *p = EAU[niveau(sinus(x * 2 + y * 3 + tEau) + sinus(x * 3 - y * 2 - tEau / 2))]; break;
-            case Terrain::LAVE: *p = LAVE[niveau(sinus(x * 3 + sinus(y * 2 + tLave) / 2 + tLave) + sinus(y * 4 - x - tLave))]; break;
             case Terrain::TERRE: *p = TERRE[grain(x, y)]; break;
             default: *p = HERBE[grain(x, y)]; break;
           }

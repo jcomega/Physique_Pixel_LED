@@ -556,27 +556,8 @@ void JeuPixelRoad::dessinerAnnonces(int32_t ox, int32_t oy) {
 // Flèche au bord de l'écran vers la pièce la plus proche, à sa couleur, quand aucune n'est visible
 void JeuPixelRoad::dessinerFleche(int32_t ox, int32_t oy) {
   if (!cibleValide_ || piecesVisibles_ > 0 || tour_.prise(cible_.cle)) return;
-  const float cx = L / 2.0f, cy = H / 2.0f;
-  float dx = cible_.x - ox - cx, dy = cible_.y - oy - cy;
-  const float n = sqrtf(dx * dx + dy * dy);
-  if (n < 1) return;
-  dx /= n;
-  dy /= n;
-  constexpr float MARGE = 7;  // px du bord
-  const float tx = fabsf(dx) > 0.001f ? (cx - MARGE) / fabsf(dx) : 1e6f;
-  const float ty = fabsf(dy) > 0.001f ? (cy - MARGE) / fabsf(dy) : 1e6f;
-  const float t = tx < ty ? tx : ty;
-  const float px = cx + dx * t, py = cy + dy * t;
-  const float nx = -dy, ny = dx;  // perpendiculaire
-  auto triangle = [&](float pointe, float arriere, float demi, uint16_t couleur) {
-    toile_.fillTriangle((int16_t)lroundf(px + dx * pointe), (int16_t)lroundf(py + dy * pointe),
-                        (int16_t)lroundf(px - dx * arriere + nx * demi), (int16_t)lroundf(py - dy * arriere + ny * demi),
-                        (int16_t)lroundf(px - dx * arriere - nx * demi), (int16_t)lroundf(py - dy * arriere - ny * demi),
-                        couleur);
-  };
   static const uint16_t COULEURS[3] = {JAUNE, VIOLET, CYAN};
-  triangle(5.5f, 4.5f, 5, NOIR);  // contour
-  triangle(4, 3, 3.5f, COULEURS[(int)cible_.type]);
+  toile_.flecheBord(cible_.x - ox - L / 2.0f, cible_.y - oy - H / 2.0f, COULEURS[(int)cible_.type]);
 }
 
 // Police (la nuit) : patrouilles, capture (-5 s : Tour::capturer()), sirène selon la distance

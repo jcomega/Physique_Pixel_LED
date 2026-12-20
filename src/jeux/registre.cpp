@@ -7,6 +7,7 @@
 #include "courtcircuit/jeu_courtcircuit.h"
 #include "evasion/jeu_evasion.h"
 #include "labyrinthe/jeu_labyrinthe.h"
+#include "laverush/jeu_laverush.h"
 #include "menu.h"
 #include "pixelroad/jeu_pixelroad.h"
 #include "plateau/jeu_plateau.h"
@@ -19,6 +20,7 @@ const noyau::DescriptionJeu JEUX[] = {
     {"evasion", "Evasion", noyau::fabriquer<JeuEvasion>},
     {"pixelroad", "Pixel Road", noyau::fabriquer<JeuPixelRoad>},
     {"arenecombat", "Arene Combat", noyau::fabriquer<JeuAreneCombat>},
+    {"laverush", "LAVE RUSH", noyau::fabriquer<JeuLaveRush>},
     {"courtcircuit", "COURT-CIRCUIT", noyau::fabriquer<JeuCourtCircuit>},
     {"balles", "Balles", noyau::fabriquer<JeuBalles>},
     {"test", "Test", noyau::fabriquer<JeuTest>},

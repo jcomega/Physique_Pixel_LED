@@ -177,7 +177,7 @@ reprennent après.
 | Fichier | Durée | Usage |
 |---|---|---|
 | `laser1.wav` | 0,4 s | libre depuis le 2026-12-18 (ancien son des flèches) ; jeu Test |
-| `dice1.wav` | 4,1 s | lancer de dé (Plateau, Test) : seulement le début (1,5 s) |
+| `dice1.wav` | 4,1 s | lancer de dé : Test, le début (1,5 s) ; Plateau, le dé qui tombe (à partir de 2,55 s) |
 | `applause.wav` | 4,9 s | victoire : classement (Labyrinthe, Evasion, Pixel Road), partie gagnée (Plateau) |
 | `heartbeats1.wav` | 8,2 s | Evasion : ennemi lent, un coup (0,35 s) toutes les 1,5 s, écoute entre deux |
 | `heartbeats2.wav` | 7,1 s | Evasion : ennemi à vitesse moyenne, un coup toutes les 0,9 s |
@@ -217,7 +217,7 @@ Ajoutés le 2026-12-18 (CC0 ou calculés) :
 | `canon_a`, `touche_a`, `mine_posee`, `mine_a` | Arène Combat : tir, obus qui touche (moins fort sur le décor), mine posée, mine qui explose |
 | `mur.wav`, `detruite.wav` | Arène Combat : obus contre le décor, voiture détruite |
 | `canon_b/c.wav`, `touche_b.wav`, `mine_b.wav`, `vide.wav` | variantes pour Arène Combat, pas utilisées (`vide.wav` trop faible : son calculé à la place) |
-| `bonus.wav` | Arène Combat : bonus ramassé (remise sur la route : `test.wav`, comme Pixel Road) |
+| `bonus.wav` | Plateau : case bonus ; Arène Combat : bonus ramassé (remise sur la route : `test.wav`, comme Pixel Road) |
 | `menu_a`, `pion_a`, `choc`, `tic` | trop faibles sur le petit haut-parleur de la table (essai du 2026-12-18) : pas utilisés |
 | `jingle_hit`, `jingle_sax`, `jingle_steel` | variantes, pas utilisées |
 
@@ -749,6 +749,20 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
       image la plus longue 21 ms, sons et images prêts en 334 ms, 152 Ko de mémoire interne
       libre. Fond de circuit renforcé ensuite (pistes, pastilles, puces), très atténué dans
       les grilles et derrière les textes.
+13. **Plateau : carte au hasard et lave** (décidé le 2026-12-20), remplace le jeu de
+    démonstration de l'étape 7 (tailles de case au choix, parcours en serpentin).
+    - Demande : grille en plastique transparent de 14 x 14 cases de 9 px posée sur l'écran,
+      pièces et pions translucides éclairés par les cases ; décor et chemin différents à chaque
+      partie, d'un bord au bord opposé ; eau et lave animées ; la lave clignote un tour avant
+      d'arriver, naît en plusieurs endroits, s'étend dans tous les sens à chaque tour et peut
+      recouvrir le chemin, au plus un tiers du plateau ; cases bonus (relancer le dé).
+    - Choisi en codant : la lave avance quand tous les joueurs ont joué ; elle épargne le départ
+      et l'arrivée ; elle efface les bonus ; bonus en violet (l'herbe est déjà verte).
+    - ✅ 2026-12-20, essai sur la carte : ~50 images/s, aucune erreur, 11 tours à 2 joueurs en
+      3 min, lave à 57 cases sur 65. On ne savait pas qui devait jouer ni quoi faire : bord de
+      l'écran à la couleur du joueur, positions toujours visibles, dé aussi sur le bouton, son du
+      dé plus fort. Ces retouches sont sur la carte, pas encore essayées en partie.
+    - Reste à décider : l'effet de la lave sur un pion qu'elle recouvre.
 
 ### Configuration de l'écran (décidée le 2026-12-06)
 

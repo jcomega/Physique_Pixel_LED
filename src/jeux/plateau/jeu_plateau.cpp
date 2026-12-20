@@ -1,51 +1,59 @@
 #include "jeu_plateau.h"
 
-#include "dessin_plateau.h"
 #include "sons.h"
 
+using plateau::couleur565;
+
 namespace {
-const int TAILLES_PX[3] = {8, 9, 10};
-const char* const SON_PION = "/sons/pion_b.wav";  // pion posé
+const char* const SON_PION = "/sons/pion_b.wav";    // pion posé
+// dice1.wav : le dé est d'abord secoué (presque inaudible), puis tombe sur la table : on ne joue que cela
+constexpr uint32_t DEBUT_LANCER_MS = 2550, DUREE_LANCER_MS = 1150;
+const char* const SON_BONUS = "/sons/bonus.wav";    // case bonus
+
+constexpr uint32_t DELAI_APPUI_MS = 600;  // un double appui ne lance pas le dé puis confirme d'un coup
+
+constexpr uint16_t NOIR = 0, BLANC = 0xFFFF;
+constexpr uint16_t GRIS = couleur565(110, 110, 110), JAUNE = couleur565(255, 200, 0);
 
 // Couleurs des joueurs 1 à 4 (les mêmes que data/index.html) ; 0 = sans téléphone (blanc)
 const uint8_t COULEURS[noyau::Reseau::MAX_JOUEURS + 1][3] = {
     {255, 255, 255}, {255, 64, 64}, {64, 160, 255}, {64, 255, 64}, {255, 208, 0}};
+
+// Couleur d'un joueur, plus ou moins forte (0 à 255)
+uint16_t couleurJoueur(uint8_t joueur, int force = 255) {
+  const uint8_t* c = COULEURS[joueur <= noyau::Reseau::MAX_JOUEURS ? joueur : 0];
+  return couleur565(c[0] * force / 255, c[1] * force / 255, c[2] * force / 255);
+}
 }  // namespace
 
 void JeuPlateau::init(noyau::Contexte& contexte) {
   c_ = &contexte;
-  auto& g = c_->ecran->gfx();
-  depart_ = g.color565(0, 120, 30);
-  arrivee_ = g.color565(150, 110, 0);
-  blanc_ = g.color565(255, 255, 255);
-  gris_ = g.color565(90, 90, 90);
-  jaune_ = g.color565(255, 200, 0);
+  image_ = c_->arene->allouer<uint16_t>((size_t)noyau::Ecran::LARGEUR * noyau::Ecran::HAUTEUR);
+  if (!image_) {
+    Serial.println("[plateau] memoire insuffisante");
+    quitter();
+    return;
+  }
+  toile_.attacher(image_);
   noyau::sons::charger(*c_->stockage, *c_->arene, noyau::sons::VICTOIRE, sonVictoire_);
-  noyau::sons::charger(*c_->stockage, *c_->arene, noyau::sons::FLECHE, sonFleche_);
   noyau::sons::charger(*c_->stockage, *c_->arene, noyau::sons::DE, sonDe_);
+  const uint32_t debut = sonDe_.frequence * DEBUT_LANCER_MS / 1000;
+  if (debut < sonDe_.trames) {
+    sonDe_.donnees += (size_t)debut * sonDe_.canaux;
+    sonDe_.trames -= debut;
+  }
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_PION, sonPion_);
-  etat_ = Etat::ChoixTaille;
-  annoncerTaille();
+  noyau::sons::charger(*c_->stockage, *c_->arene, SON_BONUS, sonBonus_);
+  c_->reseau->texteTous("Plateau : Valider pour jouer");
 }
 
 void JeuPlateau::fin() { c_->audio->arreter(); }  // le son vient de l'arène
 
-uint16_t JeuPlateau::couleurJoueur(uint8_t joueur) const {
-  const uint8_t* c = COULEURS[joueur <= noyau::Reseau::MAX_JOUEURS ? joueur : 0];
-  return c_->ecran->gfx().color565(c[0], c[1], c[2]);
-}
-
 // ---------- Déroulement ----------
-void JeuPlateau::annoncerTaille() {
-  const plateau::Geometrie g = plateau::Geometrie::pour(TAILLES_PX[indiceTaille_]);
-  char texte[96];
-  snprintf(texte, sizeof(texte), "Plateau : cases de %d px (%d x %d) — ◀ ▶ puis Valider", TAILLES_PX[indiceTaille_],
-           g.cases, g.cases);
-  c_->reseau->texteTous(texte);
-}
-
 void JeuPlateau::nouvellePartie() {
-  geometrie_ = plateau::Geometrie::pour(TAILLES_PX[indiceTaille_]);
+  const uint32_t graine = esp_random();
+  carte_.generer(graine);
+  Serial.printf("[plateau] carte %lu : chemin de %d cases\n", (unsigned long)graine, carte_.longueur());
   // Participants : les téléphones connectés maintenant, dans l'ordre J1 -> J4
   nbParticipants_ = 0;
   for (uint8_t j = 1; j <= noyau::Reseau::MAX_JOUEURS; j++)
@@ -53,22 +61,33 @@ void JeuPlateau::nouvellePartie() {
   if (nbParticipants_ == 0) participants_[nbParticipants_++] = 0;  // sans téléphone : un joueur
   for (int& p : positions_) p = 0;
   tour_ = 0;
-  c_->reseau->texteTous("Posez vos pions sur la case verte (en bas à gauche)");
+  c_->reseau->texteTous("Posez vos pions sur la case blanche");
   commencerTour();
 }
 
-void JeuPlateau::commencerTour() {
+void JeuPlateau::commencerTour(bool bonus) {
   etat_ = Etat::Lancer;
+  debutEtat_ = millis();
   const uint8_t j = joueurDuTour();
-  if (j) c_->reseau->texte(j, "À toi ! Lance le dé");
+  if (j) c_->reseau->texte(j, bonus ? "Case bonus ! Relance le dé" : "À toi ! Lance le dé");
+}
+
+void JeuPlateau::passerA(int suivant) {
+  if (suivant <= tour_) {
+    carte_.tourDeLave();
+    Serial.printf("[plateau] lave : %d cases, %d annoncees\n", carte_.nbLave(), carte_.nbAnnoncees());
+  }
+  tour_ = suivant;
+  commencerTour();
 }
 
 void JeuPlateau::lancerDe() {
   valeurDe_ = 1 + esp_random() % 6;
-  cible_ = plateau::avancer(geometrie_, positions_[tour_], valeurDe_);
+  cible_ = carte_.avancer(positions_[tour_], valeurDe_);
   etat_ = Etat::Deplacer;
+  debutEtat_ = millis();
   c_->reseau->deTous(valeurDe_);
-  noyau::sons::jouer(*c_->audio, sonDe_, noyau::sons::DUREE_DE_MS);
+  noyau::sons::jouer(*c_->audio, sonDe_, DUREE_LANCER_MS);
   const uint8_t j = joueurDuTour();
   char texte[80];
   snprintf(texte, sizeof(texte), "J%u a fait %d", j, valeurDe_);
@@ -81,50 +100,40 @@ void JeuPlateau::lancerDe() {
 
 void JeuPlateau::confirmerPion() {
   positions_[tour_] = cible_;
-  if (plateau::estArrive(geometrie_, cible_)) {
+  if (carte_.arrive(cible_)) {
     etat_ = Etat::Gagne;
+    debutEtat_ = millis();
     char texte[64];
-    snprintf(texte, sizeof(texte), "J%u gagne ! Valider = rejouer, dé = taille", joueurDuTour());
+    snprintf(texte, sizeof(texte), "J%u gagne ! Valider = rejouer", joueurDuTour());
     c_->reseau->texteTous(texte);
     noyau::sons::jouer(*c_->audio, sonVictoire_);
     return;
   }
+  if (carte_.bonus(cible_)) {
+    noyau::sons::jouer(*c_->audio, sonBonus_);
+    commencerTour(true);  // le même joueur relance
+    return;
+  }
   noyau::sons::jouer(*c_->audio, sonPion_);
-  tour_ = (tour_ + 1) % nbParticipants_;
-  commencerTour();
+  passerA((tour_ + 1) % nbParticipants_);
 }
 
 void JeuPlateau::evenement(const noyau::Evenement& e) {
   using noyau::TypeEvenement;
   // Seul le joueur du tour joue (n'importe qui s'il n'y a pas de téléphone)
   const bool duJoueur = joueurDuTour() == 0 || e.joueur == joueurDuTour();
+  const bool valider = (e.type == TypeEvenement::Valider || e.type == TypeEvenement::Bouton) &&
+                       millis() - debutEtat_ >= DELAI_APPUI_MS;
   switch (etat_) {
-    case Etat::ChoixTaille:
-      if (e.type == TypeEvenement::Gauche || e.type == TypeEvenement::Haut) {
-        indiceTaille_ = (indiceTaille_ + 2) % 3;
-        annoncerTaille();
-        noyau::sons::jouer(*c_->audio, sonFleche_);
-      } else if (e.type == TypeEvenement::Droite || e.type == TypeEvenement::Bas) {
-        indiceTaille_ = (indiceTaille_ + 1) % 3;
-        annoncerTaille();
-        noyau::sons::jouer(*c_->audio, sonFleche_);
-      } else if (e.type == TypeEvenement::Valider || e.type == TypeEvenement::Bouton) {
-        nouvellePartie();
-      }
+    case Etat::Attente:
+    case Etat::Gagne:
+      if (valider) nouvellePartie();
       break;
     case Etat::Lancer:
-      if ((e.type == TypeEvenement::De || e.type == TypeEvenement::Bouton) && duJoueur) lancerDe();
+      if ((e.type == TypeEvenement::De || valider) && duJoueur) lancerDe();
       break;
     case Etat::Deplacer:
-      if ((e.type == TypeEvenement::Valider || e.type == TypeEvenement::Bouton) && duJoueur) confirmerPion();
-      break;
-    case Etat::Gagne:
-      if (e.type == TypeEvenement::Valider || e.type == TypeEvenement::Bouton) {
-        nouvellePartie();
-      } else if (e.type == TypeEvenement::De) {
-        etat_ = Etat::ChoixTaille;
-        annoncerTaille();
-      }
+      if (valider && duJoueur) confirmerPion();
       break;
   }
 }
@@ -136,70 +145,66 @@ void JeuPlateau::actualiser(uint32_t) {
   for (int i = 1; i < nbParticipants_; i++) {
     const int suivant = (tour_ + i) % nbParticipants_;
     if (c_->reseau->connecte(participants_[suivant])) {
-      tour_ = suivant;
-      commencerTour();
+      passerA(suivant);
       return;
     }
   }
 }
 
 // ---------- Dessin ----------
+void JeuPlateau::centrer(int16_t y, const char* texte, uint16_t couleur) {
+  toile_.texteContour((noyau::Ecran::LARGEUR - toile_.largeurTexte(texte)) / 2, y, texte, couleur, NOIR);
+}
+
 void JeuPlateau::dessiner() {
-  auto& g = c_->ecran->gfx();
-  g.setTextSize(1);
-  char texte[32];
-  if (etat_ == Etat::ChoixTaille) {
-    const int px = TAILLES_PX[indiceTaille_];
-    const plateau::Geometrie geo = plateau::Geometrie::pour(px);
-    g.setTextColor(jaune_);
-    g.setCursor(43, 8);
-    g.print("PLATEAU");
-    g.setTextColor(gris_);
-    g.setCursor(16, 28);
-    g.print("TAILLE DES CASES");
-    g.fillTriangle(14, 56, 22, 48, 22, 64, blanc_);  // ◀ 9 PX ▶
-    g.fillTriangle(113, 56, 105, 48, 105, 64, blanc_);
-    g.setTextSize(2);
-    g.setTextColor(blanc_);
-    snprintf(texte, sizeof(texte), "%d PX", px);
-    g.setCursor((noyau::Ecran::LARGEUR - (int16_t)strlen(texte) * 12) / 2, 49);
-    g.print(texte);
-    g.setTextSize(1);
-    snprintf(texte, sizeof(texte), "%d x %d CASES", geo.cases, geo.cases);
-    g.setTextColor(gris_);
-    g.setCursor((noyau::Ecran::LARGEUR - (int16_t)strlen(texte) * 6) / 2, 74);
-    g.print(texte);
-    // Aperçu : deux cases à la vraie taille, celle de droite qui clignote
-    const int16_t x0 = 64 - px, y0 = 88;
-    g.drawRect(x0, y0, 2 * px + 1, px + 1, gris_);
-    g.drawFastVLine(x0 + px, y0, px + 1, gris_);
-    if (noyau::clignoteAllume()) g.fillRect(x0 + px + 1, y0 + 1, px - 1, px - 1, blanc_);
-    g.setTextColor(gris_);
-    g.setCursor(10, 112);
-    g.print("VALIDER POUR JOUER");
+  if (!image_) return;
+  const uint32_t ms = millis();
+  if (etat_ == Etat::Attente) {
+    toile_.fillScreen(NOIR);
+    toile_.setTextSize(2);
+    centrer(24, "PLATEAU", JAUNE);
+    toile_.setTextSize(1);
+    // Joueurs connectés : un carré plein à leur couleur
+    for (uint8_t j = 1; j <= noyau::Reseau::MAX_JOUEURS; j++) {
+      const int16_t x = 64 - 42 + (j - 1) * 24;
+      if (c_->reseau->connecte(j)) toile_.fillRect(x, 58, 12, 12, couleurJoueur(j));
+      else toile_.drawRect(x, 58, 12, 12, GRIS);
+    }
+    centrer(96, "VALIDER POUR JOUER", GRIS);
+    c_->ecran->envoyerImage(image_);
     return;
   }
 
-  // Plateau : départ en vert, arrivée en or, grille à la couleur du joueur du tour
-  const plateau::Geometrie& geo = geometrie_;
-  noyau::remplirCase(*c_->ecran, geo, plateau::caseDuParcours(geo, 0), depart_);
-  noyau::remplirCase(*c_->ecran, geo, plateau::caseDuParcours(geo, plateau::derniereCase(geo)), arrivee_);
-  noyau::dessinerGrille(*c_->ecran, geo, etat_ == Etat::Gagne ? gris_ : couleurJoueur(joueurDuTour()));
-  if (etat_ == Etat::Deplacer && noyau::clignoteAllume()) {
-    noyau::remplirCase(*c_->ecran, geo, plateau::caseDuParcours(geo, cible_), couleurJoueur(joueurDuTour()));
+  plateau::dessinerCarte(image_, carte_, ms);
+  const uint8_t j = joueurDuTour();
+  // Case de chaque joueur toujours visible ; celle du joueur qui doit lancer le dé respire
+  for (int i = 0; i < nbParticipants_; i++) {
+    uint16_t couleurs[noyau::Reseau::MAX_JOUEURS];
+    int n = 0;
+    for (int k = 0; k < nbParticipants_; k++) {
+      if (positions_[k] != positions_[i]) continue;
+      const int phase = ms % 1000;
+      const bool respire = k == tour_ && etat_ == Etat::Lancer;
+      couleurs[n++] = couleurJoueur(participants_[k], respire ? 60 + 195 * abs(phase - 500) / 500 : 255);
+    }
+    plateau::dessinerPions(image_, carte_.etape(positions_[i]), couleurs, n);
   }
-  if (etat_ == Etat::Gagne) {
-    // Cadre au centre : « J2 GAGNE ! »
-    snprintf(texte, sizeof(texte), joueurDuTour() ? "J%u GAGNE !" : "GAGNE !", joueurDuTour());
-    const int16_t largeur = (int16_t)strlen(texte) * 12 + 12;
-    const int16_t x = (noyau::Ecran::LARGEUR - largeur) / 2, y = 50;
-    const uint16_t couleur = couleurJoueur(joueurDuTour());
-    g.fillRect(x, y, largeur, 26, 0);
-    g.drawRect(x, y, largeur, 26, couleur);
-    g.setTextSize(2);
-    g.setTextColor(couleur);
-    g.setCursor(x + 6, y + 6);
-    g.print(texte);
-    g.setTextSize(1);
+  // Bord à la couleur du joueur du tour : clignote tant qu'il n'a pas lancé le dé
+  if (etat_ != Etat::Lancer || plateau::clignoteAllume(ms)) plateau::dessinerBord(image_, couleurJoueur(j));
+  if (etat_ == Etat::Deplacer) {
+    // Case à atteindre : couleur du joueur / blanc (les cases annoncées clignotent en orange) ;
+    // sans téléphone : blanc / noir
+    const uint16_t repos = j ? BLANC : NOIR;
+    plateau::remplirCase(image_, carte_.etape(cible_), plateau::clignoteAllume(ms) ? couleurJoueur(j) : repos);
+  } else if (etat_ == Etat::Gagne) {
+    char texte[16];
+    snprintf(texte, sizeof(texte), j ? "J%u GAGNE !" : "GAGNE !", j);
+    toile_.setTextSize(2);
+    const int16_t largeur = toile_.largeurTexte(texte) + 12, x = (noyau::Ecran::LARGEUR - largeur) / 2;
+    toile_.fillRect(x, 50, largeur, 26, NOIR);
+    toile_.drawRect(x, 50, largeur, 26, couleurJoueur(j));
+    centrer(56, texte, couleurJoueur(j));
+    toile_.setTextSize(1);
   }
+  c_->ecran->envoyerImage(image_);
 }

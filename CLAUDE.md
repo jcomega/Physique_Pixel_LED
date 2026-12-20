@@ -124,10 +124,15 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   profondeur, graine), géométrie (cases de 8/9/10 px -> 16/14/12 cases, murs fins de 1 px aux positions bord(k)), bille
   (petits pas de 0,5 px, ne traverse jamais un mur ni un poteau, coup de pouce de 1,5 px dans les virages, rebond 0,5).
   Jeu dans src/jeux/labyrinthe/ : course chacun son tour (joueurs connectés au début de la manche), chrono, classement
-- Plateau (étape 7) : logique pure dans lib/plateau (namespace plateau, testée en native), géométrie du labyrinthe
-  (cases de 8/9/10 px) ; parcours en serpentin (case 0 en bas à gauche), avancer() bornée à la dernière case,
-  caseSousPixel(). Dessin pour tous les jeux de plateau : lib/noyau/dessin_plateau.h (dessinerGrille, remplirCase,
-  clignoteAllume 2 fois par seconde). Les pions ne sont pas détectés : la case cible clignote, le joueur confirme
+- Plateau (étape 13, remplace celui de l'étape 7) : course de vrais pions translucides sur une grille en plastique
+  transparent posée sur l'écran. lib/plateau (namespace plateau, testée en native) : plateau.h (Carte : 14 x 14 cases de
+  9 px sans traits, 1 px libre au bord ; chemin de 30 à 50 cases d'un bord au bord opposé qui ne se touche jamais, zones
+  d'eau et de terre, 4 cases bonus = relancer ; tourDeLave() à chaque tour complet : cases annoncées -> lave, foyers (4 au
+  plus), extension au hasard (AVANCE_LAVE %), au plus un tiers du plateau, jamais le départ ni l'arrivée ; pas encore
+  d'effet sur les pions), dessin_carte.h (image RGB565 ; eau et lave animées ; dessinerPions, dessinerBord). Jeu
+  src/jeux/plateau/ : bord à la couleur du joueur du tour (clignote = lancer le dé, fixe = poser le pion), case de chaque
+  joueur toujours visible, Valider ou dé pour lancer, Valider ignoré 0,6 s après chaque action ; son du dé = fin de
+  dice1.wav (le début est presque muet). Les pions ne sont pas détectés : le joueur confirme
 - Evasion (étape 9) : logique pure dans lib/evasion (namespace evasion, testée en native), réutilise lib/labyrinthe :
   terrain = 8 x 8 cases de 16 px, labyrinthe généré dont on garde 20/35/50 % des murs intérieurs (Densite PEU, MOYEN,
   BEAUCOUP : sortie toujours atteignable), centre dégagé, sortie = ouverture d'une case du bord. Murs = rectangles de

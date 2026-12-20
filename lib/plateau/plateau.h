@@ -1,37 +1,69 @@
 #pragma once
-// Plateau de jeu à cases (étape 7 du PLAN) : parcours des cases et repérage à l'écran.
-// C++ pur, sans allocation : testé sur le Mac (pio test -e native).
+// Jeu « Plateau » : la carte et la lave (C++ pur, sans allocation : testé sur le Mac).
 //
-// Le jeu ne voit pas les pions : il dessine le plateau, fait clignoter la case où poser le
-// pion, puis attend que le joueur confirme. Mêmes tailles de case que le labyrinthe
-// (8, 9 ou 10 px -> 16, 14 ou 12 cases de côté) : la géométrie est celle de lib/labyrinthe.
-//
-// Parcours en serpentin : case 0 en bas à gauche, la rangée du bas vers la droite, celle
-// du dessus vers la gauche, etc. La dernière case est sur la rangée du haut.
-#include "labyrinthe.h"
+// Plateau de 14 x 14 cases de 9 px, sans traits, avec 1 px libre tout autour (grille en plastique
+// transparent posée sur l'écran, pièces et pions translucides éclairés par les cases).
+// Carte tirée au hasard : herbe, zones de terre et d'eau, et un chemin de cases voisines qui part
+// d'un bord et finit au bord opposé (il ne se touche jamais lui-même : on voit toujours où aller).
+// Cases bonus sur le chemin : le joueur qui s'y arrête relance le dé.
+// Lave : tourDeLave() à chaque tour complet. Les cases annoncées (elles clignotent) deviennent de la
+// lave, puis les suivantes sont annoncées : nouveaux foyers n'importe où, et cases autour de la lave.
+// Elle remplace tout (chemin et bonus compris) sauf le départ et l'arrivée, et ne dépasse jamais un
+// tiers du plateau. Elle n'a pas encore d'effet sur les pions.
+// Le jeu ne voit pas les pions : il indique la case d'arrivée et attend la confirmation du joueur.
+#include <cstdint>
 
 namespace plateau {
 
-using Geometrie = labyrinthe::Geometrie;
+constexpr int COTE = 14;        // cases par côté
+constexpr int TAILLE_CASE = 9;  // px
+constexpr int MARGE = 1;        // px libres au bord
+constexpr int NB_CASES = COTE * COTE;
+constexpr int CHEMIN_MIN = 30, CHEMIN_MAX = 50;  // longueur du chemin (cases)
+constexpr int NB_BONUS = 4;
+constexpr int LAVE_MAX = NB_CASES / 3;        // lave et cases annoncées comprises
+constexpr int MAX_FOYERS = 4;                 // 2 au premier tour, puis un tous les TOURS_PAR_FOYER
+constexpr int TOURS_PAR_FOYER = 3;
+constexpr int AVANCE_LAVE = 22;               // % de chance de gagner chaque case voisine, par tour
+
+enum class Terrain : uint8_t { HERBE, TERRE, EAU, CHEMIN, BONUS, LAVE };
 
 struct Case {
-  int x = 0, y = 0;  // colonne, rangée (0 = en haut)
+  int8_t x = 0, y = 0;  // colonne, rangée (0 = en haut)
 };
+inline int indice(Case c) { return c.y * COTE + c.x; }
+inline bool dansPlateau(int x, int y) { return x >= 0 && y >= 0 && x < COTE && y < COTE; }
 
-inline int nombreCases(const Geometrie& g) { return g.cases * g.cases; }
-inline int derniereCase(const Geometrie& g) { return nombreCases(g) - 1; }
+class Carte {
+ public:
+  void generer(uint32_t graine);  // même graine = même carte (et même lave)
 
-// Case numéro k du parcours (k ramené entre 0 et la dernière case)
-Case caseDuParcours(const Geometrie& g, int k);
+  Terrain terrain(Case c) const { return cases_[indice(c)]; }
+  bool annoncee(Case c) const { return annonces_[indice(c)]; }  // lave au prochain tour
 
-// Numéro dans le parcours d'une case du plateau, -1 si elle est hors du plateau
-int numeroDuParcours(const Geometrie& g, Case c);
+  int longueur() const { return longueur_; }        // cases du chemin, départ et arrivée compris
+  int derniere() const { return longueur_ - 1; }
+  Case etape(int k) const;                          // case numéro k du chemin (k borné)
+  int avancer(int position, int pas) const;         // s'arrête sur l'arrivée si on la dépasse
+  bool arrive(int position) const { return position >= derniere(); }
+  bool bonus(int position) const { return terrain(etape(position)) == Terrain::BONUS; }
 
-// Avance de « pas » cases ; s'arrête sur la dernière case si on la dépasse
-int avancer(const Geometrie& g, int position, int pas);
-inline bool estArrive(const Geometrie& g, int position) { return position >= derniereCase(g); }
+  void tourDeLave();
+  int nbLave() const { return nbLave_; }
+  int nbAnnoncees() const { return nbAnnoncees_; }
 
-// Case sous un pixel de l'écran ; false sur un trait de la grille ou hors du plateau
-bool caseSousPixel(const Geometrie& g, int px, int py, Case& c);
+ private:
+  uint32_t hasard(uint32_t n);  // 0 à n - 1
+  void tracerChemin();
+  void poserZone(Terrain t, int taille);
+  bool annoncer(int i);
+
+  Terrain cases_[NB_CASES] = {};
+  bool annonces_[NB_CASES] = {};
+  Case chemin_[CHEMIN_MAX];
+  int longueur_ = 0;
+  int nbLave_ = 0, nbAnnoncees_ = 0, nbFoyers_ = 0, tours_ = 0;
+  uint32_t etat_ = 1;
+};
 
 }  // namespace plateau

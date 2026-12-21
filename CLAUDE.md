@@ -94,6 +94,15 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   arrière-plan (validé 2026-12-12, téléphone verrouillé compris). Vers les téléphones : texte(),
   texteTous(), deTous(). Présence « P » toutes les 2 s ; muet 6 s -> déconnecté (téléphone verrouillé). Couleurs des
   joueurs identiques dans data/index.html et src/main.cpp. Appeler entretien() environ 1 fois par seconde
+- Wi-Fi de la maison (étape 15-1, validé 2026-12-21) : noyau::ConnexionMaison (lib/noyau/connexion_maison.h), dans
+  Reseau, en plus du point d'accès. Page http://192.168.4.1/wifi (dans le programme, pas dans LittleFS) : recherche des
+  réseaux, nom et mot de passe en NVS (espace « wifimaison »), état ; reliée : http://pixelled.local (mDNS). La box
+  de la maison est réglée sur le canal 1 = Reseau::CANAL (télécommandes) ; box sur un autre canal : quittée
+  aussitôt, plus d'essai. Essais espacés de 5 s à 2 min (liaison tenue 30 s = repart de 5 s), logique dans lib/wifimaison
+  (testée en native). Hors liaison, le point d'accès revient sur le canal 1 par esp_wifi_set_config (esp_wifi_set_channel
+  refusé avec le point d'accès actif). La recherche fait décrocher les télécommandes ~2 s. La box refuse parfois les
+  premiers essais d'un nouvel appareil (codes 2 et 8) puis accepte. ESPAsyncWebServer : « /wifi » capte aussi
+  « /wifi/… », déclarer la page après ses sous-adresses. Depuis le Mac, curl vers la carte demande de sortir du bac à sable
 - Jeux : interface noyau::Jeu + Contexte (lib/noyau/jeu.h), jeu construit DANS l'arène par sa fabrique (arène vidée avant
   et après ; destructeur appelé à la main). Registre src/jeux/registre.cpp, un dossier par jeu src/jeux/<id>/. Le
   programme principal lit les événements et les passe au jeu (Menu = retour au menu, intercepté). Menu (lib/noyau/menu.h) :

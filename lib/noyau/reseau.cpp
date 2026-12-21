@@ -44,6 +44,7 @@ bool Reseau::demarrer(const char* nomWifi, const char* motDePasse, Entrees& entr
   // Point d'accès (téléphones) + station jamais connectée : la station diffuse les couleurs aux
   // télécommandes (une trame diffusée par le point d'accès porte son identifiant de réseau et les
   // télécommandes, connectées à aucun réseau, l'ignorent)
+  WiFi.setHostname("pixelled");  // nom donné à la box
   WiFi.mode(WIFI_AP_STA);
   if (!WiFi.softAP(nomWifi, motDePasse, CANAL)) return false;
   WiFi.disconnect();  // station : ne cherche aucun réseau
@@ -84,6 +85,7 @@ bool Reseau::demarrer(const char* nomWifi, const char* motDePasse, Entrees& entr
     // WS_EVT_CONNECT : rien, le téléphone s'identifie d'abord (« ID:<jeton> »)
   });
   serveur.addHandler(&ws);
+  maison_.demarrer(CANAL, serveur);  // pages /wifi, avant les fichiers de LittleFS
   if (pageOk_) {
     serveur.serveStatic("/", LittleFS, "/").setDefaultFile("index.html");
   } else {
@@ -382,6 +384,8 @@ void Reseau::appliquer(const telecommande::Sortie& s, uint8_t j) {
 }
 
 void Reseau::entretien() {
+  maison_.entretien();
+
   uint32_t recues = 0, perdues = 0;
   portENTER_CRITICAL(&verrou_);
   for (const Telecommande& t : telecommandes_) {

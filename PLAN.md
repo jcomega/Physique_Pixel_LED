@@ -785,6 +785,22 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
     - Étape 4 (à faire) : sons, meilleurs scores, icône et `jeu.ini` sur la microSD. À revoir aussi :
       en début de partie, une caisse ne donne souvent que 5 points (tout est déjà plein).
 
+15. **Carte reliée à Internet** (décidé le 2026-12-21) : mises à jour sans câble, puis plus tard
+    un assistant vocal (micros + haut-parleur) qui utilise Claude. La carte garde son point
+    d'accès PixelLED (téléphones) et ESP-NOW (télécommandes) sur le canal 1 ; solution retenue :
+    la box est réglée sur le canal 1 et la carte y reste reliée en permanence.
+    - Étape 1 (Wi-Fi de la maison) ✅ 2026-12-21 : page de configuration `/wifi`, mot de passe en
+      NVS, `pixelled.local`, box sur un autre canal refusée, essais espacés. Mesures : reliée dès
+      le premier essai au démarrage, écran toujours à 50 images/s, 139 Ko de mémoire interne libre,
+      télécommande sans pertes en plus (sauf ~2 s pendant une recherche de réseaux).
+    - Étape 1b (à faire) : journaux du port série lisibles par le Wi-Fi.
+    - Étape 2 : programme téléversé depuis le Mac par le Wi-Fi (OTA ; changement de
+      `platformio.ini` à demander), câble USB en secours.
+    - Étape 3 : fichiers de la microSD envoyés depuis le Mac (seulement ceux qui ont changé).
+    - Étape 4 : mises à jour par Internet (GitHub), jeux arrêtés.
+    - Plus tard : assistant vocal. L'API Claude ne prend ni ne rend de son : voix -> texte et
+      texte -> voix par d'autres services, sans doute via un petit serveur relais (clé d'API).
+
 ### Configuration de l'écran (décidée le 2026-12-06)
 
 | Config | Comment | Mémoire interne libre (Wi-Fi actif) | Dessin d'un écran complet | Animation `diag_wifi` | SD |

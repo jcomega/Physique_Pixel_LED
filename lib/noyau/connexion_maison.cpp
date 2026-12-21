@@ -32,6 +32,7 @@ struct Partage {
   uint8_t bssid[6] = {};  // point d'émission de la box (plusieurs possibles : répéteur, mesh)
   bool evtCoupe = false;
   uint8_t codeCoupe = 0;
+  uint32_t tRelie = 0, tCoupe = 0;  // millis() des deux événements (diagnostic des refus de la box)
   // Réponses toutes prêtes
   char etat[256] = "{}";
   char reseaux[MAX_RESEAUX * 80 + 32] = "{\"encours\":false,\"reseaux\":[]}";
@@ -195,11 +196,13 @@ void ConnexionMaison::demarrer(uint8_t canal, AsyncWebServer& serveur) {
       Verrou v;
       partage.evtRelie = true;
       partage.canalRelie = info.wifi_sta_connected.channel;
+      partage.tRelie = millis();
       memcpy(partage.bssid, info.wifi_sta_connected.bssid, 6);
     } else if (evt == ARDUINO_EVENT_WIFI_STA_DISCONNECTED) {
       Verrou v;
       partage.evtCoupe = true;
       partage.codeCoupe = info.wifi_sta_disconnected.reason;
+      partage.tCoupe = millis();
     }
   });
 
@@ -279,6 +282,7 @@ void ConnexionMaison::entretien() {
   // 1. Événements Wi-Fi reçus depuis la dernière fois
   bool evtRelie, evtCoupe, nouveau, oublier, chercher;
   uint8_t canalRelie, codeCoupe, bssid[6];
+  uint32_t tRelie, tCoupe;
   char ssid[33], mdp[65];
   {
     Verrou v;
@@ -287,6 +291,8 @@ void ConnexionMaison::entretien() {
     memcpy(bssid, partage.bssid, 6);
     evtCoupe = partage.evtCoupe;
     codeCoupe = partage.codeCoupe;
+    tRelie = partage.tRelie;
+    tCoupe = partage.tCoupe;
     nouveau = partage.nouveau;
     oublier = partage.oublier;
     chercher = partage.chercher;
@@ -295,19 +301,26 @@ void ConnexionMaison::entretien() {
     partage.evtRelie = partage.evtCoupe = partage.nouveau = partage.oublier = partage.chercher = false;
     partage.mdp[0] = '\0';
   }
-  if (evtRelie) {
+  if (evtRelie)
     journal.printf("Wi-Fi maison : associee a %02X:%02X:%02X:%02X:%02X:%02X, canal %u, signal %d dBm\n", bssid[0],
-                  bssid[1], bssid[2], bssid[3], bssid[4], bssid[5], canalRelie, WiFi.RSSI());
-    if (!suivi_.relie(canalRelie, canal_, maintenant))
-      journal.printf("Wi-Fi maison : box sur le canal %u au lieu de %u, quittee\n", canalRelie, canal_);
-  }
-  if (evtCoupe) {
-    const bool enCours = suivi_.etat() == Etat::CONNEXION || suivi_.etat() == Etat::RELIE;
-    suivi_.coupe(wifimaison::Suivi::raisonDuCode(codeCoupe), maintenant);
-    if (enCours)
-      journal.printf("Wi-Fi maison : coupe (code %u, %s), nouvel essai dans %lu s\n", codeCoupe,
-                    nomRaison(suivi_.raison()), (unsigned long)((suivi_.prochainEssai() - maintenant + 999) / 1000));
-  }
+                   bssid[1], bssid[2], bssid[3], bssid[4], bssid[5], canalRelie, WiFi.RSSI());
+  if (evtRelie && evtCoupe)
+    journal.printf("Wi-Fi maison : coupure %ld ms %s l'association%s\n", labs((long)(int32_t)(tCoupe - tRelie)),
+                   (int32_t)(tCoupe - tRelie) < 0 ? "avant" : "apres",
+                   (int32_t)(tCoupe - tRelie) < 0 ? " (essai refait par la puce)" : "");
+  wifimaison::Suivi::Evenements e;
+  e.relie = evtRelie;
+  e.canal = canalRelie;
+  e.tRelie = tRelie;
+  e.coupe = evtCoupe;
+  e.raison = wifimaison::Suivi::raisonDuCode(codeCoupe);
+  e.tCoupe = tCoupe;
+  bool coupureComptee = false;
+  if (!suivi_.traiter(e, canal_, maintenant, coupureComptee))
+    journal.printf("Wi-Fi maison : box sur le canal %u au lieu de %u, quittee\n", canalRelie, canal_);
+  if (coupureComptee)
+    journal.printf("Wi-Fi maison : coupe (code %u, %s), nouvel essai dans %lu s\n", codeCoupe,
+                   nomRaison(suivi_.raison()), (unsigned long)((suivi_.prochainEssai() - maintenant + 999) / 1000));
 
   // 2. Demandes des pages. Après un changement, la tentative attend l'entretien suivant :
   // l'événement de la déconnexion arrive entre-temps et sera ignoré (état ATTENTE)

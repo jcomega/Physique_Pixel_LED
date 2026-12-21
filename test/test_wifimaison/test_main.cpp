@@ -107,6 +107,42 @@ void test_coupure_hors_tentative_ignoree() {
   TEST_ASSERT_TRUE(s.aTenter(0));
 }
 
+// Vu le 2026-12-21 : la box refuse une première fois (coupure), la puce réessaie seule et
+// s'associe 35 ms plus tard ; les deux événements arrivent au même entretien
+void test_coupure_avant_association_ignoree() {
+  Suivi s;
+  s.configurer(true, 0);
+  TEST_ASSERT_TRUE(s.aTenter(0));
+  Suivi::Evenements e;
+  e.relie = true;
+  e.canal = 1;
+  e.tRelie = 2035;
+  e.coupe = true;
+  e.raison = Raison::AUTRE;
+  e.tCoupe = 2000;
+  bool comptee = true;
+  TEST_ASSERT_TRUE(s.traiter(e, 1, 2100, comptee));
+  TEST_ASSERT_FALSE(comptee);
+  TEST_ASSERT_EQUAL((int)Etat::RELIE, (int)s.etat());
+}
+
+void test_coupure_apres_association_comptee() {
+  Suivi s;
+  s.configurer(true, 0);
+  TEST_ASSERT_TRUE(s.aTenter(0));
+  Suivi::Evenements e;
+  e.relie = true;
+  e.canal = 1;
+  e.tRelie = 2000;
+  e.coupe = true;
+  e.raison = Raison::AUTRE;
+  e.tCoupe = 2500;
+  bool comptee = false;
+  TEST_ASSERT_TRUE(s.traiter(e, 1, 3000, comptee));
+  TEST_ASSERT_TRUE(comptee);
+  TEST_ASSERT_EQUAL((int)Etat::ATTENTE, (int)s.etat());
+}
+
 void test_raisons() {
   TEST_ASSERT_EQUAL((int)Raison::INTROUVABLE, (int)Suivi::raisonDuCode(201));
   TEST_ASSERT_EQUAL((int)Raison::MOT_DE_PASSE, (int)Suivi::raisonDuCode(15));
@@ -124,6 +160,8 @@ int main() {
   RUN_TEST(test_liaison_perdue_premier_delai);
   RUN_TEST(test_liaison_trop_courte_compte_comme_echec);
   RUN_TEST(test_coupure_hors_tentative_ignoree);
+  RUN_TEST(test_coupure_avant_association_ignoree);
+  RUN_TEST(test_coupure_apres_association_comptee);
   RUN_TEST(test_raisons);
   return UNITY_END();
 }

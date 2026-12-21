@@ -796,10 +796,13 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
     - Étape 1b (journal par le Wi-Fi) ✅ 2026-12-21 : `noyau::journal` remplace `Serial`, historique
       de 64 Ko, lu avec `nc pixelled.local 23`. Essai : mêmes lignes qu'en USB, aucune perdue, même
       pendant une liaison à la box hésitante ; LAVE RUSH ~35 images/s, télécommande 0,35 % de pertes.
-      Constaté au passage : la box refuse souvent les premiers essais (codes 2 et 8) puis accepte ;
+      Constaté au passage : la carte semblait refusée par la box (codes 2 et 8) : corrigé à l'étape 2 ;
       le menu ralentit selon l'icône du jeu affiché (34 à 50 images/s).
-    - Étape 2 : programme téléversé depuis le Mac par le Wi-Fi (OTA ; changement de
-      `platformio.ini` à demander), câble USB en secours.
+    - Étape 2 (programme par le Wi-Fi) ✅ 2026-12-21 : ArduinoOTA (`lib/noyau/mise_a_jour.h`),
+      environnement `pixel_ota`, mot de passe dans `secrets.ini` (hors de git). Essai : 1,58 Mo
+      envoyés en 22 s, redémarrage sur la nouvelle version, reliée à la box du premier coup.
+      Corrigé au passage : les refus de la box venaient de l'ordre de lecture des messages Wi-Fi.
+    - Ensuite (idée du 2026-12-21) : icône dans un coin du menu = carte reliée ou non au Wi-Fi.
     - Étape 3 : fichiers de la microSD envoyés depuis le Mac (seulement ceux qui ont changé).
     - Étape 4 : mises à jour par Internet (GitHub), jeux arrêtés.
     - Plus tard : assistant vocal. L'API Claude ne prend ni ne rend de son : voix -> texte et

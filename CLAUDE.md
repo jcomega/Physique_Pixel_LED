@@ -44,9 +44,13 @@ Animations pilotées par accéléromètre, boutons, micros.
   de la fin de l'image affichée, jusqu'à 8,3 ms à 120 Hz : on ne peut pas la supprimer, seulement l'occuper)
 
 ## Build (PlatformIO + pioarduino 55.03.37 = Arduino core 3.3.7)
-- Environnements : diag_capteurs, diag_ecran, diag_ecran_128, diag_audio, diag_sd, diag_sd_debit, diag_sd_debit_psram, diag_wifi, diag_wifi_psram, diag_couleurs, diag_couleurs_interne, diag_telecommande, pixel (projet principal), native (tests unitaires sur le Mac)
+- Environnements : pixel_ota (pixel envoyé par le Wi-Fi), diag_capteurs, diag_ecran, diag_ecran_128, diag_audio, diag_sd, diag_sd_debit, diag_sd_debit_psram, diag_wifi, diag_wifi_psram, diag_couleurs, diag_couleurs_interne, diag_telecommande, pixel (projet principal), native (tests unitaires sur le Mac)
 - Compiler : `pio run -e <env>`
 - Téléverser : `pio run -e <env> -t upload` (toujours demander avant)
+- Par le Wi-Fi (étape 15-2, validé 2026-12-21) : `pio run -e pixel_ota -t upload` (ArduinoOTA vers pixelled.local, ~22 s
+  d'envoi pour 1,6 Mo ; à lancer hors du bac à sable ; carte reliée à la box). Mot de passe dans secrets.ini (hors de git,
+  modèle secrets.ini.exemple ; sans lui, pixel et pixel_ota ne compilent pas). Le câble reste le secours : un programme qui
+  plante au démarrage ou sans MiseAJour ne se remplace plus par le Wi-Fi. La date de compilation est au démarrage du journal
 - Fichiers LittleFS (data/) : `uploadfs` ÉCHOUE sur cette carte (image presque vide trop compressée, l'USB décroche).
   Utiliser buildfs + effacement + écriture sans compression de la partie utile : commandes dans README.md (validé 2026-12-06)
 - Diagnostics matériel dans src/diagnostics/ (sélectionnés via build_src_filter) ; tests unitaires Unity dans test/ (`pio test -e native`), logique testable dans lib/
@@ -101,7 +105,8 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   aussitôt, plus d'essai. Essais espacés de 5 s à 2 min (liaison tenue 30 s = repart de 5 s), logique dans lib/wifimaison
   (testée en native). Hors liaison, le point d'accès revient sur le canal 1 par esp_wifi_set_config (esp_wifi_set_channel
   refusé avec le point d'accès actif). La recherche fait décrocher les télécommandes ~2 s. La box refuse parfois les
-  premiers essais d'un nouvel appareil (codes 2 et 8) puis accepte. ESPAsyncWebServer : « /wifi » capte aussi
+  premiers essais (code 2) et la puce réessaie seule : coupure PUIS association au même entretien, traitées dans
+  l'ordre d'arrivée (Suivi::traiter ; les lire à l'envers relançait une connexion qui cassait la vraie, code 8). ESPAsyncWebServer : « /wifi » capte aussi
   « /wifi/… », déclarer la page après ses sous-adresses. Depuis le Mac, curl vers la carte demande de sortir du bac à sable
 - Journal (étape 15-1b, validé 2026-12-21) : noyau::journal (lib/noyau/journal.h) À LA PLACE DE Serial pour tous les
   messages (journal.printf / println ; noyau::journal hors du noyau ; ES8311::sortie() pour le codec). Écrit sur le port

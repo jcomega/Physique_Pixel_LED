@@ -2,6 +2,7 @@
 
 #include "memoire_reglages.h"
 #include "sons.h"
+#include "journal.h"
 
 namespace {
 constexpr uint32_t DUREE_SECOUSSE_MS = 600;                 // affichage de « SECOUSSE ! »
@@ -25,7 +26,7 @@ void JeuReglages::init(noyau::Contexte& contexte) {
 void JeuReglages::fin() {
   if (!modifie_) return;
   const bool ok = noyau::enregistrerReglages(*c_->reglages);
-  Serial.printf("Reglages : %s\n", ok ? "enregistres" : "ECHEC de l'enregistrement");
+  noyau::journal.printf("Reglages : %s\n", ok ? "enregistres" : "ECHEC de l'enregistrement");
 }
 
 void JeuReglages::annoncer() {

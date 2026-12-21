@@ -5,6 +5,7 @@
 
 #include "dessin_voiture.h"
 #include "sons.h"
+#include "journal.h"
 
 using namespace pixelroad;
 
@@ -70,7 +71,7 @@ void JeuPixelRoad::init(noyau::Contexte& contexte) {
   image_ = c_->arene->allouer<uint16_t>((size_t)L * H);
   void* memoireTuiles = c_->arene->allouer(Tuiles::tailleMemoire(), 4);
   if (!image_ || !memoireTuiles) {
-    Serial.println("[pixelroad] arene pleine : retour au menu");
+    noyau::journal.println("[pixelroad] arene pleine : retour au menu");
     quitter();
     return;
   }
@@ -86,7 +87,7 @@ void JeuPixelRoad::init(noyau::Contexte& contexte) {
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_COLLISION, sonCollision_);
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_DEPANNAGE, sonDepannage_);
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_SIRENE, sonSirene_);
-  Serial.printf("[pixelroad] memoire : image %u Ko, tuiles %u Ko\n", (unsigned)(L * H * 2 / 1024),
+  noyau::journal.printf("[pixelroad] memoire : image %u Ko, tuiles %u Ko\n", (unsigned)(L * H * 2 / 1024),
                 (unsigned)(Tuiles::tailleMemoire() / 1024));
   nouveauMonde();
   phase_ = Phase::Choix;
@@ -106,7 +107,7 @@ void JeuPixelRoad::nouveauMonde() {
   trafic_.commencer(monde_, tour_.voiture().x, tour_.voiture().y);
   police_.commencer(monde_);
   tuiles_.vider();
-  Serial.printf("[pixelroad] monde %lu\n", (unsigned long)graine);
+  noyau::journal.printf("[pixelroad] monde %lu\n", (unsigned long)graine);
   preparerDepart();
 }
 
@@ -123,7 +124,7 @@ void JeuPixelRoad::preparerDepart() {
     for (int32_t i = ci - 1; i <= ci + 1; i++) tuiles_.exiger(i, j);
   const uint32_t duree = micros() - t0, faites = tuiles_.nbFinies() - avant;
   finiesAvant_ = tuiles_.nbFinies();
-  Serial.printf("[pixelroad] depart : %lu tuile(s) a faire sur 12, %.1f ms\n", (unsigned long)faites, duree / 1000.0f);
+  noyau::journal.printf("[pixelroad] depart : %lu tuile(s) a faire sur 12, %.1f ms\n", (unsigned long)faites, duree / 1000.0f);
 }
 
 void JeuPixelRoad::annoncerChoix() {
@@ -148,7 +149,7 @@ void JeuPixelRoad::nouvelleManche() {
     abandons_[k] = false;
   }
   indiceTour_ = 0;
-  Serial.printf("[pixelroad] manche : %d joueur(s), %s\n", nbParticipants_, parInclinaison_ ? "inclinaison" : "fleches");
+  noyau::journal.printf("[pixelroad] manche : %d joueur(s), %s\n", nbParticipants_, parInclinaison_ ? "inclinaison" : "fleches");
   commencerTour();
 }
 
@@ -188,7 +189,7 @@ void JeuPixelRoad::terminerTour(bool abandon) {
   if (abandon) snprintf(texte, sizeof(texte), "J%u : abandon", joueurDuTour());
   else snprintf(texte, sizeof(texte), "J%u : %d points (%d pièces)", joueurDuTour(), tour_.points(), tour_.pieces());
   c_->reseau->texteTous(texte);
-  Serial.printf("[pixelroad] fin du tour de J%u : %d points, %d pieces, meilleur combo %d, %.0f px%s\n", joueurDuTour(),
+  noyau::journal.printf("[pixelroad] fin du tour de J%u : %d points, %d pieces, meilleur combo %d, %.0f px%s\n", joueurDuTour(),
                 tour_.points(), tour_.pieces(), tour_.meilleurCombo(), tour_.distance(), abandon ? " (abandon)" : "");
   if (!abandon) noyau::sons::jouer(*c_->audio, sonArrivee_);
 }
@@ -220,7 +221,7 @@ void JeuPixelRoad::annoncerClassement() {
   }
   strlcat(texte, " Valider = rejouer, dé = commandes", sizeof(texte));
   c_->reseau->texteTous(texte);
-  Serial.printf("[pixelroad] %s\n", texte);
+  noyau::journal.printf("[pixelroad] %s\n", texte);
   noyau::sons::jouer(*c_->audio, sonVictoire_);  // pour le gagnant
 }
 
@@ -259,11 +260,11 @@ void JeuPixelRoad::evenement(const noyau::Evenement& e) {
         if (sonDepannage_.donnees) c_->audio->jouer(sonDepannage_, VOIX_EFFET, 1.0f);
         const Voiture& v = tour_.voiture();
         camera_.centrer(v);
-        Serial.printf("[pixelroad] depannage (%s) : x %.0f y %.0f, %.1f s restantes, %.1f ms\n", source, v.x, v.y,
+        noyau::journal.printf("[pixelroad] depannage (%s) : x %.0f y %.0f, %.1f s restantes, %.1f ms\n", source, v.x, v.y,
                       tour_.temps(), duree / 1000.0f);
       } else {
         // Refusé : pas de choc récent, et loin du dernier choc (tape involontaire en roulant)
-        Serial.printf("[pixelroad] depannage refuse (%s) : pas de choc depuis %.0f s ni a moins de %.0f px\n",
+        noyau::journal.printf("[pixelroad] depannage refuse (%s) : pas de choc depuis %.0f s ni a moins de %.0f px\n",
                       source, DEPANNAGE_APRES_CONTACT_S, DEPANNAGE_PRES_DU_CHOC);
       }
       break;
@@ -381,7 +382,7 @@ void JeuPixelRoad::actualiser(uint32_t dtMs) {
         char message[64];
         snprintf(message, sizeof(message), "%s : arrêté par la police (-%d s)", texte, (int)PENALITE_POLICE_S);
         c_->reseau->texteTous(message);
-        Serial.printf("[pixelroad] capture par la police : %.1f s restantes\n", tour_.temps());
+        noyau::journal.printf("[pixelroad] capture par la police : %.1f s restantes\n", tour_.temps());
       }
       chercherPiece();
       if (tour_.etat() == Etat::FINI) {
@@ -739,7 +740,7 @@ void JeuPixelRoad::journal() {
   if (maintenant - debutMesure_ < PERIODE_JOURNAL_MS || nbImages_ == 0) return;
   const uint32_t finies = tuiles_.nbFinies() - finiesAvant_;
   const Voiture& v = tour_.voiture();
-  Serial.printf(
+  noyau::journal.printf(
       "[pixelroad] tuiles : %lu faites, %.1f ms chacune, %.1f ms/image (max %.1f) dont urgences %lu (%.1f ms) | "
       "assemblage %.2f ms, envoi %.1f ms, fleche %.2f ms max | trafic %d voitures, %.2f ms/image (max %.1f) | "
       "police %d, %.2f ms/image (max %.1f) | "

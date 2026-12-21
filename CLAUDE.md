@@ -103,6 +103,14 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   refusé avec le point d'accès actif). La recherche fait décrocher les télécommandes ~2 s. La box refuse parfois les
   premiers essais d'un nouvel appareil (codes 2 et 8) puis accepte. ESPAsyncWebServer : « /wifi » capte aussi
   « /wifi/… », déclarer la page après ses sous-adresses. Depuis le Mac, curl vers la carte demande de sortir du bac à sable
+- Journal (étape 15-1b, validé 2026-12-21) : noyau::journal (lib/noyau/journal.h) À LA PLACE DE Serial pour tous les
+  messages (journal.printf / println ; noyau::journal hors du noyau ; ES8311::sortie() pour le codec). Écrit sur le port
+  série et garde 64 Ko en PSRAM, lignes numérotées « #n » ; lecture par le Wi-Fi : nc pixelled.local 23 (2 lecteurs,
+  historique envoyé à la connexion, « #journal <id> » change à chaque démarrage). Messages ESP-IDF (ESP_LOG) inclus ;
+  lignes [I][…] d'Arduino et démarrage de la puce : port série seulement. Pas d'écriture en interruption ni sous
+  portENTER_CRITICAL. Mesuré : rien de plus en images/s, aucune ligne perdue par rapport à l'USB
+- Menu : vitesse selon le jeu affiché (icône agrandie dessinée case par case, ou carré plein sans icône) : 34 à 50
+  images/s, constaté le 2026-12-21, pas encore amélioré
 - Jeux : interface noyau::Jeu + Contexte (lib/noyau/jeu.h), jeu construit DANS l'arène par sa fabrique (arène vidée avant
   et après ; destructeur appelé à la main). Registre src/jeux/registre.cpp, un dossier par jeu src/jeux/<id>/. Le
   programme principal lit les événements et les passe au jeu (Menu = retour au menu, intercepté). Menu (lib/noyau/menu.h) :

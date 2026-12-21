@@ -22,6 +22,7 @@
 #include "reseau.h"
 #include "sons.h"
 #include "stockage.h"
+#include "journal.h"
 
 constexpr size_t TAILLE_ARENE = 8 * 1024 * 1024;  // 8 Mo de PSRAM pour les jeux
 const char* const WIFI_NOM = "PixelLED";
@@ -42,7 +43,7 @@ noyau::Son sonFlecheMenu;   // sons::FLECHE, chargé dans l'arène à chaque ret
 int indiceJeu = -1;
 
 void afficherMemoire() {
-  Serial.printf("Memoire interne libre %u o (min %u o), PSRAM libre %u o, arene %u o (pic %u o)\n",
+  noyau::journal.printf("Memoire interne libre %u o (min %u o), PSRAM libre %u o, arene %u o (pic %u o)\n",
                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
                 (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL),
                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM), (unsigned)arene.utilise(),
@@ -55,7 +56,7 @@ void entrerMenu() {
   arene.vider();  // noms et icônes du menu rechargés dans l'arène
   menu.preparer(JEUX, NB_JEUX, stockage, arene, reseau);
   noyau::sons::charger(stockage, arene, noyau::sons::FLECHE, sonFlecheMenu);
-  Serial.println("Menu");
+  noyau::journal.println("Menu");
 }
 
 void lancerJeu(int indice) {
@@ -72,19 +73,19 @@ void lancerJeu(int indice) {
   stockage.dossierJeu(dossier);
   jeu = description.fabriquer(arene);
   if (!jeu) {
-    Serial.printf("Jeu %s : ECHEC (arene pleine)\n", description.id);
+    noyau::journal.printf("Jeu %s : ECHEC (arene pleine)\n", description.id);
     entrerMenu();
     return;
   }
   indiceJeu = indice;
   reseau.texteTous(texte);
   jeu->init(contexte);
-  Serial.printf("Jeu %s lance\n", description.id);
+  noyau::journal.printf("Jeu %s lance\n", description.id);
   afficherMemoire();
 }
 
 void quitterJeu() {
-  Serial.printf("Jeu %s quitte\n", JEUX[indiceJeu].id);
+  noyau::journal.printf("Jeu %s quitte\n", JEUX[indiceJeu].id);
   jeu->fin();
   jeu->~Jeu();  // construit dans l'arène : destructeur appelé à la main, mémoire rendue par vider()
   jeu = nullptr;
@@ -96,18 +97,19 @@ void quitterJeu() {
 void setup() {
   Serial.begin(115200);
   delay(1000);
-  Serial.printf("=== Pixel LED (ecran %u bits, tampons en %s) ===\n", noyau::Ecran::COULEUR_BITS,
+  noyau::journal.demarrer();  // messages aussi gardés pour le Wi-Fi (lus avec : nc pixelled.local 23)
+  noyau::journal.printf("=== Pixel LED (ecran %u bits, tampons en %s) ===\n", noyau::Ecran::COULEUR_BITS,
                 noyau::Ecran::TAMPONS_EN_PSRAM ? "PSRAM" : "memoire interne");
 
   // La SD doit être montée AVANT l'écran ; sans carte, le programme continue
   if (stockage.monter(PIN_SD_CLK, PIN_SD_CMD, PIN_SD_D0)) {
-    Serial.printf("SD : montee, %u Go\n", (unsigned)((stockage.tailleCarte() + 500000000ULL) / 1000000000ULL));
+    noyau::journal.printf("SD : montee, %u Go\n", (unsigned)((stockage.tailleCarte() + 500000000ULL) / 1000000000ULL));
   } else {
-    Serial.println("SD : absente ou illisible (le programme continue sans)");
+    noyau::journal.println("SD : absente ou illisible (le programme continue sans)");
   }
 
   noyau::chargerReglages(reglagesGeneraux);
-  Serial.printf("Reglages : luminosite %u, volume %u, sensibilite %.1f, secousse %.2f g\n",
+  noyau::journal.printf("Reglages : luminosite %u, volume %u, sensibilite %.1f, secousse %.2f g\n",
                 reglagesGeneraux.luminosite(), reglagesGeneraux.volume(), reglagesGeneraux.sensibilite(),
                 reglagesGeneraux.seuilSecousse());
 
@@ -115,15 +117,15 @@ void setup() {
                                            HUB75_B2, HUB75_A,   HUB75_B,  HUB75_C,  HUB75_D,
                                            HUB75_E,  HUB75_LAT, HUB75_OE, HUB75_CLK};  // ordre imposé
   if (!ecran.demarrer(broches, reglagesGeneraux.luminosite())) {
-    Serial.println("ECHEC du demarrage de l'ecran");
+    noyau::journal.println("ECHEC du demarrage de l'ecran");
     while (true) delay(1000);
   }
 
   arene.initialiser(heap_caps_malloc(TAILLE_ARENE, MALLOC_CAP_SPIRAM), TAILLE_ARENE);  // une seule fois
-  Serial.printf("Arene : %s\n", arene.estPrete() ? "8 Mo reserves en PSRAM" : "ECHEC");
+  noyau::journal.printf("Arene : %s\n", arene.estPrete() ? "8 Mo reserves en PSRAM" : "ECHEC");
 
   const bool entreesOk = entrees.demarrer(PIN_I2C_SDA, PIN_I2C_SCL, PIN_BTN_BOOT);
-  Serial.printf("Entrees : %s, accelerometre %s\n", entreesOk ? "demarrees" : "ECHEC",
+  noyau::journal.printf("Entrees : %s, accelerometre %s\n", entreesOk ? "demarrees" : "ECHEC",
                 entrees.accelerometreOk() ? "OK" : "ABSENT");
 
   entrees.seuilSecousse(reglagesGeneraux.seuilSecousse());
@@ -132,14 +134,15 @@ void setup() {
   const noyau::BrochesAudio brochesAudio = {PIN_I2S_MCLK, PIN_I2S_BCLK, PIN_I2S_WS,
                                             PIN_I2S_DOUT, PIN_I2S_DIN,  PIN_PA_EN};
   const bool audioOk = audio.demarrer(brochesAudio, ADDR_ES8311, ADDR_ES7210, stockage, reglagesGeneraux.volume());
-  Serial.printf("Audio : %s, haut-parleur %s, micros %s\n", audioOk ? "demarre" : "ECHEC",
+  noyau::journal.printf("Audio : %s, haut-parleur %s, micros %s\n", audioOk ? "demarre" : "ECHEC",
                 audio.hautParleurOk() ? "OK" : "ECHEC", audio.microsOk() ? "OK" : "ECHEC");
 
   const bool wifiOk = reseau.demarrer(WIFI_NOM, WIFI_MDP, entrees);
-  Serial.printf("Reseau : Wi-Fi %s (%s / %s), http://%s, page %s\n", wifiOk ? "demarre" : "ECHEC", WIFI_NOM,
+  noyau::journal.printf("Reseau : Wi-Fi %s (%s / %s), http://%s, page %s\n", wifiOk ? "demarre" : "ECHEC", WIFI_NOM,
                 WIFI_MDP, reseau.adresse().toString().c_str(), reseau.pageOk() ? "OK" : "ABSENTE (voir README)");
+  noyau::journal.ecouter(23);
 
-  Serial.printf("%u jeu(x) compile(s)\n", (unsigned)NB_JEUX);
+  noyau::journal.printf("%u jeu(x) compile(s)\n", (unsigned)NB_JEUX);
   entrerMenu();
   afficherMemoire();
 }
@@ -160,7 +163,7 @@ void loop() {
 
   noyau::Evenement e;
   while (entrees.prochain(e)) {
-    Serial.printf("Evenement : %s (joueur %u)\n", noyau::Entrees::nom(e.type), e.joueur);
+    noyau::journal.printf("Evenement : %s (joueur %u)\n", noyau::Entrees::nom(e.type), e.joueur);
     if (e.type == noyau::TypeEvenement::Menu) {
       if (jeu) quitterJeu();  // demandé (et confirmé) depuis un téléphone
     } else if (jeu) {
@@ -198,7 +201,7 @@ void loop() {
   nbImages++;
   if (maintenant - debutMesure >= 2000) {
     const noyau::Inclinaison incl = entrees.inclinaison();
-    Serial.printf("[%s] %.1f images/s, max %lu ms, %lu > 33 ms, calcul %.1f ms (max %.1f), dessin %.1f ms, bascule %.1f ms | roulis %.1f, tangage %.1f | %u joueur(s) | ",
+    noyau::journal.printf("[%s] %.1f images/s, max %lu ms, %lu > 33 ms, calcul %.1f ms (max %.1f), dessin %.1f ms, bascule %.1f ms | roulis %.1f, tangage %.1f | %u joueur(s) | ",
                   jeu ? JEUX[indiceJeu].id : "menu", nbImages * 1000.0f / (maintenant - debutMesure),
                   (unsigned long)imageMax, (unsigned long)nbLentes, dureeCalcul / 1000.0f / nbImages, calculMax / 1000.0f,
                   dureeDessin / 1000.0f / nbImages, dureeBascule / 1000.0f / nbImages, incl.roulis,

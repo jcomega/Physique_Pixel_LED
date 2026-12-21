@@ -8,6 +8,7 @@
 #include "es8311.h"
 #include "melangeur.h"
 #include "wav.h"
+#include "journal.h"
 
 namespace noyau {
 
@@ -75,6 +76,7 @@ bool Audio::demarrer(const BrochesAudio& broches, uint8_t adresseHp, uint8_t adr
   if (!i2s.begin(I2S_MODE_STD, FREQUENCE, I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO)) return false;
 
   static ES8311 instanceHp(adresseHp);
+  instanceHp.sortie(journal);  // messages de surveillance aussi par le Wi-Fi
   static ES7210 instanceMicros(adresseMicros);
   hautParleur = &instanceHp;
   micros = &instanceMicros;
@@ -220,7 +222,7 @@ void Audio::boucle() {
     fs::File f = stockage_->ouvrir(chemin);
     formats::InfoWav info;
     if (!analyserFichier(f, info)) {
-      Serial.printf("Audio : %s absent ou format non pris en charge (WAV PCM 16 bits attendu)\n", chemin);
+      journal.printf("Audio : %s absent ou format non pris en charge (WAV PCM 16 bits attendu)\n", chemin);
       if (f) f.close();
       terminerLecture(true);
       return;
@@ -319,8 +321,8 @@ void Audio::boucle() {
     if (!hautParleurOk_ || millis() - dernierControle < PERIODE_SURVEILLANCE_MS) return;
     dernierControle = millis();
     const auto reponse = hautParleur->surveiller();
-    if (reponse == ES8311::Controle::REPARE) Serial.printf("Audio : codec repare en %lu ms\n", (unsigned long)(millis() - dernierControle));
-    else if (reponse != derniereReponse && reponse == ES8311::Controle::ECHEC) Serial.println("Audio : codec muet ou reparation ratee");
+    if (reponse == ES8311::Controle::REPARE) journal.printf("Audio : codec repare en %lu ms\n", (unsigned long)(millis() - dernierControle));
+    else if (reponse != derniereReponse && reponse == ES8311::Controle::ECHEC) journal.println("Audio : codec muet ou reparation ratee");
     derniereReponse = reponse;
   };
 

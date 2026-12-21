@@ -5,6 +5,7 @@
 
 #include "dessin_voiture.h"
 #include "sons.h"
+#include "journal.h"
 
 using namespace pixelroad;
 using namespace arenecombat;
@@ -57,14 +58,14 @@ void JeuAreneCombat::init(noyau::Contexte& contexte) {
   for (auto& f : fonds_) f = c_->arene->allouer<uint16_t>((size_t)COTE_ARENE * COTE_ARENE);
   void* memoireTuiles = c_->arene->allouer(Tuiles::tailleMemoire(), 4);
   if (!image_ || !fonds_[0] || !fonds_[1] || !memoireTuiles) {
-    Serial.println("[arenecombat] arene pleine : retour au menu");
+    noyau::journal.println("[arenecombat] arene pleine : retour au menu");
     image_ = nullptr;
     quitter();
     return;
   }
   toile_.attacher(image_);
   tuiles_.initialiser(&monde_, memoireTuiles);
-  Serial.printf("[arenecombat] memoire : image %u Ko, fonds 2 x %u Ko, tuiles %u Ko\n", (unsigned)(L * H * 2 / 1024),
+  noyau::journal.printf("[arenecombat] memoire : image %u Ko, fonds 2 x %u Ko, tuiles %u Ko\n", (unsigned)(L * H * 2 / 1024),
                 (unsigned)(COTE_ARENE * COTE_ARENE * 2 / 1024), (unsigned)(Tuiles::tailleMemoire() / 1024));
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_MOTEUR, sonMoteur_);
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_CHOC, sonChoc_);
@@ -117,7 +118,7 @@ void JeuAreneCombat::nouvellePartie() {
   phase_ = Phase::Attente;
   for (uint8_t voix : VOIX_MOTEURS) c_->audio->arreterVoix(voix);
   choisirJoueurs();
-  Serial.printf("[arenecombat] monde %lu : premiere arene en %.0f ms%s\n", (unsigned long)graine_,
+  noyau::journal.printf("[arenecombat] monde %lu : premiere arene en %.0f ms%s\n", (unsigned long)graine_,
                 (micros() - t0) / 1000.0f, arenes_[0].piste ? " (piste)" : "");
   c_->reseau->texteTous("ARENE COMBAT : 2 joueurs, Valider pour jouer");
 }
@@ -193,7 +194,7 @@ void JeuAreneCombat::preparerSuivante(uint32_t budgetUs) {
   usSuivante_ += us;
   imagesSuivante_++;
   if (suivante_ == Suivante::Prete)
-    Serial.printf("[arenecombat] arene %d prete : %.1f ms de calcul sur %lu images (%.1f s)%s\n", a.numero,
+    noyau::journal.printf("[arenecombat] arene %d prete : %.1f ms de calcul sur %lu images (%.1f s)%s\n", a.numero,
                   usSuivante_ / 1000.0f, (unsigned long)imagesSuivante_, (millis() - debutSuivante_) / 1000.0f,
                   a.piste ? ", piste" : "");
 }
@@ -214,7 +215,7 @@ void JeuAreneCombat::changerArene() {
   armes_.vider();
   duel_.changerArene(arenes_[courante_]);
   bonus_.placer(duel_, graine_);
-  Serial.printf("[arenecombat] arene %d : J%u %s\n", arenes_[courante_].numero, joueurs_[fuyard >= 0 ? fuyard : 0],
+  noyau::journal.printf("[arenecombat] arene %d : J%u %s\n", arenes_[courante_].numero, joueurs_[fuyard >= 0 ? fuyard : 0],
                 suivi ? "suivi" : "pas suivi a temps");
 }
 
@@ -224,7 +225,7 @@ void JeuAreneCombat::glisserVersSuivante() {
     finirSuivante();
     const uint32_t us = micros() - t0;
     if (us > usChangementMax_) usChangementMax_ = us;
-    Serial.printf("[arenecombat] suivante finie d'un coup : %.1f ms\n", us / 1000.0f);
+    noyau::journal.printf("[arenecombat] suivante finie d'un coup : %.1f ms\n", us / 1000.0f);
   }
   ancienne_ = courante_;
   courante_ = 1 - courante_;
@@ -253,7 +254,7 @@ void JeuAreneCombat::finirManche() {
   snprintf(texte, sizeof(texte), "J%u gagne %s : %d a %d", joueurs_[g], match_.gagnantMatch() >= 0 ? "le match" : "la manche",
            match_.manches(0), match_.manches(1));
   c_->reseau->texteTous(texte);
-  Serial.printf("[arenecombat] %s\n", texte);
+  noyau::journal.printf("[arenecombat] %s\n", texte);
 }
 
 // Nouvelle manche dans l'arène suivante, voitures aux places de départ
@@ -299,7 +300,7 @@ void JeuAreneCombat::evenement(const noyau::Evenement& e) {
     char texte[96];
     snprintf(texte, sizeof(texte), "C'est parti : J%u contre J%u ! Sortie = chevrons jaunes", joueurs_[0], joueurs_[1]);
     c_->reseau->texteTous(texte);
-    Serial.printf("[arenecombat] partie : J%u contre J%u\n", joueurs_[0], joueurs_[1]);
+    noyau::journal.printf("[arenecombat] partie : J%u contre J%u\n", joueurs_[0], joueurs_[1]);
   }
 }
 
@@ -335,7 +336,7 @@ void JeuAreneCombat::depanner(int k) {
   Place mines[Armes::MAX_MINES];
   const uint32_t t0 = micros();
   const bool fait = duel_.depanner(k, mines, armes_.minesPosees(mines));
-  Serial.printf("[arenecombat] J%u remise sur la route %s (%.1f ms)\n", joueurs_[k], fait ? "faite" : "refusee",
+  noyau::journal.printf("[arenecombat] J%u remise sur la route %s (%.1f ms)\n", joueurs_[k], fait ? "faite" : "refusee",
                 (micros() - t0) / 1000.0f);
   if (!fait) return;
   traces_[k].oublier();
@@ -352,7 +353,7 @@ void JeuAreneCombat::ramasser() {
     else if (type == TypeBonus::REPARATION) match_.reparer(k);
     else match_.proteger(k);
     if (sonBonus_.donnees) c_->audio->jouer(sonBonus_, VOIX_ARME, 0.8f);
-    Serial.printf("[arenecombat] J%u prend un bonus : %s (%d vie(s), %d obus, %d mine(s))\n", joueurs_[k],
+    noyau::journal.printf("[arenecombat] J%u prend un bonus : %s (%d vie(s), %d obus, %d mine(s))\n", joueurs_[k],
                   NOMS[(int)type], match_.vies(k), armes_.obus(k), armes_.mines(k));
   }
 }
@@ -365,7 +366,7 @@ void JeuAreneCombat::utiliser(int k, bool canon) {
   }
   const noyau::Son& son = canon ? sonCanon_ : sonPosee_;
   if (son.donnees) c_->audio->jouer(son, VOIX_ARME, 0.9f);
-  Serial.printf("[arenecombat] J%u %s : reste %d obus, %d mine(s)\n", joueurs_[k], canon ? "tire" : "pose une mine",
+  noyau::journal.printf("[arenecombat] J%u %s : reste %d obus, %d mine(s)\n", joueurs_[k], canon ? "tire" : "pose une mine",
                 armes_.obus(k), armes_.mines(k));
 }
 
@@ -408,7 +409,7 @@ void JeuAreneCombat::actualiser(uint32_t dtMs) {
   temps_ += dt;
   attente_ += dt;
   if (phase_ != Phase::Attente && (!c_->reseau->connecte(joueurs_[0]) || !c_->reseau->connecte(joueurs_[1]))) {
-    Serial.println("[arenecombat] joueur deconnecte : retour a l'attente");
+    noyau::journal.println("[arenecombat] joueur deconnecte : retour a l'attente");
     nouvellePartie();
   }
   if (phase_ != Phase::Attente)
@@ -448,7 +449,7 @@ void JeuAreneCombat::actualiser(uint32_t dtMs) {
       usDuel_ += micros() - t0;
       reglerMoteurs(commandes);
       if (duel_.evenements() & EVT_CHOC) {
-        Serial.printf("[arenecombat] choc entre les voitures : %.0f px/s\n", duel_.vitesseChoc());
+        noyau::journal.printf("[arenecombat] choc entre les voitures : %.0f px/s\n", duel_.vitesseChoc());
         if (sonChoc_.donnees) c_->audio->jouer(sonChoc_, VOIX_CHOC, 1.0f);
       }
       match_.actualiser(dt);
@@ -463,9 +464,9 @@ void JeuAreneCombat::actualiser(uint32_t dtMs) {
         c_->audio->jouer(sonMur_, VOIX_EXPLOSION, 0.7f);
       for (int k = 0; k < 2; k++) {
         if (!(touchees & (1 << k))) continue;
-        if (match_.bouclier(k)) Serial.printf("[arenecombat] J%u : coup arrete par le bouclier\n", joueurs_[k]);
+        if (match_.bouclier(k)) noyau::journal.printf("[arenecombat] J%u : coup arrete par le bouclier\n", joueurs_[k]);
         if (match_.toucher(k))
-          Serial.printf("[arenecombat] J%u touche (%s) : %d vie(s)\n", joueurs_[k], evt & EVT_MINE ? "mine" : "obus",
+          noyau::journal.printf("[arenecombat] J%u touche (%s) : %d vie(s)\n", joueurs_[k], evt & EVT_MINE ? "mine" : "obus",
                         match_.vies(k));
       }
       if (match_.gagnantManche() >= 0) {
@@ -479,7 +480,7 @@ void JeuAreneCombat::actualiser(uint32_t dtMs) {
         char texte[80];
         snprintf(texte, sizeof(texte), "J%u s'enfuit ! J%u : %d s pour le suivre", f, p, (int)DELAI_POURSUITE_S);
         c_->reseau->texteTous(texte);
-        Serial.printf("[arenecombat] J%u sort de l'arene %d\n", f, arenes_[courante_].numero);
+        noyau::journal.printf("[arenecombat] J%u sort de l'arene %d\n", f, arenes_[courante_].numero);
       }
       if (duel_.changementDemande()) changerArene();
       break;
@@ -627,7 +628,7 @@ void JeuAreneCombat::journal() {
   const uint32_t maintenant = millis();
   if (maintenant - debutMesure_ < PERIODE_JOURNAL_MS || nbImages_ == 0) return;
   const float secondes = (maintenant - debutMesure_) / 1000.0f;
-  Serial.printf(
+  noyau::journal.printf(
       "[arenecombat] %.1f images/s | assemblage %.2f ms, envoi %.1f ms, duel %.2f ms | suivante (%s) %.2f ms/image "
       "(max %.1f) | changement force max %.1f ms | arene %d\n",
       nbImages_ / secondes, usAssemblage_ / 1000.0f / nbImages_, usEnvoi_ / 1000.0f / nbImages_,

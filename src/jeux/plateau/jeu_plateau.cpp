@@ -1,6 +1,7 @@
 #include "jeu_plateau.h"
 
 #include "sons.h"
+#include "journal.h"
 
 using plateau::couleur565;
 
@@ -30,7 +31,7 @@ void JeuPlateau::init(noyau::Contexte& contexte) {
   c_ = &contexte;
   image_ = c_->arene->allouer<uint16_t>((size_t)noyau::Ecran::LARGEUR * noyau::Ecran::HAUTEUR);
   if (!image_) {
-    Serial.println("[plateau] memoire insuffisante");
+    noyau::journal.println("[plateau] memoire insuffisante");
     quitter();
     return;
   }
@@ -53,7 +54,7 @@ void JeuPlateau::fin() { c_->audio->arreter(); }  // le son vient de l'arène
 void JeuPlateau::nouvellePartie() {
   const uint32_t graine = esp_random();
   carte_.generer(graine);
-  Serial.printf("[plateau] carte %lu : chemin de %d cases\n", (unsigned long)graine, carte_.longueur());
+  noyau::journal.printf("[plateau] carte %lu : chemin de %d cases\n", (unsigned long)graine, carte_.longueur());
   // Participants : les téléphones connectés maintenant, dans l'ordre J1 -> J4
   nbParticipants_ = 0;
   for (uint8_t j = 1; j <= noyau::Reseau::MAX_JOUEURS; j++)
@@ -75,7 +76,7 @@ void JeuPlateau::commencerTour(bool bonus) {
 void JeuPlateau::passerA(int suivant) {
   if (suivant <= tour_) {
     carte_.tourDeLave();
-    Serial.printf("[plateau] lave : %d cases, %d annoncees\n", carte_.nbLave(), carte_.nbAnnoncees());
+    noyau::journal.printf("[plateau] lave : %d cases, %d annoncees\n", carte_.nbLave(), carte_.nbAnnoncees());
   }
   tour_ = suivant;
   commencerTour();

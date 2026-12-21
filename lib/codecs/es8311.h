@@ -19,8 +19,11 @@ public:
   // port série et réinitialise la puce et vérifie en relisant. ~2 ms si tout va bien.
   enum class Controle : uint8_t { INTACT, REPARE, ECHEC };  // ECHEC : puce muette ou réparation ratée
   Controle surveiller();
+  // Sortie des messages de surveillance (Serial par défaut ; le programme y met son journal)
+  void sortie(Print& p) { _sortie = &p; }
 
 private:
+  Print* _sortie = &Serial;
   bool ecrire(uint8_t reg, uint8_t val);
   uint8_t lire(uint8_t reg);
   bool lire(uint8_t reg, uint8_t &valeur);  // false : pas de réponse

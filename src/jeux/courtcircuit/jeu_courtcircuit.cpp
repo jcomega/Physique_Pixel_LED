@@ -1,4 +1,5 @@
 #include "jeu_courtcircuit.h"
+#include "journal.h"
 
 #include <string.h>
 
@@ -43,7 +44,7 @@ void JeuCourtCircuit::init(noyau::Contexte& contexte) {
   image_ = c_->arene->allouer<uint16_t>((size_t)L * H);
   fond_ = c_->arene->allouer<uint16_t>((size_t)L * H);
   if (!image_ || !fond_) {
-    Serial.println("[courtcircuit] arene pleine : retour au menu");
+    noyau::journal.println("[courtcircuit] arene pleine : retour au menu");
     image_ = nullptr;
     quitter();
     return;
@@ -66,10 +67,10 @@ void JeuCourtCircuit::init(noyau::Contexte& contexte) {
   ordre_[2] = neon ? Morceau::RETRO : Morceau::NEON;
   for (Morceau m : ordre_) {
     tampons_[(int)m] = c_->arene->allouer<int16_t>(tramesMorceau(m));
-    if (!tampons_[(int)m]) Serial.println("[courtcircuit] arene pleine : une musique en moins");
+    if (!tampons_[(int)m]) noyau::journal.println("[courtcircuit] arene pleine : une musique en moins");
   }
   debutCalcul_ = millis();
-  Serial.printf("[courtcircuit] sons et images prets en %lu ms\n", (unsigned long)(millis() - t0));
+  noyau::journal.printf("[courtcircuit] sons et images prets en %lu ms\n", (unsigned long)(millis() - t0));
   choisirJoueurs();
   if (joueurs_[1]) nb_ = 2;
   allerAuChoix();
@@ -106,7 +107,7 @@ void JeuCourtCircuit::suivreMusique(float dt) {
   bool finProche = false;
   for (int k = 0; k < nb_; k++) finProche |= parties_[k].finProche();
   if (!deroulement_.actualiser(dt, finProche, prete(Morceau::COURSE))) return;
-  Serial.println("[courtcircuit] fin proche : musique de fin");
+  noyau::journal.println("[courtcircuit] fin proche : musique de fin");
   morceauJoue_ = false;
   jouerMorceau();
 }
@@ -131,11 +132,11 @@ void JeuCourtCircuit::preparerMusiques() {
     s.frequence = FREQUENCE_MUSIQUE;
     s.canaux = 1;
     s.donnees = tampon;
-    Serial.printf("[courtcircuit] musique %d jouable %.1f s apres le lancement\n", (int)m, (millis() - debutCalcul_) / 1000.0f);
+    noyau::journal.printf("[courtcircuit] musique %d jouable %.1f s apres le lancement\n", (int)m, (millis() - debutCalcul_) / 1000.0f);
   }
   if (!finie) return;
   calculees_++;
-  Serial.printf("[courtcircuit] musique %d finie %.1f s apres le lancement (%lu ms de calcul)\n", (int)m,
+  noyau::journal.printf("[courtcircuit] musique %d finie %.1f s apres le lancement (%lu ms de calcul)\n", (int)m,
                 (millis() - debutCalcul_) / 1000.0f, (unsigned long)(tempsCalcul_ / 1000));
   tempsCalcul_ = 0;
 }
@@ -189,8 +190,8 @@ void JeuCourtCircuit::commencerManche() {
   peindreFond();
   son(Effet::DEPART, VOIX_ANNONCE, 0.8f);
   c_->reseau->texteTous("Haut ou Valider = tourner, bas = accelerer, dé = poser d'un coup");
-  if (nb_ == 2) Serial.printf("[courtcircuit] manche : J%u niveau %d contre J%u niveau %d\n", joueurs_[0], niveaux_[0], joueurs_[1], niveaux_[1]);
-  else Serial.printf("[courtcircuit] J%u : niveau %d\n", joueurs_[0], niveaux_[0]);
+  if (nb_ == 2) noyau::journal.printf("[courtcircuit] manche : J%u niveau %d contre J%u niveau %d\n", joueurs_[0], niveaux_[0], joueurs_[1], niveaux_[1]);
+  else noyau::journal.printf("[courtcircuit] J%u : niveau %d\n", joueurs_[0], niveaux_[0]);
 }
 
 void JeuCourtCircuit::terminerManche() {
@@ -217,7 +218,7 @@ void JeuCourtCircuit::terminerManche() {
   }
   son(nb_ == 2 || gagnant_ == 0 ? Effet::GAGNE : Effet::PERDU, VOIX_ANNONCE, 0.9f);
   c_->reseau->texteTous(t);
-  Serial.printf("[courtcircuit] %s\n", t);
+  noyau::journal.printf("[courtcircuit] %s\n", t);
 }
 
 void JeuCourtCircuit::evenement(const noyau::Evenement& e) {
@@ -348,7 +349,7 @@ void JeuCourtCircuit::actualiser(uint32_t dtMs) {
       if (manque != pause_) {
         pause_ = manque;
         musique(!manque);
-        Serial.printf("[courtcircuit] %s\n", manque ? "joueur absent : pause" : "reprise");
+        noyau::journal.printf("[courtcircuit] %s\n", manque ? "joueur absent : pause" : "reprise");
       }
       if (pause_) break;
       for (int k = 0; k < nb_; k++) {
@@ -360,7 +361,7 @@ void JeuCourtCircuit::actualiser(uint32_t dtMs) {
           const int n = parties_[k].prendreAttaque();
           if (n) {
             parties_[1 - k].recevoir(n);
-            Serial.printf("[courtcircuit] J%u envoie %d resistances\n", joueurs_[k], n);
+            noyau::journal.printf("[courtcircuit] J%u envoie %d resistances\n", joueurs_[k], n);
           }
         }
       bool finie = false;

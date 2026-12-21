@@ -38,6 +38,8 @@ constexpr uint32_t CHANCE_MEGA = 10, CHANCE_RAFALE = 10;  // % des caisses
 constexpr int COUPS_RAFALE = 14;
 constexpr float PERIODE_RAFALE_S = 0.1f;
 constexpr float RAYON_MEGA = 18;       // px
+// Traces noires laissées au sol et sur le décor par les explosions (rayon en px, comme Arène Combat)
+constexpr int TRACE_OBUS = arenecombat::RAYON_TRACE_OBUS, TRACE_MINE = arenecombat::RAYON_TRACE_MINE, TRACE_DETRUIT = 7;
 
 // Ce qui s'est passé pendant le dernier actualiser()
 enum EvenementCombat : uint16_t {
@@ -90,6 +92,15 @@ class Combat {
   // Coin de l'image au point (ox, oy) du monde ; ms : clignotements
   void dessinerSol(uint16_t* image, int largeur, int hauteur, int32_t ox, int32_t oy) const;  // mines, cœurs, ennemis
   void dessinerTirs(uint16_t* image, int largeur, int hauteur, int32_t ox, int32_t oy) const;
+  // Traces des nouvelles explosions (une seule fois chacune) : noircir(x, y, rayon), par ex. Tuiles::noircir
+  template <class Noircir>
+  void traces(Noircir noircir) {
+    for (auto& e : explosions_)
+      if (e.active && e.trace) {
+        noircir(e.x, e.y, (int)e.trace);
+        e.trace = 0;
+      }
+  }
 
   void ajouterEnnemi(float x, float y, float angle);  // tests
   void poserCoeur(float x, float y);
@@ -108,6 +119,7 @@ class Combat {
   struct Explosion {
     float x, y, age;
     bool active;
+    uint8_t trace;  // rayon de la trace à laisser au sol (0 : déjà faite)
   };
   struct Objet {
     float x, y, age;
@@ -115,7 +127,7 @@ class Combat {
   };
   uint32_t hasard(uint32_t n);
   bool lancer(const pixelroad::Voiture& tank, float vitesse, bool ennemi, bool mega = false);
-  void exploser(float x, float y);
+  void exploser(float x, float y, int rayonTrace);
   void exploserMega(float x, float y, int joueurVies);
   void blesser(Ennemi& e, int joueurVies);
   void apparaitre(const pixelroad::Monde& monde, Decor& decor, const Lave& lave, const pixelroad::Voiture& j);

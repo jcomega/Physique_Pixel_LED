@@ -202,7 +202,7 @@ bool Combat::poser(const Voiture& v, Decor& decor, const Lave& lave) {
   return false;
 }
 
-void Combat::exploser(float x, float y) {
+void Combat::exploser(float x, float y, int rayonTrace) {
   Explosion* place = &explosions_[0];
   for (auto& e : explosions_) {
     if (!e.active) {
@@ -211,7 +211,7 @@ void Combat::exploser(float x, float y) {
     }
     if (e.age > place->age) place = &e;
   }
-  *place = {x, y, 0, true};
+  *place = {x, y, 0, true, (uint8_t)rayonTrace};
 }
 
 bool Combat::gene(float x, float y, float nx, float ny) const {
@@ -240,8 +240,8 @@ void Combat::blesser(Ennemi& e, int joueurVies) {
   e.actif = false;
   detruits_++;
   evenements_ |= EVT_DETRUIT;
-  exploser(e.tank.x, e.tank.y);
-  exploser(e.tank.x - 4, e.tank.y + 3);
+  exploser(e.tank.x, e.tank.y, TRACE_DETRUIT);
+  exploser(e.tank.x - 4, e.tank.y + 3, TRACE_OBUS);
   // La caisse volée, sinon parfois un cœur : plus souvent quand le joueur va mal
   if (e.voleur) poserCaisse(e.tank.x, e.tank.y, true);
   else if (hasard(100) < (joueurVies <= 2 ? 60u : 30u)) poserCoeur(e.tank.x, e.tank.y);
@@ -254,10 +254,10 @@ void Combat::exploserMega(float x, float y, int joueurVies) {
       e.vies = 1;
       blesser(e, joueurVies);
     }
-  exploser(x, y);
+  exploser(x, y, TRACE_MINE);
   for (int k = 0; k < 6; k++) {
     const float a = k * PI_F / 3;
-    exploser(x + 11 * cosf(a), y + 11 * sinf(a));
+    exploser(x + 11 * cosf(a), y + 11 * sinf(a), TRACE_OBUS);
   }
 }
 
@@ -345,7 +345,7 @@ void Combat::conduire(Ennemi& e, float dt, const Monde& monde, Decor& decor, con
   e.tank.vy = -e.vitesse * cosf(e.tank.angle);
   const float nx = e.tank.x + e.tank.vx * dt, ny = e.tank.y + e.tank.vy * dt;
   auto passe = [&](float x, float y) {
-    if (!decor.connu(x, y) || !decor.libre(x, y, lave)) return false;
+    if (!decor.connu(x, y) || !decor.libre(x, y, lave, true)) return false;
     auto tropPres = [&](const Voiture& v) {
       const float d = hypotf(x - v.x, y - v.y);
       return d < ECART_TANKS && d < hypotf(e.tank.x - v.x, e.tank.y - v.y);
@@ -472,7 +472,7 @@ void Combat::actualiser(float dt, const Monde& monde, Decor& decor, const Lave& 
           }
       }
       if (!o.actif && o.mega) exploserMega(o.x, o.y, vies);
-      else if (!o.actif) exploser(o.x, o.y);
+      else if (!o.actif) exploser(o.x, o.y, TRACE_OBUS);
     }
   }
 
@@ -499,7 +499,7 @@ void Combat::actualiser(float dt, const Monde& monde, Decor& decor, const Lave& 
     }
     if (!m.active) {
       evenements_ |= EVT_MINE;
-      exploser(m.x, m.y);
+      exploser(m.x, m.y, TRACE_MINE);
     }
   }
   if (coup) evenements_ |= EVT_COUP;

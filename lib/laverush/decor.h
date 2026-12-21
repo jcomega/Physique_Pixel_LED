@@ -16,10 +16,35 @@ class Decor {
   void suivre(float x, float y);  // une image : au plus une nouvelle case, les plus proches d'abord
 
   bool connu(float x, float y) const;  // décor de cet endroit déjà calculé (avec la place d'un tank)
-  // Un tank tient en (x, y) : ni eau, ni objet (sauf ceux que la lave a brûlés)
-  bool libre(float x, float y, const Lave& lave);
-  // Obus arrêté en (x, y) (l'eau le laisse passer ; décor inconnu : rien)
+  // Un tank tient en (x, y) : ni eau, ni objet (sauf ceux que la lave a brûlés). roule : un tank qui roule
+  // là écrase les cactus (ils ne le gênent pas) ; sinon (place d'une caisse, d'un ennemi...) un cactus
+  // debout gêne
+  bool libre(float x, float y, const Lave& lave, bool roule = false);
+  // Obus arrêté en (x, y) (l'eau le laisse passer, un cactus écrasé aussi ; décor inconnu : rien)
   bool arreteObus(float x, float y, const Lave& lave) const;
+  // Un tank en (x, y) écrase les cactus debout qu'il touche : ecrase(cx, cy) pour chacun (centre du cactus)
+  template <class Ecrase>
+  void ecraser(float x, float y, Ecrase ecrase) {
+    const float m = RAYON_TANK + 2;  // un cactus fait 2 px de rayon
+    for (int32_t j = caseMonde(y - m); j <= caseMonde(y + m); j++)
+      for (int32_t i = caseMonde(x - m); i <= caseMonde(x + m); i++) {
+        const CaseDecor* c = trouver(i, j);
+        if (!c) continue;
+        for (int k = 0; k < c->nb; k++) {
+          const pixelroad::Objet& o = c->objets[k];
+          if (o.type != pixelroad::TypeObjet::CACTUS || estEcrase(o.x, o.y)) continue;
+          const float dx = x - o.x, dy = y - o.y, r = RAYON_TANK + o.demiL;
+          if (dx * dx + dy * dy >= r * r) continue;
+          ecrasesX_[prochainEcrase_] = o.x;
+          ecrasesY_[prochainEcrase_] = o.y;
+          prochainEcrase_ = (prochainEcrase_ + 1) % MAX_ECRASES;
+          if (nbEcrases_ < MAX_ECRASES) nbEcrases_++;
+          ecrase(o.x, o.y);
+        }
+      }
+  }
+  bool estEcrase(float x, float y) const;  // le cactus de centre (x, y) est écrasé
+  static constexpr int MAX_ECRASES = 64;  // les plus anciens se relèvent (bien loin, en principe)
 
  private:
   struct CaseDecor {
@@ -29,12 +54,15 @@ class Decor {
     pixelroad::Objet objets[pixelroad::MAX_OBJETS];
   };
   static constexpr int NB = (2 * RAYON + 1) * (2 * RAYON + 1);
+  static int32_t caseMonde(float v);
   const CaseDecor* trouver(int32_t i, int32_t j) const;
   const CaseDecor& exiger(int32_t i, int32_t j);
 
   const pixelroad::Monde* monde_ = nullptr;
   int32_t ci_ = 0, cj_ = 0;
   CaseDecor cases_[NB];
+  float ecrasesX_[MAX_ECRASES] = {}, ecrasesY_[MAX_ECRASES] = {};
+  int nbEcrases_ = 0, prochainEcrase_ = 0;
 };
 
 }  // namespace laverush

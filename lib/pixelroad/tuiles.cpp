@@ -79,10 +79,41 @@ int phaseEau(int32_t x, int32_t y, uint32_t h) {
   return (int)((v >= 0 ? v / 5 : -((-v + 4) / 5)) & 3);
 }
 
+// Pixel dans l'ombre d'un objet : r, g, b x 0,55
+uint16_t ombrer(uint16_t c) {
+  return (uint16_t)(((((c >> 11) & 31) * 35 / 64) << 11) | ((((c >> 5) & 63) * 35 / 64) << 5) | ((c & 31) * 35 / 64));
+}
+
+// Cactus debout : pixel (dx, dy) par rapport à son coin (floor du centre) dans sa silhouette
+bool dansCactus(int dx, int dy) { return (dx >= -1 && dx < 2 && dy >= -2 && dy < 3) || (dx >= -2 && dx < 3 && dy >= -1 && dy < 1); }
+
 // Longueur de l'ombre (px) : 0,8 x la hauteur, au moins 1 (buissons compris), au plus 8
 int longueurOmbre(const Objet& o) {
   const int l = (int)lroundf(o.hauteur * 0.8f);
   return l < 1 ? 1 : l > 8 ? 8 : l;
+}
+
+// Couleur du sol au pixel x de la ligne de sols (sols de la tuile, marge comprise : ligne[x - COTE_SOL] est
+// au-dessus), au point (wx, wy) du monde : nuances au hasard (grain), sillons, bords des routes et de l'eau
+uint16_t couleurSol(uint32_t graine, const uint8_t* ligne, int x, int32_t wx, int32_t wy) {
+  const Sol s = (Sol)ligne[x];
+  const Teintes& t = TEINTES[(int)s];
+  const uint32_t h = hacher(graine, wx, wy, SEL_GRAIN) & 31;
+  uint16_t c = h < 5 ? t.sombre : h < 8 ? t.clair : t.base;
+  if (s == Sol::CHAMP && (wy & 3) == 0) c = t.sombre;          // sillons
+  if (s == Sol::PONT && ((wx + wy) & 3) == 0) c = t.sombre;  // planches
+  if (s == Sol::EAU && h == 31 && (hacher(graine, wx, wy, SEL_GRAIN + 1) & 3) == 0) c = rgb565(138, 203, 192);
+  // Bord : un voisin (4 directions) d'un autre genre de sol
+  const Sol n[4] = {(Sol)ligne[x - COTE_SOL], (Sol)ligne[x + COTE_SOL], (Sol)ligne[x - 1], (Sol)ligne[x + 1]};
+  bool bord = false;
+  for (Sol v : n) {
+    if (estRoute(s) && s != Sol::PONT) bord |= !estRoute(v);
+    else if (s == Sol::PONT) bord |= v == Sol::EAU || v == Sol::GLACE;  // garde-corps
+    else if (s == Sol::EAU || s == Sol::GLACE) bord |= v != Sol::EAU && v != Sol::GLACE && v != Sol::PONT;
+  }
+  if (bord) c = t.bord;
+  else if (s == Sol::EAU && c != rgb565(138, 203, 192)) c = EAU_REPERE | phaseEau(wx, wy, h);
+  return c;
 }
 
 void peindreObjet(const Pinceau& pin, const Objet& o, float x, float y, uint32_t graine, int32_t i, int32_t j) {
@@ -103,7 +134,7 @@ void peindreObjet(const Pinceau& pin, const Objet& o, float x, float y, uint32_t
     }
     case TypeObjet::CACTUS: {
       const int cx = (int)floorf(x), cy = (int)floorf(y);
-      const uint16_t vert = rgb565(70, 150, 70), sombre = rgb565(36, 92, 44);
+      const uint16_t vert = rgb565(70, 150, 70), sombre = rgb565(36, 92, 44);  // silhouette : dansCactus()
       pin.rect(cx - 1, cy - 2, cx + 2, cy + 3, sombre);
       pin.rect(cx - 2, cy - 1, cx + 3, cy + 1, sombre);
       pin.rect(cx, cy - 2, cx + 1, cy + 3, vert);
@@ -199,23 +230,7 @@ bool PeintureTuile::morceau(const uint8_t* sols, uint16_t* pixels) {
       for (int y = ligne_; y < fin; y++) {
         const uint8_t* ligne = sols + (y + 1) * COTE_SOL + 1;
         for (int x = 0; x < CASE; x++) {
-          const Sol s = (Sol)ligne[x];
-          const Teintes& t = TEINTES[(int)s];
-          const uint32_t h = hacher(graine, ox + x, oy + y, SEL_GRAIN) & 31;
-          uint16_t c = h < 5 ? t.sombre : h < 8 ? t.clair : t.base;
-          if (s == Sol::CHAMP && ((oy + y) & 3) == 0) c = t.sombre;          // sillons
-          if (s == Sol::PONT && ((ox + x + oy + y) & 3) == 0) c = t.sombre;  // planches
-          if (s == Sol::EAU && h == 31 && (hacher(graine, ox + x, oy + y, SEL_GRAIN + 1) & 3) == 0) c = rgb565(138, 203, 192);
-          // Bord : un voisin (4 directions) d'un autre genre de sol
-          const Sol n[4] = {(Sol)ligne[x - COTE_SOL], (Sol)ligne[x + COTE_SOL], (Sol)ligne[x - 1], (Sol)ligne[x + 1]};
-          bool bord = false;
-          for (Sol v : n) {
-            if (estRoute(s) && s != Sol::PONT) bord |= !estRoute(v);
-            else if (s == Sol::PONT) bord |= v == Sol::EAU || v == Sol::GLACE;  // garde-corps
-            else if (s == Sol::EAU || s == Sol::GLACE) bord |= v != Sol::EAU && v != Sol::GLACE && v != Sol::PONT;
-          }
-          if (bord) c = t.bord;
-          else if (s == Sol::EAU && c != rgb565(138, 203, 192)) c = EAU_REPERE | phaseEau(ox + x, oy + y, h);
+          const uint16_t c = couleurSol(graine, ligne, x, ox + x, oy + y);
           pixels[y * CASE + x] = c;
         }
       }
@@ -262,9 +277,7 @@ bool PeintureTuile::morceau(const uint8_t* sols, uint16_t* pixels) {
     case ASSOMBRIR:
       for (int p = 0; p < CASE * CASE; p++)
         if (masque_[p >> 3] & (1 << (p & 7))) {
-          const uint16_t c = pixels[p];  // r, g, b x 0,55
-          pixels[p] = (uint16_t)(((((c >> 11) & 31) * 35 / 64) << 11) | ((((c >> 5) & 63) * 35 / 64) << 5) |
-                                 ((c & 31) * 35 / 64));
+          pixels[p] = ombrer(pixels[p]);
         }
       etape_ = DECOR;
       nbObjets_ = -1;
@@ -319,6 +332,7 @@ void Tuiles::vider() {
   if (!tuiles_) return;
   for (int k = 0; k < NB_TUILES; k++) tuiles_[k].etape = LIBRE;
   peinture_.abandonner();
+  nbEcrases_ = prochainEcrase_ = 0;
 }
 
 void Tuiles::nuit(bool nuit) {
@@ -382,6 +396,7 @@ void Tuiles::morceau(Tuile& t) {
     for (int p = 0; p < CASE * CASE && !t.eau; p++) t.eau = estEau(t.pixels[p]);
     t.etape = PRETE;
     nbFinies_++;
+    reprendreEcrases(t);
   }
 }
 
@@ -394,6 +409,75 @@ void marquerSol(uint16_t& p, Sol s, GenreTrace genre, bool nuit) {
   if (p == vu(te.base) || p == vu(te.sombre) || p == vu(te.clair) || p == vu(te.bord) || p == vu(te.legere) ||
       p == vu(te.gomme))
     p = vu(genre == GenreTrace::GOMME ? te.gomme : te.legere);
+}
+
+void noircirPixel(uint16_t& pixel, int gx, int gy, int dx, int dy, int r) {
+  if (estEau(pixel)) return;
+  // 1 au centre, 0 au bord ; bord irrégulier (grain propre à chaque pixel)
+  const uint32_t grain = ((uint32_t)gx * 73856093u ^ (uint32_t)gy * 19349663u) * 2654435761u >> 24;
+  const float d = sqrtf((float)(dx * dx + dy * dy)) / r + (grain / 255.0f - 0.5f) * 0.4f;
+  if (d >= 1) return;
+  // Mélange vers un charbon (jamais tout à fait noir : le sol se devine), sur 32
+  const int part = d < 0.45f ? 27 : (int)(27 * (1 - d) / 0.55f);
+  const int rouge = pixel >> 11, vert = pixel >> 5 & 63, bleu = pixel & 31;
+  uint16_t c = (rouge + (2 - rouge) * part / 32) << 11 | (vert + (4 - vert) * part / 32) << 5 |
+               (bleu + (2 - bleu) * part / 32);
+  if (estEau(c)) c ^= 1 << 5;  // ne pas le prendre pour de l'eau (couleurs repères)
+  pixel = c;
+}
+
+void Tuiles::noircir(float x, float y, int r) {
+  const int32_t cx = (int32_t)floorf(x), cy = (int32_t)floorf(y);
+  for (int32_t wy = cy - r; wy <= cy + r; wy++)
+    for (int32_t wx = cx - r; wx <= cx + r; wx++) {
+      const int32_t i = wx >= 0 ? wx / CASE : -((-wx + CASE - 1) / CASE);
+      const int32_t j = wy >= 0 ? wy / CASE : -((-wy + CASE - 1) / CASE);
+      Tuile* t = trouver(i, j);
+      if (!t || t->etape != PRETE) continue;
+      noircirPixel(t->pixels[(wy - j * CASE) * CASE + (wx - i * CASE)], (int)wx, (int)wy, (int)(wx - cx), (int)(wy - cy), r);
+    }
+}
+
+// Cactus écrasé : silhouette et ombre du cactus debout remplacées par le sol (l'ombre seulement là où elle
+// assombrit le sol nu : pas celle d'un autre objet ni une trace), puis la galette aplatie. Refaire ne
+// change rien
+void Tuiles::peindreEcrase(float x, float y) {
+  const int32_t cx = (int32_t)floorf(x), cy = (int32_t)floorf(y);
+  const uint32_t graine = monde_->graine();
+  auto vu = [this](uint16_t c) { return nuit_ ? enNuit(c) : c; };
+  // Galette : deux rangées vert sombre, quelques taches plus claires (pixels du monde)
+  const uint16_t sombre = vu(rgb565(44, 84, 40)), clair = vu(rgb565(92, 132, 62));
+  for (int32_t wy = cy - 2; wy <= cy + 5; wy++)
+    for (int32_t wx = cx - 2; wx <= cx + 5; wx++) {
+      const int32_t i = wx >= 0 ? wx / CASE : -((-wx + CASE - 1) / CASE);
+      const int32_t j = wy >= 0 ? wy / CASE : -((-wy + CASE - 1) / CASE);
+      Tuile* t = trouver(i, j);
+      if (!t || t->etape != PRETE) continue;
+      const int lx = (int)(wx - i * CASE), ly = (int)(wy - j * CASE);
+      uint16_t& p = t->pixels[ly * CASE + lx];
+      const uint16_t sol = couleurSol(graine, t->sols + (ly + 1) * COTE_SOL + 1, lx, wx, wy);
+      const int dx = (int)(wx - cx), dy = (int)(wy - cy);
+      if (dansCactus(dx, dy) || p == vu(ombrer(sol))) p = vu(sol);
+      if (dy == 0 && dx >= -2 && dx <= 2) p = (dx & 1) ? clair : sombre;
+      else if (dy == 1 && dx >= -1 && dx <= 3) p = dx == 1 ? clair : sombre;
+    }
+}
+
+void Tuiles::ecraser(float x, float y) {
+  ecrasesX_[prochainEcrase_] = x;
+  ecrasesY_[prochainEcrase_] = y;
+  prochainEcrase_ = (prochainEcrase_ + 1) % MAX_ECRASES;
+  if (nbEcrases_ < MAX_ECRASES) nbEcrases_++;
+  peindreEcrase(x, y);
+}
+
+// Tuile qui vient d'être (re)peinte : ses cactus écrasés le restent
+void Tuiles::reprendreEcrases(const Tuile& t) {
+  const float x0 = t.i * (float)CASE, y0 = t.j * (float)CASE;
+  for (int k = 0; k < nbEcrases_; k++) {
+    const float x = ecrasesX_[k], y = ecrasesY_[k];
+    if (x + 6 >= x0 && x - 3 < x0 + CASE && y + 6 >= y0 && y - 3 < y0 + CASE) peindreEcrase(x, y);
+  }
 }
 
 void Tuiles::marquer(float x, float y, GenreTrace genre) {
@@ -459,6 +543,7 @@ const uint16_t* Tuiles::exiger(int32_t i, int32_t j) {
     for (int p = 0; p < CASE * CASE && !t->eau; p++) t->eau = estEau(t->pixels[p]);
     t->etape = PRETE;
     nbFinies_++;
+    reprendreEcrases(*t);
   }
   return t->pixels;
 }

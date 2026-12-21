@@ -8,6 +8,7 @@
 //   FINI    : score = secondes de survie + POINTS_ENNEMI par ennemi détruit (+ points des caisses).
 // Le tank pivote sur place et sa collision est un disque : tourner ne le bloque jamais. Il glisse le
 // long de l'eau et du décor. Hors route, il ralentit peu. Un objet pris par la lave a brûlé : on passe.
+// Les tanks (joueur et ennemis) roulent sur les cactus et les écrasent : un obus passe alors dessus.
 #include "combat.h"
 #include "decor.h"
 #include "lave.h"
@@ -63,6 +64,11 @@ class Survie {
   uint8_t evenements() const { return evenements_; }
 
   bool libre(float x, float y) { return decor_.libre(x, y, lave_); }  // le tank tient en (x, y)
+  // Cactus écrasés pendant le dernier actualiser() : ecrase(x, y) pour chacun (centre du cactus)
+  template <class Ecrase>
+  void ecrases(Ecrase ecrase) const {
+    for (int k = 0; k < nbEcrases_; k++) ecrase(ecrasesX_[k], ecrasesY_[k]);
+  }
   // Tests
   void placer(float x, float y, float angle);
   Lave& laveModifiable() { return lave_; }
@@ -70,6 +76,7 @@ class Survie {
 
  private:
   void perdreVie();
+  void ecraser(float x, float y);
   bool sur(float x, float y, int marge);  // libre, à plus de marge cases de la lave, loin des ennemis
   void pas(const pixelroad::Commande& c);
 
@@ -89,6 +96,9 @@ class Survie {
   bool contactConnu_ = false;
   bool dansLaLave_ = false;
   uint8_t evenements_ = 0;
+  static constexpr int MAX_ECRASES_IMAGE = 8;
+  float ecrasesX_[MAX_ECRASES_IMAGE] = {}, ecrasesY_[MAX_ECRASES_IMAGE] = {};
+  int nbEcrases_ = 0;
 };
 
 }  // namespace laverush

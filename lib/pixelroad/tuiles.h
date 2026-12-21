@@ -77,6 +77,9 @@ class PeintureTuile {
 enum class GenreTrace : uint8_t { AUCUNE, LEGERE, GOMME };
 // Marque un pixel du sol s s'il montre le sol nu (ni décor, ni ombre) : couleur fixe selon le sol
 void marquerSol(uint16_t& pixel, Sol s, GenreTrace genre, bool nuit = false);
+// Trace d'explosion (Arène Combat, LAVE RUSH) : assombrit ce pixel, à (dx, dy) du centre d'une trace de rayon r,
+// vers un charbon (le sol se devine), sol et décor ; (gx, gy) = position du pixel pour le grain du bord. Jamais l'eau
+void noircirPixel(uint16_t& pixel, int gx, int gy, int dx, int dy, int r);
 
 class Tuiles {
  public:
@@ -104,6 +107,12 @@ class Tuiles {
   // Trace de pneu au pixel (x, y) du monde, si sa tuile est prête et que le pixel est du sol
   // nu (pas du décor, d'une ombre ni de l'eau) : couleur fixe selon le sol, repasser ne change rien
   void marquer(float x, float y, GenreTrace genre);
+  // Trace d'explosion de rayon r px autour de (x, y) du monde (noircirPixel), dans les tuiles prêtes
+  void noircir(float x, float y, int r);
+  // Cactus de centre (x, y) écrasé (LAVE RUSH) : peint aplati, et le reste quand sa tuile est repeinte
+  // (les MAX_ECRASES derniers ; vider() les oublie)
+  void ecraser(float x, float y);
+  static constexpr int MAX_ECRASES = 64;
 
   uint32_t nbFinies() const { return nbFinies_; }  // tuiles terminées depuis initialiser()
 
@@ -122,6 +131,8 @@ class Tuiles {
   Tuile* place(int32_t i, int32_t j);  // emplacement pour (i, j) : libre ou hors de la fenêtre
   bool dansFenetre(int32_t i, int32_t j) const;
   void morceau(Tuile& t);              // une étape (quelques lignes de sol ou un morceau de peinture)
+  void peindreEcrase(float x, float y);
+  void reprendreEcrases(const Tuile& t);
 
   const Monde* monde_ = nullptr;
   bool nuit_ = false;
@@ -132,6 +143,8 @@ class Tuiles {
   Tuile* tuiles_ = nullptr;
   int32_t ci_ = 0, cj_ = 0;
   uint32_t nbFinies_ = 0;
+  float ecrasesX_[MAX_ECRASES] = {}, ecrasesY_[MAX_ECRASES] = {};
+  int nbEcrases_ = 0, prochainEcrase_ = 0;
 };
 
 }  // namespace pixelroad

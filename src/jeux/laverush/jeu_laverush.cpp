@@ -56,6 +56,8 @@ void ecrireDuree(char* texte, size_t taille, float s) {
   const int dixiemes = (int)(s * 10);
   snprintf(texte, taille, "%d:%02d.%d", dixiemes / 600, dixiemes / 10 % 60, dixiemes % 10);
 }
+// Flèche au bord de l'écran vers la caisse la plus proche : désactivée le 2026-12-21 (aide trop facile)
+constexpr bool FLECHE_CAISSE = false;
 }  // namespace
 
 void JeuLaveRush::init(noyau::Contexte& contexte) {
@@ -462,7 +464,7 @@ void JeuLaveRush::dessiner() {
     ecrireDuree(texte, sizeof(texte), survie_.duree());
     toile_.texteContour(2, 12, texte, BLANC, NOIR);
     dessinerMunitions();
-    if (phase_ == Phase::Course) flecheCaisse(ox, oy);
+    if (FLECHE_CAISSE && phase_ == Phase::Course) flecheCaisse(ox, oy);
     for (int k = 0; k < laverush::VIES; k++)
       laverush::dessinerCoeur(image_, L, H, L - 9 * (laverush::VIES - k), 2, k < survie_.vies());
     if (j) {

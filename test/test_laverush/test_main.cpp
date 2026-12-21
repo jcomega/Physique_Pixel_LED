@@ -414,7 +414,9 @@ void test_caisses() {
     cmd.gaz = 0.5f;
     cmd.volant = 0.15f;
     bool avant[PLACES_CAISSES] = {};
+    int image = 0;
     while (survie.etat() != Etat::FINI && survie.duree() < 60) {
+      if (++image % 240 == 0) survie.tirer();  // sans tirer, rien ne manque : pas de caisse
       survie.actualiser(DT, cmd);
       for (int k = 0; k < PLACES_CAISSES; k++) {
         float cx, cy;
@@ -742,6 +744,20 @@ void test_record() {
   TEST_ASSERT_EQUAL_FLOAT(150, r.duree);
 }
 
+// Pas de nouvelle caisse tant que le joueur a tout (munitions et vies) ; il en revient une dès qu'il tire
+void test_caisse_seulement_si_manque() {
+  float x, y;
+  TEST_ASSERT_TRUE(placeDegagee(x, y));
+  demarrer();
+  while (survie.duree() < PREMIERE_CAISSE_S + 5 && survie.vies() == VIES) survie.actualiser(DT, {});
+  TEST_ASSERT_EQUAL(VIES, survie.vies());
+  TEST_ASSERT_EQUAL(0, survie.combat().nbCaisses());
+  TEST_ASSERT_TRUE(survie.tirer());
+  const float debut = survie.duree();
+  while (survie.duree() < debut + 3 && survie.combat().nbCaisses() == 0) survie.actualiser(DT, {});
+  TEST_ASSERT_EQUAL(1, survie.combat().nbCaisses());
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_lave_annoncee);
@@ -769,5 +785,6 @@ int main() {
   RUN_TEST(test_cactus_ecrase_tuiles);
   RUN_TEST(test_noircir_pixel);
   RUN_TEST(test_record);
+  RUN_TEST(test_caisse_seulement_si_manque);
   return UNITY_END();
 }

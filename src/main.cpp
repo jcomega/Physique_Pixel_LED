@@ -19,6 +19,7 @@
 #include "jeux/registre.h"
 #include "memoire_reglages.h"
 #include "menu.h"
+#include "mise_a_jour.h"
 #include "reseau.h"
 #include "sons.h"
 #include "stockage.h"
@@ -34,6 +35,7 @@ noyau::Arene arene;
 noyau::Entrees entrees;
 noyau::Audio audio;
 noyau::Reseau reseau;
+noyau::MiseAJour miseAJour;  // par le Wi-Fi depuis le Mac (pio run -e pixel_ota -t upload)
 noyau::Menu menu;
 reglages::Reglages reglagesGeneraux;  // lus dans la NVS au démarrage, modifiés par l'écran Réglages
 noyau::Contexte contexte{&ecran, &entrees, &audio, &stockage, &arene, &reseau, &reglagesGeneraux};
@@ -98,8 +100,9 @@ void setup() {
   Serial.begin(115200);
   delay(1000);
   noyau::journal.demarrer();  // messages aussi gardés pour le Wi-Fi (lus avec : nc pixelled.local 23)
-  noyau::journal.printf("=== Pixel LED (ecran %u bits, tampons en %s) ===\n", noyau::Ecran::COULEUR_BITS,
-                noyau::Ecran::TAMPONS_EN_PSRAM ? "PSRAM" : "memoire interne");
+  noyau::journal.printf("=== Pixel LED (ecran %u bits, tampons en %s), compile le %s a %s ===\n",
+                        noyau::Ecran::COULEUR_BITS, noyau::Ecran::TAMPONS_EN_PSRAM ? "PSRAM" : "memoire interne",
+                        __DATE__, __TIME__);
 
   // La SD doit être montée AVANT l'écran ; sans carte, le programme continue
   if (stockage.monter(PIN_SD_CLK, PIN_SD_CMD, PIN_SD_D0)) {
@@ -141,6 +144,10 @@ void setup() {
   noyau::journal.printf("Reseau : Wi-Fi %s (%s / %s), http://%s, page %s\n", wifiOk ? "demarre" : "ECHEC", WIFI_NOM,
                 WIFI_MDP, reseau.adresse().toString().c_str(), reseau.pageOk() ? "OK" : "ABSENTE (voir README)");
   noyau::journal.ecouter(23);
+#ifndef OTA_MDP
+#define OTA_MDP ""  // secrets.ini absent : pas de mise à jour par le Wi-Fi
+#endif
+  miseAJour.demarrer(OTA_MDP, ecran, audio);
 
   noyau::journal.printf("%u jeu(x) compile(s)\n", (unsigned)NB_JEUX);
   entrerMenu();
@@ -160,6 +167,8 @@ void loop() {
     if (dt > 33) nbLentes++;
   }
   precedent = maintenant;
+
+  miseAJour.entretien();  // le Mac propose-t-il un nouveau programme ?
 
   noyau::Evenement e;
   while (entrees.prochain(e)) {

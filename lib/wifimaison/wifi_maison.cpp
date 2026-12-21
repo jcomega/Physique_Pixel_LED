@@ -47,6 +47,19 @@ void Suivi::coupe(Raison raison, uint32_t maintenant) {
   if (echecs_ < NB_DELAIS - 1) echecs_++;
 }
 
+bool Suivi::traiter(const Evenements& e, uint8_t canalAttendu, uint32_t maintenant, bool& coupureComptee) {
+  coupureComptee = false;
+  // Coupure arrivée avant l'association : essai raté puis refait, seule l'association compte
+  const bool coupe = e.coupe && !(e.relie && (int32_t)(e.tCoupe - e.tRelie) < 0);
+  bool ok = true;
+  if (e.relie) ok = relie(e.canal, canalAttendu, maintenant);
+  if (coupe) {
+    coupureComptee = etat_ == Etat::CONNEXION || etat_ == Etat::RELIE;
+    this->coupe(e.raison, maintenant);
+  }
+  return ok;
+}
+
 Raison Suivi::raisonDuCode(uint8_t code) {
   switch (code) {
     case 201:  // WIFI_REASON_NO_AP_FOUND

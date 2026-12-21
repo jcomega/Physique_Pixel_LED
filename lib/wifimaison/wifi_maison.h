@@ -45,6 +45,22 @@ class Suivi {
   uint8_t canalBox() const { return canalBox_; }  // dernier canal vu (MAUVAIS_CANAL)
   uint32_t prochainEssai() const { return prochain_; }
 
+  // Événements Wi-Fi reçus depuis le dernier entretien (seulement le dernier de chaque sorte).
+  // Traités dans l'ordre où ils sont arrivés : une coupure suivie d'une association = essai raté
+  // que la puce a refait seule, la carte est reliée (lire association puis coupure faisait croire
+  // la carte coupée, et l'essai suivant cassait la vraie liaison : vu le 2026-12-21).
+  // Retourne false si la box est sur un autre canal (à quitter). coupureComptee : la coupure a
+  // été prise en compte (pour le journal)
+  struct Evenements {
+    bool relie = false;
+    uint8_t canal = 0;
+    uint32_t tRelie = 0;
+    bool coupe = false;
+    Raison raison = Raison::AUTRE;
+    uint32_t tCoupe = 0;
+  };
+  bool traiter(const Evenements& e, uint8_t canalAttendu, uint32_t maintenant, bool& coupureComptee);
+
   // Raison d'une coupure d'après le code ESP-IDF (wifi_err_reason_t)
   static Raison raisonDuCode(uint8_t code);
 

@@ -54,6 +54,21 @@ int Lave::nbBrulantes() const {
   return n;
 }
 
+float Lave::distance(float x, float y, Etat e, int rayon) const {
+  const int32_t ci = caseDe(x), cj = caseDe(y);
+  float meilleure = -1;
+  for (int32_t j = cj - rayon; j <= cj + rayon; j++)
+    for (int32_t i = ci - rayon; i <= ci + rayon; i++) {
+      if (etat(i, j) != e) continue;
+      const float x0 = (float)(i * TAILLE_LAVE), y0 = (float)(j * TAILLE_LAVE);
+      const float dx = fmaxf(0, fmaxf(x0 - x, x - (x0 + TAILLE_LAVE)));
+      const float dy = fmaxf(0, fmaxf(y0 - y, y - (y0 + TAILLE_LAVE)));
+      const float d = sqrtf(dx * dx + dy * dy);
+      if (meilleure < 0 || d < meilleure) meilleure = d;
+    }
+  return meilleure;
+}
+
 // La fenêtre suit le tank : les colonnes et rangées qui y entrent sont vides
 void Lave::deplacer(int32_t i0, int32_t j0) {
   const int32_t di = i0 - i0_, dj = j0 - j0_;

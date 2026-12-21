@@ -16,6 +16,7 @@
 // À venir : meilleurs scores.
 // Image entière préparée en mémoire puis envoyée (pleinEcran()). Mesures sur le port série toutes les 2 s.
 #include "camera.h"
+#include "chenilles.h"
 #include "effets.h"
 #include "jeu.h"
 #include "survie.h"
@@ -52,7 +53,8 @@ class JeuLaveRush : public noyau::Jeu {
   void utiliser(bool canon);  // tire ou pose une mine
   void jouerSon(const noyau::Son& son, uint8_t voix, float volume);
   void creerSonVide();
-  void sonsDuCombat(uint16_t evenements);
+  void sonsDuCombat(uint16_t evenements, bool effetPris);
+  void sonsDeLaLave(float dt);
   void dessinerMunitions();
   void flecheCaisse(int32_t ox, int32_t oy);  // vers la caisse la plus proche, si aucune n'est visible
 
@@ -69,6 +71,7 @@ class JeuLaveRush : public noyau::Jeu {
   pixelroad::Camera camera_;
   pixelroad::Annonces annonces_;  // contenu des caisses
   pixelroad::Poussiere poussiere_;
+  laverush::TracesChenilles traces_;  // peintes dans les tuiles du sol
   noyau::Toile toile_;
   uint16_t* image_ = nullptr;
   uint16_t eau_[4] = {};   // nuances d'eau de l'image en cours
@@ -86,7 +89,8 @@ class JeuLaveRush : public noyau::Jeu {
   int8_t levier_ = 0;      // une action par poussée
 
   noyau::Son sonMoteur_, sonBrulure_, sonMort_, sonVictoire_, sonCanon_, sonTirEnnemi_, sonImpact_, sonMur_, sonMine_,
-      sonPosee_, sonCoeur_, sonVide_, sonDepannage_, sonCaisse_;
+      sonPosee_, sonCoeur_, sonVide_, sonDepannage_, sonCaisse_, sonLave_, sonVapeur_, sonPerdu_;
+  float volumeLave_ = 0;
 
   // Mesures (remises à zéro toutes les 2 s)
   uint32_t debutMesure_ = 0, nbUrgences_ = 0;

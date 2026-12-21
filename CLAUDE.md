@@ -284,18 +284,23 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   mesure suivante quand Partie::finProche()), dessin.h (circuit, cadres, cases, bugs ;
   assombrir() = circuit atténué derrière les grilles et les textes). Jeu src/jeux/courtcircuit/ : fond peint une fois par
   écran, voix 0 annonces, 1 pièce, 2 grillades, 3 musique
-- LAVE RUSH (étape 14 ; règles et étapes dans PLAN.md, reste l'étape 4 : sons, meilleurs scores ; icône faite) : survie en tank
+- LAVE RUSH (étape 14 ; règles et étapes dans PLAN.md, reste les meilleurs scores ; icône, traces et sons faits) : survie en tank
   dans le Monde de Pixel Road. lib/laverush (namespace laverush, testée en native) : lave.h (Lave : grille de cases de
   8 px, fenêtre de 64 x 64 cases autour du tank, cases annoncées avant de brûler ; coulées hors de l'écran codées mais
-  désactivées, COULEES dans lave.cpp), decor.h (Decor : objets des 5 x 5 cases du monde autour du joueur, une nouvelle
-  case au plus par image car objets() prend ~5 ms ; libre(), arreteObus()), combat.h (Combat : obus, mines, ennemis,
-  cœurs, caisses, armes spéciales), survie.h (Survie : tank = disque, 5 vies, depanner(), score), dessin_lave.h.
+  désactivées, COULEES dans lave.cpp ; distance() = distance à la lave pour le son), decor.h (Decor : objets des 5 x 5 cases du monde autour du joueur, une nouvelle
+  case au plus par image car objets() prend ~5 ms ; libre(), arreteObus() ; cactus écrasés par les tanks : ecraser(),
+  estEcrase(), un tank y roule, les obus passent au-dessus), combat.h (Combat : obus, mines, ennemis, cœurs, caisses,
+  armes spéciales ; traces() = traces noires des explosions, peintes par Tuiles::noircir), survie.h (Survie : tank =
+  disque, 5 vies, depanner(), score ; ecrases() = cactus écrasés de l'image, repeints par Tuiles::ecraser, gardés 64 au
+  plus et repeints quand une tuile revient), chenilles.h (TracesChenilles, peintes dans les tuiles), dessin_lave.h.
   Ennemis : un seul réfléchit par image, au plus 4, arrivent surtout devant un joueur qui roule ; violets, verts quand ils
   portent une caisse (chasseur = va la chercher exprès, un seul à la fois). Caisses : contenu tiré dans
   tirerContenu() selon ce qui manque, adapté dans ouvrir() s'il ne sert à rien ; caisse dorée = lâchée par un voleur.
   Commandes : levier vers le haut = obus ou arme spéciale, vers le bas = mine (téléphone : Valider et dé) ; dépannage =
   bouton de la télécommande, tape sur le plateau ou BOOT, seulement après un contact. Jeu src/jeux/laverush/ : voix 0
-  armes du joueur, 1 moteur, 2 effets, 3 tirs ennemis. Dessin des mines, obus et explosions commun avec Arène Combat
+  armes du joueur (et vapeur), 1 moteur, 2 effets (tir ennemi en dernier), 3 grondement de la lave (boucle, plus fort
+  près de la lave) ; tuiles vidées à chaque tour. Sons de la lave (grondement, brûlure, vapeur, perdu) calculés par
+  tools/sons_lave.py (même graine = mêmes fichiers). Dessin des mines, obus et explosions commun avec Arène Combat
   (lib/arenecombat/dessin_armes.h), lave animée commune avec Plateau (ligneLave() de dessin_carte.h).
   Difficulté validée en jeu par l'utilisateur : ne pas la changer sans demander
 - Toile (lib/noyau/toile.h) : Adafruit GFX sur une image RGB565 en mémoire (texte, formes) pour les jeux plein

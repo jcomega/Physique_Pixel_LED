@@ -14,7 +14,7 @@ using laverush::Survie;
 
 namespace {
 const char* const SON_MOTEUR = "/sons/moteur.wav";
-const char* const SON_BRULURE = "/sons/collision.wav";
+const char* const SON_BRULURE = "/sons/brulure.wav";
 const char* const SON_MORT = "/sons/detruite.wav";
 const char* const SON_CANON = "/sons/canon_a.wav";
 const char* const SON_TIR_ENNEMI = "/sons/canon_b.wav";
@@ -25,7 +25,11 @@ const char* const SON_POSEE = "/sons/mine_posee.wav";
 const char* const SON_COEUR = "/sons/bonus.wav";
 const char* const SON_DEPANNAGE = "/sons/test.wav";  // comme Pixel Road
 const char* const SON_CAISSE = "/sons/coin01.wav";
-constexpr uint8_t VOIX_ARME = 0, VOIX_MOTEUR = 1, VOIX_EFFET = 2, VOIX_ENNEMI = 3;
+const char* const SON_LAVE = "/sons/lave_grondement.wav";  // en boucle, plus fort près de la lave
+const char* const SON_VAPEUR = "/sons/vapeur.wav";          // un cœur perdu dans la lave (avec la brûlure)
+const char* const SON_PERDU = "/sons/perdu.wav";            // dernière vie perdue
+constexpr uint8_t VOIX_ARME = 0, VOIX_MOTEUR = 1, VOIX_EFFET = 2, VOIX_LAVE = 3;  // tirs ennemis : VOIX_EFFET
+constexpr float LAVE_AUDIBLE = 64;  // px : grondement de la lave à partir de cette distance
 constexpr float SEUIL_LEVIER = 0.6f, RETOUR_LEVIER = 0.3f;  // comme Arène Combat
 // Inclinaison : mêmes réglages que Pixel Road
 constexpr float ANGLE_MAX = 15.0f, ZONE_MORTE = 2.0f, ECART_BRAQUAGE = 0.5f;
@@ -78,6 +82,9 @@ void JeuLaveRush::init(noyau::Contexte& contexte) {
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_COEUR, sonCoeur_);
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_DEPANNAGE, sonDepannage_);
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_CAISSE, sonCaisse_);
+  noyau::sons::charger(*c_->stockage, *c_->arene, SON_LAVE, sonLave_);
+  noyau::sons::charger(*c_->stockage, *c_->arene, SON_VAPEUR, sonVapeur_);
+  noyau::sons::charger(*c_->stockage, *c_->arene, SON_PERDU, sonPerdu_);
   creerSonVide();
   nouveauMonde();
   c_->reseau->texteTous("LAVE RUSH : survis le plus longtemps possible. Valider = jouer");
@@ -101,6 +108,17 @@ void JeuLaveRush::jouerSon(const noyau::Son& son, uint8_t voix, float volume) {
 }
 
 void JeuLaveRush::fin() { c_->audio->arreter(); }  // les sons viennent de l'arène
+
+// Grondement de plus en plus fort près de la lave (au carré de la proximité, lissé)
+void JeuLaveRush::sonsDeLaLave(float dt) {
+  const Voiture& v = survie_.tank();
+  const laverush::Lave& lave = survie_.lave();
+  const float d = lave.distance(v.x, v.y, laverush::Lave::BRULANTE, (int)(LAVE_AUDIBLE / laverush::TAILLE_LAVE) + 1);
+  const float proche = d < 0 ? 0 : fmaxf(0, 1 - d / LAVE_AUDIBLE);
+  const float voulu = proche > 0 ? 0.08f + 0.82f * proche * proche : 0;  // 0,9 au plus près
+  volumeLave_ += (voulu - volumeLave_) * fminf(1, dt * 4);
+  c_->audio->regler(VOIX_LAVE, volumeLave_, 1);
+}
 
 // ---------- Déroulement ----------
 void JeuLaveRush::nouveauMonde() {
@@ -138,12 +156,16 @@ void JeuLaveRush::nouvelleManche() {
 
 void JeuLaveRush::commencerTour() {
   phase_ = Phase::Course;
+  if (indiceTour_ > 0) tuiles_.vider();  // même monde, mais sans les cactus écrasés ni les traces du tour d'avant
   survie_.commencer(monde_, graine_);  // même monde pour tous
   preparerDepart();
   poussiere_.vider();
+  traces_.oublier();
   annonces_.vider();
   levier_ = 0;
   if (sonMoteur_.donnees) c_->audio->jouer(sonMoteur_, VOIX_MOTEUR, 0.3f, true);
+  if (sonLave_.donnees) c_->audio->jouer(sonLave_, VOIX_LAVE, 0, true);
+  volumeLave_ = 0;
   const uint8_t j = joueurDuTour();
   char texte[64];
   snprintf(texte, sizeof(texte), "Tour de J%u (%d/%d)", j, indiceTour_ + 1, nbParticipants_);
@@ -158,6 +180,7 @@ void JeuLaveRush::terminerTour(bool abandon) {
   phase_ = Phase::FinTour;
   finPhase_ = millis() + DUREE_FIN_TOUR_MS;
   c_->audio->arreterVoix(VOIX_MOTEUR);
+  c_->audio->arreterVoix(VOIX_LAVE);
   char duree[16], texte[64];
   ecrireDuree(duree, sizeof(duree), survie_.duree());
   if (abandon) snprintf(texte, sizeof(texte), "J%u : abandon", joueurDuTour());
@@ -166,7 +189,7 @@ void JeuLaveRush::terminerTour(bool abandon) {
   c_->reseau->texteTous(texte);
   noyau::journal.printf("[laverush] fin du tour de J%u : %d points, %.1f s, %d ennemi(s)%s\n", joueurDuTour(), survie_.score(),
                 survie_.duree(), survie_.combat().detruits(), abandon ? " (abandon)" : "");
-  if (!abandon && sonMort_.donnees) c_->audio->jouer(sonMort_, VOIX_EFFET, 1.0f);
+  if (!abandon) jouerSon(sonPerdu_, VOIX_EFFET, 1.0f);
 }
 
 // Scores décroissants (4 joueurs au plus)
@@ -231,6 +254,7 @@ void JeuLaveRush::depanner() {
   noyau::journal.printf("[laverush] depannage%s : x %.0f y %.0f, %.1f ms\n", fait ? "" : " refuse", v.x, v.y,
                 (micros() - t0) / 1000.0f);
   if (!fait) return;
+  traces_.oublier();  // pas de trait jusqu'au point de dépannage
   camera_.centrer(v);
   jouerSon(sonDepannage_, VOIX_EFFET, 1.0f);
 }
@@ -243,16 +267,19 @@ void JeuLaveRush::utiliser(bool canon) {
   else if (reste == 0) jouerSon(sonVide_, VOIX_ARME, 1.0f);
 }
 
-void JeuLaveRush::sonsDuCombat(uint16_t evt) {
+// effetPris : la voix des effets vient déjà de servir pendant cette image (brûlure)
+void JeuLaveRush::sonsDuCombat(uint16_t evt, bool effetPris) {
   using namespace laverush;
   if (evt & EVT_RAFALE) jouerSon(sonCanon_, VOIX_ARME, 0.6f);
-  if (evt & EVT_TIR_ENNEMI) jouerSon(sonTirEnnemi_, VOIX_ENNEMI, 0.5f);
   // Un seul son d'effet à la fois : le plus important
-  if (evt & EVT_MEGA) jouerSon(sonMine_, VOIX_EFFET, 1.0f);
-  else if (evt & EVT_DETRUIT) jouerSon(sonMort_, VOIX_EFFET, 0.9f);
-  else if (evt & EVT_MINE) jouerSon(sonMine_, VOIX_EFFET, 1.0f);
-  else if (evt & (EVT_COUP | EVT_TOUCHE)) jouerSon(sonImpact_, VOIX_EFFET, evt & EVT_COUP ? 1.0f : 0.8f);
-  else if (evt & EVT_IMPACT) jouerSon(sonMur_, VOIX_EFFET, 0.5f);
+  if (!effetPris) {
+    if (evt & EVT_MEGA) jouerSon(sonMine_, VOIX_EFFET, 1.0f);
+    else if (evt & EVT_DETRUIT) jouerSon(sonMort_, VOIX_EFFET, 0.9f);
+    else if (evt & EVT_MINE) jouerSon(sonMine_, VOIX_EFFET, 1.0f);
+    else if (evt & (EVT_COUP | EVT_TOUCHE)) jouerSon(sonImpact_, VOIX_EFFET, evt & EVT_COUP ? 1.0f : 0.8f);
+    else if (evt & EVT_IMPACT) jouerSon(sonMur_, VOIX_EFFET, 0.5f);
+    else if (evt & EVT_TIR_ENNEMI) jouerSon(sonTirEnnemi_, VOIX_EFFET, 0.5f);
+  }
   if (evt & EVT_COEUR) jouerSon(sonCoeur_, VOIX_ARME, 0.8f);
   else if (evt & EVT_CAISSE) jouerSon(sonCaisse_, VOIX_ARME, 0.9f);
   if (evt & EVT_CAISSE) {
@@ -314,14 +341,21 @@ void JeuLaveRush::actualiser(uint32_t dtMs) {
       const float vitesse = v.vitesseAvant();
       chenilles_ = fmodf(chenilles_ + vitesse * dt, 1000);
       poussiere_.emettre(v, survie_.sol(), false, dt);
+      traces_.avancer(v, survie_.sol(), dt,
+                      [this](float x, float y, pixelroad::GenreTrace g) { tuiles_.marquer(x, y, g); });
+      survie_.combatModifiable().traces([this](float x, float y, int r) { tuiles_.noircir(x, y, r); });
+      survie_.ecrases([this](float x, float y) { tuiles_.ecraser(x, y); });
       const uint8_t evt = survie_.evenements();
       if (evt & laverush::EVT_BRULE) {
         camera_.secouer();
-        if (sonBrulure_.donnees) c_->audio->jouer(sonBrulure_, VOIX_EFFET, 1.0f);
+        jouerSon(sonBrulure_, VOIX_EFFET, 1.0f);
+        jouerSon(sonVapeur_, VOIX_ARME, 0.9f);
         noyau::journal.printf("[laverush] brule a %.1f s : %d vie(s), %d cases de lave\n", survie_.duree(), survie_.vies(),
                       survie_.lave().nbBrulantes());
       }
-      if (evt & laverush::EVT_DEPART || survie_.etat() != laverush::Etat::ATTENTE) sonsDuCombat(survie_.combat().evenements());
+      if (evt & laverush::EVT_DEPART || survie_.etat() != laverush::Etat::ATTENTE)
+        sonsDuCombat(survie_.combat().evenements(), evt & laverush::EVT_BRULE);
+      sonsDeLaLave(dt);
       // Moteur plus grave que celui des voitures
       const float regime = fminf(1, fabsf(vitesse) / 54);
       c_->audio->regler(VOIX_MOTEUR, 0.3f + 0.3f * regime, 0.45f + 0.4f * regime);

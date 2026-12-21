@@ -179,19 +179,7 @@ void Armes::noircirFond(const Arene& a, uint16_t* fond) {
     e.trace = 0;
     for (int y = cy - r < 0 ? 0 : cy - r; y <= cy + r && y < COTE_ARENE; y++)
       for (int x = cx - r < 0 ? 0 : cx - r; x <= cx + r && x < COTE_ARENE; x++) {
-        uint16_t& pixel = fond[y * COTE_ARENE + x];
-        if (pixelroad::estEau(pixel)) continue;
-        // 1 au centre, 0 au bord ; bord irrégulier (grain propre à chaque pixel)
-        const uint32_t grain = ((uint32_t)x * 73856093u ^ (uint32_t)y * 19349663u) * 2654435761u >> 24;
-        const float d = sqrtf((float)((x - cx) * (x - cx) + (y - cy) * (y - cy))) / r + (grain / 255.0f - 0.5f) * 0.4f;
-        if (d >= 1) continue;
-        // Mélange vers un charbon (jamais tout à fait noir : le sol se devine), sur 32
-        const int part = d < 0.45f ? 27 : (int)(27 * (1 - d) / 0.55f);
-        const int rouge = pixel >> 11, vert = pixel >> 5 & 63, bleu = pixel & 31;
-        uint16_t c = (rouge + (2 - rouge) * part / 32) << 11 | (vert + (4 - vert) * part / 32) << 5 |
-                     (bleu + (2 - bleu) * part / 32);
-        if (pixelroad::estEau(c)) c ^= 1 << 5;  // ne pas le prendre pour de l'eau (couleurs repères)
-        pixel = c;
+        pixelroad::noircirPixel(fond[y * COTE_ARENE + x], x, y, x - cx, y - cy, r);
       }
   }
 }

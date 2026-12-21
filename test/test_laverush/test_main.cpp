@@ -6,8 +6,11 @@
 #include <cstring>
 #include <initializer_list>
 
+#include "chenilles.h"
 #include "dessin_lave.h"
 #include "survie.h"
+#include "tuiles.h"
+#include <vector>
 
 using namespace laverush;
 using pixelroad::Commande;
@@ -516,6 +519,28 @@ void test_mega_obus() {
   TEST_ASSERT_TRUE(explose);
   TEST_ASSERT_EQUAL(2, c.detruits());
   TEST_ASSERT_TRUE(c.ennemi(2).actif);
+  // Traces au sol : une par explosion (méga = centre + 6 autour, 2 par ennemi détruit), une seule fois
+  int traces = 0, grandes = 0;
+  c.traces([&](float, float, int r) {
+    traces++;
+    grandes += r == TRACE_MINE;
+  });
+  TEST_ASSERT_EQUAL(1 + 6 + 2 * 2, traces);
+  TEST_ASSERT_EQUAL(1, grandes);
+  c.traces([&](float, float, int) { traces++; });
+  TEST_ASSERT_EQUAL(11, traces);
+}
+
+// Trace d'explosion : centre noirci, rien hors du rayon, jamais l'eau
+void test_noircir_pixel() {
+  const uint16_t herbe = pixelroad::rgb565(90, 160, 60);
+  uint16_t centre = herbe, loin = herbe, eau = pixelroad::EAU_REPERE;
+  pixelroad::noircirPixel(centre, 10, 10, 0, 0, 5);
+  pixelroad::noircirPixel(loin, 20, 10, 8, 0, 5);
+  pixelroad::noircirPixel(eau, 10, 10, 0, 0, 5);
+  TEST_ASSERT_TRUE((centre >> 5 & 63) < (herbe >> 5 & 63) / 3);
+  TEST_ASSERT_EQUAL_HEX16(herbe, loin);
+  TEST_ASSERT_EQUAL_HEX16(pixelroad::EAU_REPERE, eau);
 }
 
 // Mitraillette : une pression, COUPS_RAFALE coups, aucun obus dépensé ; détruit un ennemi devant
@@ -542,6 +567,158 @@ void test_rafale() {
   TEST_ASSERT_EQUAL(1, c.detruits());
 }
 
+// Traces des chenilles : sols meubles toujours, route seulement en pivotant ou en dérapant
+void test_chenilles_selon_le_sol() {
+  using pixelroad::GenreTrace;
+  pixelroad::Voiture v;
+  v.vy = -30;  // tout droit vers le haut
+  TEST_ASSERT_EQUAL((int)GenreTrace::LEGERE, (int)traceChenilles(v, Sol::HERBE, 0));
+  TEST_ASSERT_EQUAL((int)GenreTrace::LEGERE, (int)traceChenilles(v, Sol::SABLE, 0));
+  TEST_ASSERT_EQUAL((int)GenreTrace::AUCUNE, (int)traceChenilles(v, Sol::ROUTE, 0));
+  TEST_ASSERT_EQUAL((int)GenreTrace::GOMME, (int)traceChenilles(v, Sol::ROUTE, 3));     // pivote en roulant
+  TEST_ASSERT_EQUAL((int)GenreTrace::GOMME, (int)traceChenilles(v, Sol::HERBE, 3));
+  TEST_ASSERT_EQUAL((int)GenreTrace::AUCUNE, (int)traceChenilles(v, Sol::EAU, 3));
+  TEST_ASSERT_EQUAL((int)GenreTrace::AUCUNE, (int)traceChenilles(v, Sol::PONT, 3));
+  pixelroad::Voiture arret;
+  TEST_ASSERT_EQUAL((int)GenreTrace::AUCUNE, (int)traceChenilles(arret, Sol::HERBE, 0));
+  TEST_ASSERT_EQUAL((int)GenreTrace::GOMME, (int)traceChenilles(arret, Sol::BETON, 3));  // pivote sur place
+  pixelroad::Voiture travers;
+  travers.vx = 20;  // dérape vers la droite (tank tourné vers le haut)
+  TEST_ASSERT_EQUAL((int)GenreTrace::GOMME, (int)traceChenilles(travers, Sol::ROUTE, 0));
+}
+
+// Deux bandes de part et d'autre de l'axe, à l'écartement des chenilles ; saut ou oubli = pas de trait
+void test_chenilles_traits() {
+  TracesChenilles t;
+  pixelroad::Voiture v;
+  v.x = 100;
+  v.y = 100;
+  v.vy = -60;
+  int n = 0, dehors = 0;
+  auto marquer = [&](float x, float, pixelroad::GenreTrace) {
+    n++;
+    const float e = fabsf(x - 100);
+    if (e < ECART_CHENILLE - 1 || e > ECART_CHENILLE + 1) dehors++;
+  };
+  t.avancer(v, Sol::HERBE, 0.02f, marquer);  // première image : rien
+  TEST_ASSERT_EQUAL(0, n);
+  v.y -= 1.2f;
+  t.avancer(v, Sol::HERBE, 0.02f, marquer);
+  TEST_ASSERT_TRUE(n >= 4 * 3);
+  TEST_ASSERT_EQUAL(0, dehors);
+  n = 0;
+  v.y -= 20;  // saut (dépannage)
+  t.avancer(v, Sol::HERBE, 0.02f, marquer);
+  TEST_ASSERT_EQUAL(0, n);
+  t.oublier();
+  v.y -= 1;
+  t.avancer(v, Sol::HERBE, 0.02f, marquer);
+  TEST_ASSERT_EQUAL(0, n);
+  // Pivot sur place sur la route : marque
+  pixelroad::Voiture p;
+  p.x = p.y = 50;
+  TracesChenilles tp;
+  tp.avancer(p, Sol::ROUTE, 0.02f, marquer);
+  p.angle = 0.1f;  // 5 rad/s
+  tp.avancer(p, Sol::ROUTE, 0.02f, marquer);
+  TEST_ASSERT_TRUE(n > 0);
+}
+
+
+// Distance au bord de la case la plus proche d'un état donné
+void test_distance_lave() {
+  static Lave lave;
+  monde.initialiser(7);
+  lave.commencer(1, 0, 0);
+  TEST_ASSERT_TRUE(lave.distance(4, 4, Lave::BRULANTE, 8) < 0);
+  lave.poser(3, 0, Lave::BRULANTE);  // x de 24 à 32
+  lave.poser(0, 2, Lave::ANNONCEE);  // y de 16 à 24
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 20, lave.distance(4, 4, Lave::BRULANTE, 8));
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 0, lave.distance(26, 4, Lave::BRULANTE, 8));
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 12, lave.distance(4, 4, Lave::ANNONCEE, 8));
+  TEST_ASSERT_TRUE(lave.distance(4, 4, Lave::BRULANTE, 1) < 0);  // trop loin pour la recherche
+}
+
+namespace {
+// Un cactus du monde (cherché autour de l'origine dans quelques mondes)
+bool trouverCactus(pixelroad::Objet& cactus) {
+  for (uint32_t graine = 1; graine < 40; graine++) {
+    monde.initialiser(graine);
+    pixelroad::Objet objets[pixelroad::MAX_OBJETS];
+    for (int32_t j = -12; j <= 12; j++)
+      for (int32_t i = -12; i <= 12; i++) {
+        const int n = monde.objets(i, j, objets);
+        for (int k = 0; k < n; k++)
+          if (objets[k].type == pixelroad::TypeObjet::CACTUS) {
+            cactus = objets[k];
+            return true;
+          }
+      }
+  }
+  return false;
+}
+}  // namespace
+
+// Un tank roule sur un cactus et l'écrase (une seule fois) : il ne gêne plus, un obus passe dessus.
+// Debout, il gêne la place d'une caisse et arrête les obus
+void test_cactus_ecrase() {
+  static Decor decor;
+  static Lave lave;
+  pixelroad::Objet c;
+  TEST_ASSERT_TRUE(trouverCactus(c));
+  lave.commencer(1, c.x, c.y);
+  decor.commencer(monde, c.x, c.y);
+  TEST_ASSERT_FALSE(decor.libre(c.x, c.y, lave));
+  TEST_ASSERT_TRUE(decor.libre(c.x, c.y, lave, true) || monde.sol(c.x, c.y) == Sol::EAU);
+  TEST_ASSERT_TRUE(decor.arreteObus(c.x, c.y, lave));
+  int n = 0;
+  float ex = 0, ey = 0;
+  auto compter = [&](float x, float y) {
+    n++;
+    ex = x;
+    ey = y;
+  };
+  decor.ecraser(c.x + 20, c.y, compter);  // trop loin
+  TEST_ASSERT_EQUAL(0, n);
+  decor.ecraser(c.x + RAYON_TANK + 1, c.y, compter);
+  TEST_ASSERT_EQUAL(1, n);
+  TEST_ASSERT_EQUAL_FLOAT(c.x, ex);
+  TEST_ASSERT_EQUAL_FLOAT(c.y, ey);
+  TEST_ASSERT_TRUE(decor.estEcrase(c.x, c.y));
+  TEST_ASSERT_FALSE(decor.arreteObus(c.x, c.y, lave));
+  decor.ecraser(c.x, c.y, compter);
+  TEST_ASSERT_EQUAL(1, n);  // déjà écrasé
+  decor.commencer(monde, c.x, c.y);  // nouveau tour : debout
+  TEST_ASSERT_TRUE(decor.arreteObus(c.x, c.y, lave));
+}
+
+// Dans les tuiles : le cactus écrasé est repeint aplati et le reste quand sa tuile est refaite
+void test_cactus_ecrase_tuiles() {
+  static std::vector<uint8_t> mem(pixelroad::Tuiles::tailleMemoire());
+  static pixelroad::Tuiles tuiles;
+  pixelroad::Objet c;
+  TEST_ASSERT_TRUE(trouverCactus(c));
+  tuiles.initialiser(&monde, mem.data());
+  const int32_t i = (int32_t)floorf(c.x / pixelroad::CASE), j = (int32_t)floorf(c.y / pixelroad::CASE);
+  const int32_t lx = (int32_t)floorf(c.x) - i * pixelroad::CASE, ly = (int32_t)floorf(c.y) - j * pixelroad::CASE;
+  tuiles.fenetre(i, j);
+  const uint16_t debout = tuiles.exiger(i, j)[(ly - 2) * pixelroad::CASE + lx];  // haut du cactus
+  tuiles.ecraser(c.x, c.y);
+  const uint16_t ecrase = tuiles.pixels(i, j)[(ly - 2) * pixelroad::CASE + lx];
+  TEST_ASSERT_NOT_EQUAL(debout, ecrase);
+  tuiles.ecraser(c.x, c.y);  // refaire ne change rien
+  TEST_ASSERT_EQUAL_HEX16(ecrase, tuiles.pixels(i, j)[(ly - 2) * pixelroad::CASE + lx]);
+  // La fenêtre part loin (la tuile est reprise), puis revient : toujours écrasé
+  tuiles.fenetre(i + 20, j);
+  for (int32_t b = -2; b <= 2; b++)
+    for (int32_t a = -2; a <= 2; a++) tuiles.exiger(i + 20 + a, j + b);
+  TEST_ASSERT_NULL(tuiles.pixels(i, j));
+  tuiles.fenetre(i, j);
+  TEST_ASSERT_EQUAL_HEX16(ecrase, tuiles.exiger(i, j)[(ly - 2) * pixelroad::CASE + lx]);
+  tuiles.vider();  // nouveau monde : oublié
+  TEST_ASSERT_EQUAL_HEX16(debout, tuiles.exiger(i, j)[(ly - 2) * pixelroad::CASE + lx]);
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_lave_annoncee);
@@ -562,5 +739,11 @@ int main() {
   RUN_TEST(test_mega_obus);
   RUN_TEST(test_rafale);
   RUN_TEST(test_depannage_lave_partout);
+  RUN_TEST(test_chenilles_selon_le_sol);
+  RUN_TEST(test_chenilles_traits);
+  RUN_TEST(test_distance_lave);
+  RUN_TEST(test_cactus_ecrase);
+  RUN_TEST(test_cactus_ecrase_tuiles);
+  RUN_TEST(test_noircir_pixel);
   return UNITY_END();
 }

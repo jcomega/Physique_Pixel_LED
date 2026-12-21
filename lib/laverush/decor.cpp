@@ -11,15 +11,23 @@ namespace laverush {
 using namespace pixelroad;
 
 namespace {
-int32_t caseMonde(float v) { return (int32_t)floorf(v / CASE); }
 // 8 points du bord du disque
 constexpr float R = RAYON_TANK, D = RAYON_TANK * 0.7071f;
 const float POINTS[8][2] = {{R, 0}, {D, D}, {0, R}, {-D, D}, {-R, 0}, {-D, -D}, {0, -R}, {D, -D}};
 }  // namespace
 
+int32_t Decor::caseMonde(float v) { return (int32_t)floorf(v / CASE); }
+
+bool Decor::estEcrase(float x, float y) const {
+  for (int k = 0; k < nbEcrases_; k++)
+    if (ecrasesX_[k] == x && ecrasesY_[k] == y) return true;
+  return false;
+}
+
 void Decor::commencer(const Monde& monde, float x, float y) {
   monde_ = &monde;
   for (auto& c : cases_) c.valide = false;
+  nbEcrases_ = prochainEcrase_ = 0;
   ci_ = caseMonde(x);
   cj_ = caseMonde(y);
   for (int32_t j = -1; j <= 1; j++)
@@ -63,7 +71,7 @@ bool Decor::connu(float x, float y) const {
   return true;
 }
 
-bool Decor::libre(float x, float y, const Lave& lave) {
+bool Decor::libre(float x, float y, const Lave& lave, bool roule) {
   for (const auto& p : POINTS)
     if (monde_->sol(x + p[0], y + p[1]) == Sol::EAU) return false;
   for (int32_t j = caseMonde(y - R); j <= caseMonde(y + R); j++)
@@ -71,7 +79,7 @@ bool Decor::libre(float x, float y, const Lave& lave) {
       const CaseDecor& c = exiger(i, j);
       for (int k = 0; k < c.nb; k++) {
         const Objet& o = c.objets[k];
-        if (!o.bloquant) continue;
+        if (!o.bloquant || (o.type == TypeObjet::CACTUS && (roule || estEcrase(o.x, o.y)))) continue;
         float dx = fabsf(x - o.x), dy = fabsf(y - o.y), r = R;
         if (o.rond) r += o.demiL;
         else {
@@ -89,7 +97,7 @@ bool Decor::arreteObus(float x, float y, const Lave& lave) const {
   if (!c) return false;
   for (int k = 0; k < c->nb; k++) {
     const Objet& o = c->objets[k];
-    if (!o.bloquant) continue;
+    if (!o.bloquant || (o.type == TypeObjet::CACTUS && estEcrase(o.x, o.y))) continue;
     const float dx = x - o.x, dy = y - o.y;
     const bool dedans = o.rond ? dx * dx + dy * dy < o.demiL * o.demiL : fabsf(dx) < o.demiL && fabsf(dy) < o.demiH;
     if (dedans && !lave.brule(o.x, o.y)) return true;

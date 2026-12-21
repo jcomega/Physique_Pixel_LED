@@ -192,6 +192,9 @@ reprennent après.
 | `collision.wav` | 0,34 s | Pixel Road : choc qui coûte du temps (voix 2) |
 | `test.wav` | 0,37 s | Pixel Road : dépannage (voix 2) |
 | `sirene.wav` | 2,0 s | Pixel Road, la nuit : police (voix 3) |
+| `lave_grondement.wav` | 3,0 s | LAVE RUSH : grondement de la lave en boucle (voix 3), plus fort près de la lave |
+| `brulure.wav`, `vapeur.wav` | 1,1 s, 0,8 s | LAVE RUSH : cœur perdu dans la lave (voix 2 et 0) |
+| `perdu.wav` | 1,8 s | LAVE RUSH : fin du tour (dernière vie perdue) |
 
 **Base de données des sons** : `sdcard/sons/catalogue.csv` (s'ouvre dans un tableur) : catégorie, durée,
 niveau sur petit haut-parleur, jeux qui l'utilisent, présence dans le projet et sur la microSD, source,
@@ -784,7 +787,14 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
       ~35 images/s, aucune erreur.
     - Icône et `jeu.ini` ✅ 2026-12-21 (`sdcard/jeux/laverush/`) : tank rouge du joueur 1 qui tire sur un
       ennemi violet, coulée de lave en bas ; validée au menu par l'utilisateur.
-    - Étape 4 (à faire) : sons, meilleurs scores. À revoir aussi :
+    - Étape 4a ✅ 2026-12-21 (validée sur la table) : traces de chenilles peintes dans les tuiles
+      (comme Pixel Road), traces noires des explosions (obus 5 px, mine 10 px, tank détruit 7 px),
+      cactus écrasés par les tanks (galette verte peinte dans les tuiles, les obus passent au-dessus ;
+      un cactus debout bloque encore caisses et ennemis), tuiles remises à neuf à chaque tour.
+      Sons de la lave calculés par `tools/sons_lave.py` : grondement en boucle (voix 3), plus fort près
+      de la lave ; brûlure + jet de vapeur à chaque cœur perdu dans la lave ; « perdu » en fin de tour.
+      Mesuré : ~34 images/s, logique au plus 12 ms.
+    - Étape 4b (à faire) : meilleurs scores. À revoir aussi :
       en début de partie, une caisse ne donne souvent que 5 points (tout est déjà plein).
 
 15. **Carte reliée à Internet** (décidé le 2026-12-21) : mises à jour sans câble, puis plus tard

@@ -160,7 +160,7 @@ void Survie::pas(const Commande& c) {
   tank_.vy = -vitesse_ * cosf(tank_.angle);
   if (fabsf(vitesse_) < 0.5f) return;
   float nx = tank_.x + tank_.vx * PAS_S, ny = tank_.y + tank_.vy * PAS_S;
-  auto passe = [this](float x, float y) { return !combat_.gene(tank_.x, tank_.y, x, y) && libre(x, y); };
+  auto passe = [this](float x, float y) { return !combat_.gene(tank_.x, tank_.y, x, y) && decor_.libre(x, y, lave_, true); };
   if (!passe(nx, ny)) {  // glisse le long de l'obstacle, en x ou en y
     xContact_ = tank_.x;
     yContact_ = tank_.y;
@@ -181,8 +181,18 @@ void Survie::pas(const Commande& c) {
   tank_.y = ny;
 }
 
+// Cactus sous le tank (x, y) : écrasés, gardés pour le dessin (ecrases())
+void Survie::ecraser(float x, float y) {
+  decor_.ecraser(x, y, [this](float cx, float cy) {
+    if (nbEcrases_ == MAX_ECRASES_IMAGE) return;
+    ecrasesX_[nbEcrases_] = cx;
+    ecrasesY_[nbEcrases_++] = cy;
+  });
+}
+
 void Survie::actualiser(float dt, const Commande& commande) {
   evenements_ = 0;
+  nbEcrases_ = 0;
   if (!monde_) return;
   if (dt > 0.1f) dt = 0.1f;
   reste_ += dt;
@@ -191,9 +201,12 @@ void Survie::actualiser(float dt, const Commande& commande) {
     reste_ -= PAS_S;
   }
   decor_.suivre(tank_.x, tank_.y);
+  ecraser(tank_.x, tank_.y);
   if (etat_ != Etat::COURSE) return;
   lave_.actualiser(dt, *monde_, tank_.x, tank_.y, tank_.vx, tank_.vy, duree_);
   combat_.actualiser(dt, *monde_, decor_, lave_, tank_, vies_, duree_, depuisCoup_ < INTOUCHABLE_S);
+  for (int k = 0; k < MAX_ENNEMIS; k++)
+    if (combat_.ennemi(k).actif) ecraser(combat_.ennemi(k).tank.x, combat_.ennemi(k).tank.y);
   if ((combat_.evenements() & EVT_COEUR) && vies_ < VIES) vies_++;
   if (combat_.evenements() & EVT_COUP) {
     depuisCoup_ = 0;

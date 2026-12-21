@@ -35,6 +35,9 @@ class Lave {
   Etat etat(int32_t i, int32_t j) const;  // RIEN hors de la fenêtre
   bool brule(float x, float y) const { return etat(caseDe(x), caseDe(y)) == BRULANTE; }
   int nbBrulantes() const;
+  // Distance (px) de (x, y) au bord de la case la plus proche dans l'état e (0 : dessus), en cherchant
+  // à rayon cases au plus ; -1 : aucune
+  float distance(float x, float y, Etat e, int rayon) const;
 
   void poser(int32_t i, int32_t j, Etat e);  // tests
 

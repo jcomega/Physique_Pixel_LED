@@ -8,6 +8,7 @@
 #include "dessin_voiture.h"
 #include "sons.h"
 #include "journal.h"
+#include "memoire_record.h"
 
 using namespace pixelroad;
 using laverush::Survie;
@@ -86,6 +87,8 @@ void JeuLaveRush::init(noyau::Contexte& contexte) {
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_VAPEUR, sonVapeur_);
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_PERDU, sonPerdu_);
   creerSonVide();
+  chargerRecord(record_);
+  noyau::journal.printf("[laverush] record : %d points\n", record_.score);
   nouveauMonde();
   c_->reseau->texteTous("LAVE RUSH : survis le plus longtemps possible. Valider = jouer");
   debutMesure_ = millis();
@@ -177,6 +180,8 @@ void JeuLaveRush::terminerTour(bool abandon) {
   durees_[indiceTour_] = abandon ? 0 : survie_.duree();
   scores_[indiceTour_] = abandon ? 0 : survie_.score();
   abandons_[indiceTour_] = abandon;
+  nouveauRecord_ = !abandon && record_.proposer(survie_.score(), survie_.duree());
+  if (nouveauRecord_ && !enregistrerRecord(record_)) noyau::journal.println("[laverush] record non enregistre (NVS)");
   phase_ = Phase::FinTour;
   finPhase_ = millis() + DUREE_FIN_TOUR_MS;
   c_->audio->arreterVoix(VOIX_MOTEUR);
@@ -187,9 +192,11 @@ void JeuLaveRush::terminerTour(bool abandon) {
   else snprintf(texte, sizeof(texte), "J%u : %d points, %s, %d ennemi(s)", joueurDuTour(), survie_.score(), duree,
                 survie_.combat().detruits());
   c_->reseau->texteTous(texte);
-  noyau::journal.printf("[laverush] fin du tour de J%u : %d points, %.1f s, %d ennemi(s)%s\n", joueurDuTour(), survie_.score(),
-                survie_.duree(), survie_.combat().detruits(), abandon ? " (abandon)" : "");
-  if (!abandon) jouerSon(sonPerdu_, VOIX_EFFET, 1.0f);
+  if (nouveauRecord_) c_->reseau->texteTous("NOUVEAU RECORD !");
+  noyau::journal.printf("[laverush] fin du tour de J%u : %d points, %.1f s, %d ennemi(s)%s%s\n", joueurDuTour(), survie_.score(),
+                survie_.duree(), survie_.combat().detruits(), abandon ? " (abandon)" : "", nouveauRecord_ ? ", nouveau record" : "");
+  if (nouveauRecord_) noyau::sons::jouer(*c_->audio, sonVictoire_);
+  else if (!abandon) jouerSon(sonPerdu_, VOIX_EFFET, 1.0f);
 }
 
 // Scores décroissants (4 joueurs au plus)
@@ -207,7 +214,7 @@ void JeuLaveRush::trierClassement(int ordre[]) const {
 void JeuLaveRush::annoncerClassement() {
   phase_ = Phase::Classement;
   c_->reseau->texteTous("Valider = rejouer dans un nouveau monde");
-  noyau::sons::jouer(*c_->audio, sonVictoire_);
+  if (!nouveauRecord_) noyau::sons::jouer(*c_->audio, sonVictoire_);  // déjà applaudi pour le record
 }
 
 void JeuLaveRush::evenement(const noyau::Evenement& e) {
@@ -469,18 +476,25 @@ void JeuLaveRush::dessiner() {
     texteCentre(37, "LAVE", ORANGE);
     texteCentre(55, "RUSH", ORANGE);
     toile_.setTextSize(1);
-    texteCentre(80, "Valider : jouer", GRIS);
+    if (record_.score > 0) {
+      snprintf(texte, sizeof(texte), "Record %d", record_.score);
+      texteCentre(74, texte, JAUNE);
+    }
+    texteCentre(record_.score > 0 ? 86 : 80, "Valider : jouer", GRIS);
   } else if (phase_ == Phase::FinTour) {
-    cadre(40, 50);
+    const int16_t y = nouveauRecord_ ? 34 : 40;
+    cadre(y, nouveauRecord_ ? 62 : 50);
+    if (nouveauRecord_) texteCentre(39, "NOUVEAU RECORD !", JAUNE);
     if (j) snprintf(texte, sizeof(texte), abandons_[indiceTour_] ? "J%u : abandon" : "J%u", j);
     else snprintf(texte, sizeof(texte), "Survie");
-    texteCentre(45, texte, teinte(rgbJoueur(j)));
+    const int16_t d = nouveauRecord_ ? 12 : 0;  // tout descend sous « NOUVEAU RECORD ! »
+    texteCentre(y + 5 + d, texte, teinte(rgbJoueur(j)));
     snprintf(texte, sizeof(texte), "%d", survie_.score());
     toile_.setTextSize(2);
-    texteCentre(56, texte, JAUNE);
+    texteCentre(y + 16 + d, texte, JAUNE);
     toile_.setTextSize(1);
     ecrireDuree(texte, sizeof(texte), survie_.duree());
-    texteCentre(76, texte, BLANC);
+    texteCentre(y + 36 + d, texte, BLANC);
   } else if (phase_ == Phase::Classement) {
     int ordre[MAX_JOUEURS];
     trierClassement(ordre);

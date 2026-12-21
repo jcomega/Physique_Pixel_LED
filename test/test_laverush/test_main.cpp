@@ -8,6 +8,7 @@
 
 #include "chenilles.h"
 #include "dessin_lave.h"
+#include "record.h"
 #include "survie.h"
 #include "tuiles.h"
 #include <vector>
@@ -719,6 +720,28 @@ void test_cactus_ecrase_tuiles() {
   TEST_ASSERT_EQUAL_HEX16(debout, tuiles.exiger(i, j)[(ly - 2) * pixelroad::CASE + lx]);
 }
 
+// Record : seul un score plus grand le remplace ; valeurs lues absurdes = pas de record
+void test_record() {
+  laverush::Record r;
+  TEST_ASSERT_EQUAL_INT(0, r.score);
+  TEST_ASSERT_FALSE(r.proposer(0, 3));
+  TEST_ASSERT_TRUE(r.proposer(120, 95.5f));
+  TEST_ASSERT_EQUAL_INT(120, r.score);
+  TEST_ASSERT_EQUAL_FLOAT(95.5f, r.duree);
+  TEST_ASSERT_FALSE(r.proposer(120, 200));  // égalité : le premier garde le record
+  TEST_ASSERT_FALSE(r.proposer(80, 60));
+  TEST_ASSERT_EQUAL_FLOAT(95.5f, r.duree);
+  TEST_ASSERT_TRUE(r.proposer(251, 142));
+  TEST_ASSERT_EQUAL_INT(251, r.score);
+  r.fixer(-5, 10);
+  TEST_ASSERT_EQUAL_INT(0, r.score);
+  r.fixer(300, -1);
+  TEST_ASSERT_EQUAL_INT(0, r.score);
+  r.fixer(300, 150);
+  TEST_ASSERT_EQUAL_INT(300, r.score);
+  TEST_ASSERT_EQUAL_FLOAT(150, r.duree);
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_lave_annoncee);
@@ -745,5 +768,6 @@ int main() {
   RUN_TEST(test_cactus_ecrase);
   RUN_TEST(test_cactus_ecrase_tuiles);
   RUN_TEST(test_noircir_pixel);
+  RUN_TEST(test_record);
   return UNITY_END();
 }

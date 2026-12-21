@@ -10,15 +10,16 @@
 //      Caisses surprises : obus, mines, cœur, recharge, méga-obus ou mitraillette, découverts en roulant dessus.
 //      Coincé : bouton de la télécommande, tape sur le plateau ou BOOT = tank remis sur une route proche.
 //      Tanks ennemis (violets) ; score = secondes de survie + 10 par ennemi détruit.
-//   3. Fin du tour : score et durée 3 s (Valider pour passer).
+//   3. Fin du tour : score et durée 3 s (Valider pour passer) ; « NOUVEAU RECORD » et applaudissements si
+//      le meilleur score (gardé dans la NVS, affiché sur l'écran d'accueil) est battu.
 //   4. Classement au score ; Valider = nouvelle manche, nouveau monde.
 // Sans téléphone ni télécommande : un seul tour, à l'inclinaison (le tank va vers le côté le plus bas).
-// À venir : meilleurs scores.
 // Image entière préparée en mémoire puis envoyée (pleinEcran()). Mesures sur le port série toutes les 2 s.
 #include "camera.h"
 #include "chenilles.h"
 #include "effets.h"
 #include "jeu.h"
+#include "record.h"
 #include "survie.h"
 #include "synthese.h"
 #include "toile.h"
@@ -84,6 +85,8 @@ class JeuLaveRush : public noyau::Jeu {
   float durees_[MAX_JOUEURS] = {};
   int scores_[MAX_JOUEURS] = {};
   bool abandons_[MAX_JOUEURS] = {};
+  laverush::Record record_;  // meilleur score, lu au lancement
+  bool nouveauRecord_ = false;  // le tour qui vient de finir l'a battu
   int nbParticipants_ = 0, indiceTour_ = 0;
   uint32_t finPhase_ = 0;
   int8_t levier_ = 0;      // une action par poussée

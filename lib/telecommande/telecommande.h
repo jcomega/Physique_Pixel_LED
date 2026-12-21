@@ -92,4 +92,22 @@ class Interprete {
   bool levierArme_ = true;
 };
 
+// Levier analogique (-1..+1) des jeux : une action par poussée, quelle que soit sa position de repos. Certains
+// leviers ne reviennent pas au milieu (relevé le 2026-12-21 : après une poussée vers le bas, il reste entre 30 et
+// 60 % de sa course) : une poussée est finie quand le levier recule de RECUL depuis le point le plus loin atteint,
+// et la suivante compte quand il repasse le SEUIL en s'éloignant d'au moins RECUL de là où il s'était arrêté.
+class Poussees {
+ public:
+  static constexpr float SEUIL = 0.6f, RECUL = 0.25f;
+
+  int lire(float v);  // à chaque image : +1 (vers le haut) ou -1 (vers le bas) au début d'une poussée, sinon 0
+  void oublier();     // plus de télécommande : comme au repos
+
+ private:
+  int8_t sens_ = 0;        // poussée en cours : +1, -1 ; 0 = prêt
+  int8_t precedent_ = 0;   // sens de la dernière poussée
+  float extreme_ = 0;      // pendant une poussée : le plus loin atteint
+  float creux_ = 0;        // une fois prêt : le plus près du milieu atteint, dans le sens de la dernière poussée
+};
+
 }  // namespace telecommande

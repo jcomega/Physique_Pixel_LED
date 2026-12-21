@@ -31,7 +31,6 @@ const char* const SON_VAPEUR = "/sons/vapeur.wav";          // un cœur perdu da
 const char* const SON_PERDU = "/sons/perdu.wav";            // dernière vie perdue
 constexpr uint8_t VOIX_ARME = 0, VOIX_MOTEUR = 1, VOIX_EFFET = 2, VOIX_LAVE = 3;  // tirs ennemis : VOIX_EFFET
 constexpr float LAVE_AUDIBLE = 64;  // px : grondement de la lave à partir de cette distance
-constexpr float SEUIL_LEVIER = 0.6f, RETOUR_LEVIER = 0.3f;  // comme Arène Combat
 // Inclinaison : mêmes réglages que Pixel Road
 constexpr float ANGLE_MAX = 15.0f, ZONE_MORTE = 2.0f, ECART_BRAQUAGE = 0.5f;
 constexpr float PI_F = 3.14159265f;
@@ -167,7 +166,7 @@ void JeuLaveRush::commencerTour() {
   poussiere_.vider();
   traces_.oublier();
   annonces_.vider();
-  levier_ = 0;
+  levier_.oublier();
   if (sonMoteur_.donnees) c_->audio->jouer(sonMoteur_, VOIX_MOTEUR, 0.3f, true);
   if (sonLave_.donnees) c_->audio->jouer(sonLave_, VOIX_LAVE, 0, true);
   volumeLave_ = 0;
@@ -244,15 +243,11 @@ void JeuLaveRush::evenement(const noyau::Evenement& e) {
   }
 }
 
-// Levier de la télécommande (revient seul au milieu) : une action par poussée
+// Levier de la télécommande : une action par poussée (telecommande::Poussees, même s'il ne revient pas au milieu)
 void JeuLaveRush::lireLevier() {
   telecommande::Analogique a;
-  if (joueurDuTour() == 0 || !c_->entrees->analogique(joueurDuTour(), a) || fabsf(a.levier) < RETOUR_LEVIER) {
-    levier_ = 0;
-  } else if (levier_ == 0 && fabsf(a.levier) > SEUIL_LEVIER) {
-    levier_ = a.levier > 0 ? 1 : -1;
-    utiliser(a.levier > 0);
-  }
+  if (joueurDuTour() == 0 || !c_->entrees->analogique(joueurDuTour(), a)) return levier_.oublier();
+  if (const int sens = levier_.lire(a.levier)) utiliser(sens > 0);
 }
 
 // Refusé si le tank n'a rien touché récemment (tape involontaire en roulant)
@@ -272,8 +267,12 @@ void JeuLaveRush::utiliser(bool canon) {
   if (survie_.etat() != laverush::Etat::COURSE) return;
   const int reste = canon ? survie_.combat().obus() : survie_.combat().mines();
   if (canon && survie_.combat().enRafale()) return;
-  if (canon ? survie_.tirer() : survie_.poserMine()) jouerSon(canon ? sonCanon_ : sonPosee_, VOIX_ARME, 0.9f);
-  else if (reste == 0) jouerSon(sonVide_, VOIX_ARME, 1.0f);
+  if (canon ? survie_.tirer() : survie_.poserMine()) {
+    jouerSon(canon ? sonCanon_ : sonPosee_, VOIX_ARME, 0.9f);
+    if (!canon) noyau::journal.printf("[laverush] mine posee, reste %d\n", survie_.combat().mines());
+  } else if (reste == 0) {
+    jouerSon(sonVide_, VOIX_ARME, 1.0f);
+  }
 }
 
 // effetPris : la voix des effets vient déjà de servir pendant cette image (brûlure)

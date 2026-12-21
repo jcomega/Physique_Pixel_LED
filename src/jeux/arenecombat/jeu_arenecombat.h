@@ -23,6 +23,7 @@
 // suivante (grille, tuiles, fond) est préparée en petits morceaux pendant la partie.
 // Mesures sur le port série toutes les 2 s.
 #include "arenes.h"
+#include "telecommande.h"
 #include "armes.h"
 #include "bonus.h"
 #include "duel.h"
@@ -106,7 +107,7 @@ class JeuAreneCombat : public noyau::Jeu {
 
   Phase phase_ = Phase::Attente;
   float finDepannage_[2] = {};  // la voiture remise sur la route clignote jusqu'à ce temps_
-  int8_t levier_[2] = {};    // levier déjà poussé : 1 (canon), -1 (mine), 0 au milieu
+  telecommande::Poussees levier_[2];  // une action par poussée du levier
   uint8_t joueurs_[2] = {};  // numéros des 2 joueurs (0 : pas encore là)
   float temps_ = 0;          // secondes depuis le début (animations)
   float attente_ = 0;        // secondes depuis le début du décompte ou de la fin de manche

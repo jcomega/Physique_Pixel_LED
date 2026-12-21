@@ -135,7 +135,9 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
 - Télécommande CyberBrick (telecommande/NOTES.md, étapes 1 à 5 faites, 2 télécommandes validées) : télécommande « bête » (telecommande/pixelled.py,
   MicroPython, état brut en ESP-NOW 50 fois/s, canal 1), interprétée dans lib/telecommande (namespace telecommande,
   testée en native : flèches du joystick gauche avec hystérésis 1200/600 et X retourné, bouton = Valider au relâchement,
-  tenu 2 s = Menu, levier droit > 1500 = Dé, doublons ignorés, 0,5 s sans trame = tout relâché). Reçue dans Reseau
+  tenu 2 s = Menu, levier droit > 1500 = Dé, doublons ignorés, 0,5 s sans trame = tout relâché ; Poussees = levier lu
+  par les jeux, une action par poussée même s'il ne revient pas au milieu : fin quand il recule d'un quart de course,
+  la suivante quand il repart d'un quart). Reçue dans Reseau
   (point d'accès fixé sur Reseau::CANAL = 1, minuterie de 100 ms pour le silence) ; étape 4 : chaque
   télécommande (2 au plus) prend une place J1-J4 comme un téléphone (Reseau::prendrePlace commun, jeton « T » + adresse
   radio : elle retrouve sa place), Connexion/Deconnexion, flèches maintenues ; 3 s sans trame = Deconnexion ; table
@@ -262,7 +264,7 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   (Effet::BIP et BIP_DEPART de lib/courtcircuit/synthese.h), fin du match = retour au menu.
   Étape d1 : armes.h (Armes : 5 obus et 3 mines par manche, RECHARGE_CANON_S et RECHARGE_MINE_S = 0,5 s, obus arrêté par
   le décor mais pas par l'eau, mine active après 1 s et dangereuse aussi pour celui qui l'a posée, aSec() =
-  plus de munitions chez personne) ; levier lu dans le jeu (une action par poussée), au téléphone Valider / dé ; se heurter n'enlève pas de
+  plus de munitions chez personne) ; levier lu dans le jeu (telecommande::Poussees, une action par poussée), au téléphone Valider / dé ; se heurter n'enlève pas de
   vie. noircirFond() peint les traces d'explosion dans le fond de l'arène (une fois, jamais sur l'eau). Monde::initialiser(graine, true)
   = monde allégé (moitié moins de décor, lacs plus petits) pour Arène Combat seulement ; un test vérifie par une
   empreinte que le monde de Pixel Road ne change pas

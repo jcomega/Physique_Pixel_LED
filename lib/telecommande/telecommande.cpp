@@ -105,4 +105,26 @@ Sortie Interprete::silence(uint32_t maintenantMs) {
   return s;
 }
 
+int Poussees::lire(float v) {
+  if (sens_ != 0) {
+    const float s = v * sens_;  // dans le sens de la poussée en cours
+    if (s > extreme_) extreme_ = s;
+    if (s > extreme_ - RECUL) return 0;  // toujours tenu
+    precedent_ = sens_;                  // relâché, même sans revenir au milieu
+    sens_ = 0;
+    creux_ = s > 0 ? s : 0;
+  }
+  const float s = v * precedent_;
+  if (s < creux_) creux_ = s > 0 ? s : 0;
+  const float a = v < 0 ? -v : v;
+  if (a <= SEUIL) return 0;
+  const int8_t signe = v > 0 ? 1 : -1;
+  if (signe == precedent_ && a < creux_ + RECUL) return 0;  // pas assez repoussé depuis l'arrêt
+  sens_ = signe;
+  extreme_ = a;
+  return signe;
+}
+
+void Poussees::oublier() { *this = Poussees(); }
+
 }  // namespace telecommande

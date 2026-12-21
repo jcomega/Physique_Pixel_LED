@@ -22,6 +22,7 @@
 #include "record.h"
 #include "survie.h"
 #include "synthese.h"
+#include "telecommande.h"
 #include "toile.h"
 #include "tuiles.h"
 
@@ -89,7 +90,7 @@ class JeuLaveRush : public noyau::Jeu {
   bool nouveauRecord_ = false;  // le tour qui vient de finir l'a battu
   int nbParticipants_ = 0, indiceTour_ = 0;
   uint32_t finPhase_ = 0;
-  int8_t levier_ = 0;      // une action par poussée
+  telecommande::Poussees levier_;  // une action par poussée du levier
 
   noyau::Son sonMoteur_, sonBrulure_, sonMort_, sonVictoire_, sonCanon_, sonTirEnnemi_, sonImpact_, sonMur_, sonMine_,
       sonPosee_, sonCoeur_, sonVide_, sonDepannage_, sonCaisse_, sonLave_, sonVapeur_, sonPerdu_;

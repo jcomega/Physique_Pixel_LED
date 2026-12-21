@@ -801,6 +801,9 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
       une arme spéciale à la place (trop de super bonus, annulé). Retenu : pas de nouvelle caisse tant que
       rien ne manque (obus, mines, vies). Flèche vers la caisse la plus proche désactivée (aide trop facile,
       FLECHE_CAISSE dans jeu_laverush.cpp).
+    - 2026-12-21 : mines qui ne se posaient plus qu'après un tir. Cause relevée dans le journal : le levier de
+      la télécommande s'arrête entre 30 et 60 % vers le bas après une poussée, et le jeu attendait un retour
+      sous 30 %. Corrigé dans LAVE RUSH et Arène Combat (telecommande::Poussees) : 11 mines en 72 s ensuite.
 
 15. **Carte reliée à Internet** (décidé le 2026-12-21) : mises à jour sans câble, puis plus tard
     un assistant vocal (micros + haut-parleur) qui utilise Claude. La carte garde son point

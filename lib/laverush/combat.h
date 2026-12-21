@@ -31,7 +31,7 @@ constexpr float VITESSE_OBUS_ENNEMI = 85;  // px/s : on peut l'éviter
 constexpr float DUREE_COEUR_S = 12;
 constexpr int MAX_CAISSES = 3;                            // posées à la fois...
 constexpr int PLACES_CAISSES = MAX_CAISSES + MAX_ENNEMIS;  // ... plus celles que lâchent les voleurs
-constexpr float PREMIERE_CAISSE_S = 5, ENTRE_CAISSES_S = 4, DUREE_CAISSE_S = 25;
+constexpr float PREMIERE_CAISSE_S = 5, ENTRE_CAISSES_S = 4, DUREE_CAISSE_S = 25;  // pas de nouvelle caisse quand rien ne manque
 constexpr int CAISSE_OBUS = 3, CAISSE_MINES = 2, CAISSE_POINTS = 5;  // points : seulement si tout est déjà plein
 enum class Contenu : uint8_t { OBUS, MINES, COEUR, RECHARGE, POINTS, MEGA, RAFALE, SUPER };
 constexpr uint32_t CHANCE_MEGA = 10, CHANCE_RAFALE = 10;  // % des caisses

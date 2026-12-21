@@ -295,7 +295,8 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   plus et repeints quand une tuile revient), chenilles.h (TracesChenilles, peintes dans les tuiles), record.h (Record : meilleur score, un seul, sans nom ; égalité
   et abandon ne comptent pas), dessin_lave.h.
   Ennemis : un seul réfléchit par image, au plus 4, arrivent surtout devant un joueur qui roule ; violets, verts quand ils
-  portent une caisse (chasseur = va la chercher exprès, un seul à la fois). Caisses : contenu tiré dans
+  portent une caisse (chasseur = va la chercher exprès, un seul à la fois). Caisses : nouvelle caisse seulement s'il
+  manque quelque chose au joueur (obus, mines ou vie) ; pas de flèche vers elles (FLECHE_CAISSE = false) ; contenu tiré dans
   tirerContenu() selon ce qui manque, adapté dans ouvrir() s'il ne sert à rien ; caisse dorée = lâchée par un voleur.
   Commandes : levier vers le haut = obus ou arme spéciale, vers le bas = mine (téléphone : Valider et dé) ; dépannage =
   bouton de la télécommande, tape sur le plateau ou BOOT, seulement après un contact. Jeu src/jeux/laverush/ : voix 0
@@ -308,7 +309,7 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   Difficulté validée en jeu par l'utilisateur : ne pas la changer sans demander
 - Toile (lib/noyau/toile.h) : Adafruit GFX sur une image RGB565 en mémoire (texte, formes) pour les jeux plein
   écran avant envoyerImage() ; texteContour() = texte lisible sur n'importe quel fond ;
-  flecheBord() = flèche au bord de l'écran (Pixel Road, LAVE RUSH)
+  flecheBord() = flèche au bord de l'écran (Pixel Road ; LAVE RUSH, désactivée)
 - Formats (lib/formats, namespace formats, C++ pur sans allocation, testé en native) : wav.h, melangeur.h, ini.h (LecteurIni,
   clé=valeur), niveau.h (Niveau : commentaires, en-tête largeur=… hauteur=…, puis grille texte), raw.h (images RGB565
   avec en-tête de 4 octets largeur/hauteur). Les textes sont découpés sur place : les lire avec un '\0' final

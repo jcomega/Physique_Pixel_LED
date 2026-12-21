@@ -515,7 +515,9 @@ void Combat::actualiser(float dt, const Monde& monde, Decor& decor, const Lave& 
   }
 
   avantCaisse_ -= dt;
-  if (avantCaisse_ <= 0 && nbCaisses() < MAX_CAISSES) placerCaisse(decor, lave, j);
+  // Nouvelle caisse seulement s'il manque quelque chose au joueur (sinon elle ne donnait que des points)
+  const bool manque = obus_ < OBUS_MAX || mines_ < MINES_MAX || vies < VIES;
+  if (avantCaisse_ <= 0 && manque && nbCaisses() < MAX_CAISSES) placerCaisse(decor, lave, j);
   for (auto& c : caisses_) {
     if (!c.actif) continue;
     c.age += dt;

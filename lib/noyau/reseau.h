@@ -37,6 +37,7 @@
 #include <Arduino.h>
 
 #include "connexion_maison.h"
+#include "envoi_fichiers.h"
 #include "entrees.h"
 #include "telecommande.h"
 
@@ -52,7 +53,9 @@ class Reseau {
 
   // Démarre LittleFS, le point d'accès Wi-Fi, le serveur web et le WebSocket.
   // Retourne false si le Wi-Fi n'a pas démarré (pageOk() dit si la page a été trouvée).
-  bool demarrer(const char* nomWifi, const char* motDePasse, Entrees& entrees);
+  // motDePasseFichiers : celui de l'envoi de fichiers depuis le Mac (envoi_fichiers.h), vide = désactivé
+  bool demarrer(const char* nomWifi, const char* motDePasse, Entrees& entrees, const char* motDePasseFichiers = "");
+  EnvoiFichiers& fichiers() { return fichiers_; }
   bool pageOk() const { return pageOk_; }
   // Liaison au Wi-Fi de la maison (icône du menu) ; depuis la boucle principale
   wifimaison::Etat etatMaison() const { return maison_.etat(); }
@@ -108,6 +111,7 @@ class Reseau {
   void appliquer(const telecommande::Sortie& sortie, uint8_t joueur);  // -> événements, flèches
 
   ConnexionMaison maison_;  // Wi-Fi de la maison (page /wifi)
+  EnvoiFichiers fichiers_;  // fichiers de la SD et de la page envoyés depuis le Mac
   Entrees* entrees_ = nullptr;
   bool pageOk_ = false;
   Joueur joueurs_[MAX_JOUEURS];

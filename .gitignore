@@ -4,3 +4,4 @@
 .claude/settings.local.json
 .DS_Store
 secrets.ini
+__pycache__/

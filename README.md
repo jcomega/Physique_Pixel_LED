@@ -147,7 +147,25 @@ python3 -c "d=open('.pio/build/pixel/littlefs.bin','rb').read();n=(len(d.rstrip(
 ~/.platformio/penv/bin/python ~/.platformio/packages/tool-esptoolpy/esptool.py --chip esp32s3 --after watchdog-reset write-flash --no-compress 0xC90000 .pio/build/pixel/littlefs_debut.bin   # ~60 s
 ```
 
-À refaire seulement quand la page change. Recharger ensuite la page sur les téléphones. Juste après
+À refaire seulement quand la page change. **Plus simple, par le Wi-Fi** (carte reliée à la box, au
+menu) : `python3 tools/envoi_fichiers.py --zone page` (voir ci-dessous).
+
+**Envoyer les fichiers de la carte SD et la page par le Wi-Fi** (sans retirer la carte) :
+`tools/envoi_fichiers.py` compare [sdcard/](sdcard/) et [data/](data/) avec la carte et n'envoie que les
+fichiers nouveaux ou modifiés. Il faut `secrets.ini` (même mot de passe que les mises à jour par le
+Wi-Fi) et la carte au menu, pas en partie.
+
+```sh
+python3 tools/envoi_fichiers.py --essai        # montre ce qui changerait, n'envoie rien
+python3 tools/envoi_fichiers.py                # envoie la SD puis la page
+python3 tools/envoi_fichiers.py --zone sd      # seulement la carte SD (--zone page : seulement la page)
+```
+
+Les fichiers présents seulement sur la carte sont signalés mais gardés ; `--supprimer` les efface
+(attention : la SD contient des sons qui ne sont pas dans le dépôt). `--verifier` fait relire tous
+les fichiers par la carte au lieu de son cache d'empreintes.
+
+Recharger ensuite la page sur les téléphones. Juste après
 un téléversement, attendre quelques secondes avant ces commandes (le port USB revient).
 
 Le moniteur série décode automatiquement les plantages (`esp32_exception_decoder`) et

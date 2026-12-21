@@ -13,7 +13,6 @@ using namespace arenecombat;
 namespace {
 constexpr int16_t L = noyau::Ecran::LARGEUR, H = noyau::Ecran::HAUTEUR;
 constexpr float DUREE_GLISSEMENT_S = 0.5f;   // l'image glisse vers l'arène suivante
-constexpr float SEUIL_LEVIER = 0.6f, RETOUR_LEVIER = 0.3f;
 constexpr float DUREE_DECOMPTE_S = 3;
 constexpr float DUREE_DESTRUCTION_S = 1;     // explosion de la voiture, avant le score
 constexpr float DUREE_FIN_MANCHE_S = DUREE_DESTRUCTION_S + 3;  // score, puis manche suivante
@@ -319,17 +318,12 @@ Commande JeuAreneCombat::lireCommande(uint8_t joueur) const {
   return c;
 }
 
-// Levier de la télécommande (revient seul au milieu) : une action par poussée
+// Levier de la télécommande : une action par poussée (telecommande::Poussees, même s'il ne revient pas au milieu)
 void JeuAreneCombat::lireLevier(int k) {
   telecommande::Analogique a;
-  if (!c_->entrees->analogique(joueurs_[k], a)) {
-    levier_[k] = 0;
-  } else if (fabsf(a.levier) < RETOUR_LEVIER) {
-    levier_[k] = 0;
-  } else if (levier_[k] == 0 && fabsf(a.levier) > SEUIL_LEVIER) {
-    levier_[k] = a.levier > 0 ? 1 : -1;
-    if (phase_ == Phase::Jeu) utiliser(k, a.levier > 0);
-  }
+  if (!c_->entrees->analogique(joueurs_[k], a)) return levier_[k].oublier();
+  const int sens = levier_[k].lire(a.levier);
+  if (sens && phase_ == Phase::Jeu) utiliser(k, sens > 0);
 }
 
 void JeuAreneCombat::depanner(int k) {

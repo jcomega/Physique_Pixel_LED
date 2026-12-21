@@ -2,6 +2,8 @@
 // Sur le Mac : pio test -e native
 #include <unity.h>
 
+#include <initializer_list>
+
 #include "telecommande.h"
 
 using namespace telecommande;
@@ -208,6 +210,43 @@ void test_trame_plus_recente_que_la_verification() {
   TEST_ASSERT_EQUAL(0, s.relachees);
 }
 
+// Levier des jeux : une action par poussée, même quand le levier s'arrête loin du milieu
+namespace {
+int compter(Poussees& p, std::initializer_list<float> valeurs, int& haut, int& bas) {
+  int n = 0;
+  for (float v : valeurs) {
+    const int r = p.lire(v);
+    haut += r > 0;
+    bas += r < 0;
+    n += r != 0;
+  }
+  return n;
+}
+}  // namespace
+
+void test_poussees_du_levier() {
+  int haut = 0, bas = 0;
+  Poussees p;
+  // Levier qui revient au milieu : une action par poussée, tenu = une seule
+  TEST_ASSERT_EQUAL(2, compter(p, {0, 0.5f, 0.9f, 1, 0.95f, 1, 0.1f, 0, 0.8f, 1, 0}, haut, bas));
+  TEST_ASSERT_EQUAL(2, haut);
+  // Levier qui reste vers le bas entre deux poussées (cas relevé sur la table) : chaque poussée compte
+  haut = bas = 0;
+  p.oublier();
+  TEST_ASSERT_EQUAL(4, compter(p, {-1, -0.45f, -1, -0.5f, -0.67f, -1, -0.4f, -0.35f, -0.82f, -0.5f}, haut, bas));
+  TEST_ASSERT_EQUAL(4, bas);
+  // Tenu avec de petites secousses : une seule action
+  haut = bas = 0;
+  p.oublier();
+  TEST_ASSERT_EQUAL(1, compter(p, {-1, -0.9f, -1, -0.85f, -1, -0.92f}, haut, bas));
+  // Petit relâchement sans repousser assez : rien de plus
+  TEST_ASSERT_EQUAL(0, compter(p, {-0.7f, -0.75f, -0.62f}, haut, bas));
+  // Vers le haut juste après : compte
+  haut = bas = 0;
+  TEST_ASSERT_EQUAL(1, compter(p, {0, 0.7f}, haut, bas));
+  TEST_ASSERT_EQUAL(1, haut);
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_lire_une_trame);
@@ -224,5 +263,6 @@ int main(int, char**) {
   RUN_TEST(test_normaliser);
   RUN_TEST(test_sens_des_axes_analogiques);
   RUN_TEST(test_trame_plus_recente_que_la_verification);
+  RUN_TEST(test_poussees_du_levier);
   return UNITY_END();
 }

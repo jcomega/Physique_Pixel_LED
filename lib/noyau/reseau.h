@@ -31,9 +31,12 @@
 // commandes sont ignorées. La table diffuse environ 5 fois par seconde les couleurs des joueurs de toutes
 // les télécommandes (trame « PC », voir surCouleurs) : chacune y lit la sienne et l'affiche sur sa LED.
 //
+// Wi-Fi de la maison (accès à Internet) : voir connexion_maison.h, page http://192.168.4.1/wifi.
+//
 // Une seule instance. Démarrer après l'écran (mémoire interne) et après Entrees.
 #include <Arduino.h>
 
+#include "connexion_maison.h"
 #include "entrees.h"
 #include "telecommande.h"
 
@@ -102,6 +105,7 @@ class Reseau {
   static void surCouleurs(void* moi);  // couleurs diffusées aux télécommandes
   void appliquer(const telecommande::Sortie& sortie, uint8_t joueur);  // -> événements, flèches
 
+  ConnexionMaison maison_;  // Wi-Fi de la maison (page /wifi)
   Entrees* entrees_ = nullptr;
   bool pageOk_ = false;
   Joueur joueurs_[MAX_JOUEURS];

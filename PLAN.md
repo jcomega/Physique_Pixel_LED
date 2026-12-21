@@ -838,7 +838,8 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
     - Assistant vocal : voir l'étape 16.
 
 16. **Assistant vocal** (fait le 2026-12-21, essayé sur la table) : écran **ASSISTANT** du menu. On
-    pose une question (Valider ou BOOT, 5 s), la table affiche la question et la réponse et la dit sur
+    pose une question (Valider ou BOOT ; l'enregistrement s'arrête 1,5 s après qu'on se tait, 10 s au
+    plus), la table affiche la question et la réponse et la dit sur
     son haut-parleur.
     - La table appelle elle-même Mistral (`lib/noyau/mistral`) : transcription (Voxtral), réponse
       (Mistral Small, 1 ou 2 phrases pour toute la famille), voix (Voxtral, « Marie ») lue au fil de
@@ -850,7 +851,7 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
       l'heure pour le modèle : il dit qu'il ne sait pas (météo, nouvelles, programme télé).
     - Mesuré : texte en ~1,5 s (3 s pour la première question), voix aussitôt après, 62 Ko de mémoire
       interne libre au plus bas, aucune coupure.
-    - Pas fait : icône du menu, réduction de bruit, arrêt d'enregistrement quand on se tait, date et
+    - Pas fait : icône du menu, réduction de bruit, date et
       météo, recherche sur Internet, mot de réveil.
 
 ### Configuration de l'écran (décidée le 2026-12-06)

@@ -261,7 +261,8 @@ dossier `test/test_yyy/`.
 
 ## Assistant vocal
 
-L'écran **ASSISTANT** du menu répond à une question de 5 secondes (Valider ou BOOT) : la question et
+L'écran **ASSISTANT** du menu répond à une question parlée (Valider ou BOOT, puis parler : l'envoi part
+quand on se tait, 10 s au plus) : la question et
 la réponse s'affichent, et la réponse est dite sur le haut-parleur. La carte doit être reliée au
 Wi-Fi de la maison (page `/wifi`).
 

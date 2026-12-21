@@ -37,7 +37,7 @@ bool jetonValide(const char* j) {
 }
 }  // namespace
 
-bool Reseau::demarrer(const char* nomWifi, const char* motDePasse, Entrees& entrees) {
+bool Reseau::demarrer(const char* nomWifi, const char* motDePasse, Entrees& entrees, const char* motDePasseFichiers) {
   entrees_ = &entrees;
   // Page web : LittleFS (partition « spiffs » de partitions_32MB.csv), sans formatage auto
   pageOk_ = LittleFS.begin(false) && LittleFS.exists("/index.html");
@@ -87,6 +87,7 @@ bool Reseau::demarrer(const char* nomWifi, const char* motDePasse, Entrees& entr
   });
   serveur.addHandler(&ws);
   maison_.demarrer(CANAL, serveur);  // pages /wifi, avant les fichiers de LittleFS
+  fichiers_.demarrer(serveur, motDePasseFichiers);  // adresses /fichiers/…
   if (pageOk_) {
     serveur.serveStatic("/", LittleFS, "/").setDefaultFile("index.html");
   } else {

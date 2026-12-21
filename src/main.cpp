@@ -26,6 +26,10 @@
 #include "journal.h"
 
 constexpr size_t TAILLE_ARENE = 8 * 1024 * 1024;  // 8 Mo de PSRAM pour les jeux
+// Mot de passe des mises à jour et de l'envoi de fichiers par le Wi-Fi (secrets.ini, voir platformio.ini)
+#ifndef OTA_MDP
+#define OTA_MDP ""  // secrets.ini absent : pas de mise à jour ni d'envoi par le Wi-Fi
+#endif
 const char* const WIFI_NOM = "PixelLED";
 const char* const WIFI_MDP = "pixelled123";  // 8 caractères minimum
 
@@ -58,11 +62,13 @@ void entrerMenu() {
   arene.vider();  // noms et icônes du menu rechargés dans l'arène
   menu.preparer(JEUX, NB_JEUX, stockage, arene, reseau);
   noyau::sons::charger(stockage, arene, noyau::sons::FLECHE, sonFlecheMenu);
+  reseau.fichiers().autoriser(true);  // envoi de fichiers depuis le Mac : au menu seulement
   noyau::journal.println("Menu");
 }
 
 void lancerJeu(int indice) {
   const noyau::DescriptionJeu& description = JEUX[indice];
+  reseau.fichiers().autoriser(false);  // pas d'écriture lente sur la SD pendant une partie
   menu.memoriser(indice);
   char dossier[48];
   snprintf(dossier, sizeof(dossier), "/jeux/%s", description.id);
@@ -140,13 +146,10 @@ void setup() {
   noyau::journal.printf("Audio : %s, haut-parleur %s, micros %s\n", audioOk ? "demarre" : "ECHEC",
                 audio.hautParleurOk() ? "OK" : "ECHEC", audio.microsOk() ? "OK" : "ECHEC");
 
-  const bool wifiOk = reseau.demarrer(WIFI_NOM, WIFI_MDP, entrees);
+  const bool wifiOk = reseau.demarrer(WIFI_NOM, WIFI_MDP, entrees, OTA_MDP);
   noyau::journal.printf("Reseau : Wi-Fi %s (%s / %s), http://%s, page %s\n", wifiOk ? "demarre" : "ECHEC", WIFI_NOM,
                 WIFI_MDP, reseau.adresse().toString().c_str(), reseau.pageOk() ? "OK" : "ABSENTE (voir README)");
   noyau::journal.ecouter(23);
-#ifndef OTA_MDP
-#define OTA_MDP ""  // secrets.ini absent : pas de mise à jour par le Wi-Fi
-#endif
   miseAJour.demarrer(OTA_MDP, ecran, audio);
 
   noyau::journal.printf("%u jeu(x) compile(s)\n", (unsigned)NB_JEUX);

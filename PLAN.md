@@ -804,7 +804,14 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
       Corrigé au passage : les refus de la box venaient de l'ordre de lecture des messages Wi-Fi.
     - Icône Wi-Fi du menu (idée de l'utilisateur) ✅ 2026-12-21 : en haut à droite, verte = reliée,
       orange = connexion en cours, rouge = box sur un autre canal. Envoyée par le Wi-Fi (37 s).
-    - Étape 3 : fichiers de la microSD envoyés depuis le Mac (seulement ceux qui ont changé).
+    - Étape 3 (fichiers de la SD et page des téléphones par le Wi-Fi) ✅ 2026-12-21 :
+      `tools/envoi_fichiers.py` compare les empreintes MD5 du Mac (`sdcard/`, `data/`) et de la carte
+      (`lib/noyau/envoi_fichiers.h`, cache `/.empreintes`) et n'envoie que ce qui a changé ; au menu
+      seulement ; rien n'est supprimé sans `--supprimer`. Essai : liste de 376 fichiers en 0,4 s
+      (16 s avec le parcours d'Arduino, qui relit le dossier 3 fois par fichier : FatFs `f_readdir`),
+      42 Ko reçus en 0,26 s, fichier ajouté / modifié / supprimé envoyé seul. Corrigé pendant l'essai :
+      le cache relu en petits morceaux vidait la mémoire interne (4 Ko libres, la SD plantait) :
+      tout en PSRAM, mémoire interne inchangée pendant la liste.
     - Étape 4 : mises à jour par Internet (GitHub), jeux arrêtés.
     - Plus tard : assistant vocal. L'API Claude ne prend ni ne rend de son : voix -> texte et
       texte -> voix par d'autres services, sans doute via un petit serveur relais (clé d'API).

@@ -114,6 +114,15 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   historique envoyé à la connexion, « #journal <id> » change à chaque démarrage). Messages ESP-IDF (ESP_LOG) inclus ;
   lignes [I][…] d'Arduino et démarrage de la puce : port série seulement. Pas d'écriture en interruption ni sous
   portENTER_CRITICAL. Mesuré : rien de plus en images/s, aucune ligne perdue par rapport à l'USB
+- Fichiers par le Wi-Fi (étape 15-3, validé 2026-12-21) : `python3 tools/envoi_fichiers.py [--essai] [--zone sd|page]`
+  (hors du bac à sable) envoie les fichiers de sdcard/ (zone sd) et data/ (zone page = LittleFS, remplace la
+  manip esptool) qui diffèrent de la carte ; rien n'est supprimé sans --supprimer (la SD a des sons hors du dépôt :
+  /sons/bibliotheque). Carte : noyau::EnvoiFichiers (lib/noyau/envoi_fichiers.h, dans Reseau), adresses /fichiers/…,
+  en-tête X-Mot-De-Passe = ota_mdp de secrets.ini ; refusé pendant une partie (autoriser() dans main.cpp). Empreintes
+  MD5 calculées par la carte, cache /.empreintes (taille, date, MD5 ; logique pure lib/fichiers, testée en native) ;
+  envoi écrit en .tmp, vérifié puis renommé. SD parcourue avec FatFs f_readdir (openNextFile d'Arduino : 16 s
+  pour 376 fichiers, contre 0,4 s) ; listes et cache en PSRAM (en petits morceaux, la mémoire interne tombait à 4 Ko
+  et la SD plantait)
 - Icône Wi-Fi du menu (validée 2026-12-21) : en haut à droite (x 117-125, y 2-8), Reseau::etatMaison() : verte = reliée,
   orange = connexion ou essai prévu, rouge = box sur un autre canal, rien sans réseau enregistré ; menu seulement
 - Menu : vitesse selon le jeu affiché (icône agrandie dessinée case par case, ou carré plein sans icône) : 34 à 50

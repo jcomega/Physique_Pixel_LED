@@ -165,6 +165,26 @@ void Menu::dessiner(Ecran& ecran) {
   g.setCursor((Ecran::LARGEUR - (int16_t)strlen(position) * 6) / 2, 100);
   g.print(position);
 
+  // Wi-Fi de la maison, en haut à droite : vert = reliée, orange = connexion ou nouvel essai prévu,
+  // rouge = box sur un autre canal ; rien si aucun réseau n'est enregistré
+  if (reseau_) {
+    uint16_t couleurWifi = 0;
+    switch (reseau_->etatMaison()) {
+      case wifimaison::Etat::RELIE: couleurWifi = g.color565(64, 255, 64); break;
+      case wifimaison::Etat::CONNEXION:
+      case wifimaison::Etat::ATTENTE: couleurWifi = g.color565(255, 140, 0); break;
+      case wifimaison::Etat::MAUVAIS_CANAL: couleurWifi = g.color565(255, 40, 40); break;
+      case wifimaison::Etat::AUCUN: break;
+    }
+    if (couleurWifi) {
+      static const char* const ICONE_WIFI[] = {".#######.", "#.......#", "..#####..", ".#.....#.",
+                                               "...###...", ".........", "....#...."};
+      for (int16_t y = 0; y < 7; y++)
+        for (int16_t x = 0; x < 9; x++)
+          if (ICONE_WIFI[y][x] == '#') g.drawPixel(117 + x, 2 + y, couleurWifi);
+    }
+  }
+
   // Joueurs : pastille pleine = connecté
   for (uint8_t j = 1; j <= Reseau::MAX_JOUEURS; j++) {
     const uint8_t* rvb = COULEURS_JOUEURS[j - 1];

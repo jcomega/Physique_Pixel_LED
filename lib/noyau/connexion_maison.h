@@ -28,6 +28,7 @@ class ConnexionMaison {
   // Boucle principale, environ toutes les 1 à 2 s
   void entretien();
   bool relie() const { return suivi_.etat() == wifimaison::Etat::RELIE; }
+  wifimaison::Etat etat() const { return suivi_.etat(); }  // depuis la boucle principale
 
  private:
   void lancerTentative();

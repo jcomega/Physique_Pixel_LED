@@ -54,6 +54,8 @@ class Reseau {
   // Retourne false si le Wi-Fi n'a pas démarré (pageOk() dit si la page a été trouvée).
   bool demarrer(const char* nomWifi, const char* motDePasse, Entrees& entrees);
   bool pageOk() const { return pageOk_; }
+  // Liaison au Wi-Fi de la maison (icône du menu) ; depuis la boucle principale
+  wifimaison::Etat etatMaison() const { return maison_.etat(); }
   IPAddress adresse() const;
 
   // État des joueurs (1 à MAX_JOUEURS)

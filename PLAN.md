@@ -782,7 +782,9 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
       en détruisant un voleur. Idée écartée : un grappin.
     - 2026-12-20, dernier essai : 233, 199 et 251 points en 104 à 142 s, 37 caisses dont 5 dorées,
       ~35 images/s, aucune erreur.
-    - Étape 4 (à faire) : sons, meilleurs scores, icône et `jeu.ini` sur la microSD. À revoir aussi :
+    - Icône et `jeu.ini` ✅ 2026-12-21 (`sdcard/jeux/laverush/`) : tank rouge du joueur 1 qui tire sur un
+      ennemi violet, coulée de lave en bas ; validée au menu par l'utilisateur.
+    - Étape 4 (à faire) : sons, meilleurs scores. À revoir aussi :
       en début de partie, une caisse ne donne souvent que 5 points (tout est déjà plein).
 
 15. **Carte reliée à Internet** (décidé le 2026-12-21) : mises à jour sans câble, puis plus tard
@@ -812,7 +814,9 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
       42 Ko reçus en 0,26 s, fichier ajouté / modifié / supprimé envoyé seul. Corrigé pendant l'essai :
       le cache relu en petits morceaux vidait la mémoire interne (4 Ko libres, la SD plantait) :
       tout en PSRAM, mémoire interne inchangée pendant la liste.
-    - Étape 4 : mises à jour par Internet (GitHub), jeux arrêtés.
+    - Étape 4 (mises à jour par Internet, GitHub) : écartée le 2026-12-21 par l'utilisateur, projet
+      personnel avec un seul utilisateur : les mises à jour en local (programme par le Wi-Fi, fichiers
+      avec `tools/envoi_fichiers.py`) suffisent.
     - Plus tard : assistant vocal. L'API Claude ne prend ni ne rend de son : voix -> texte et
       texte -> voix par d'autres services, sans doute via un petit serveur relais (clé d'API).
 

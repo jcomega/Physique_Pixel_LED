@@ -133,6 +133,37 @@ void test_voix_depuis_micros() {
   TEST_ASSERT_EQUAL_INT16(77, voix[2]);
 }
 
+static int blocsDonnes(DetecteurParole& d, float db, int n, DetecteurParole::Etat& etat) {
+  int i = 0;
+  while (i < n && etat == DetecteurParole::Etat::Continue) etat = d.ajouter(db), i++;
+  return i;
+}
+
+void test_parole_puis_silence() {
+  DetecteurParole d;
+  auto e = DetecteurParole::Etat::Continue;
+  blocsDonnes(d, -68, 5, e);   // fond
+  blocsDonnes(d, -40, 20, e);  // voix
+  blocsDonnes(d, -68, 10, e);  // pause d'une seconde : on attend
+  blocsDonnes(d, -45, 5, e);
+  TEST_ASSERT_TRUE(e == DetecteurParole::Etat::Continue);
+  TEST_ASSERT_EQUAL(15, blocsDonnes(d, -68, 30, e));
+  TEST_ASSERT_TRUE(e == DetecteurParole::Etat::Fini);
+}
+
+void test_parole_personne_et_maximum() {
+  DetecteurParole d;
+  auto e = DetecteurParole::Etat::Continue;
+  d.ajouter(-30);  // un seul choc (bouton) : pas de la voix
+  TEST_ASSERT_EQUAL(49, blocsDonnes(d, -68, 200, e));
+  TEST_ASSERT_TRUE(e == DetecteurParole::Etat::Rien);
+
+  DetecteurParole bruit;  // on parle dès le début et ça ne se tait jamais : coupé à 10 s
+  e = DetecteurParole::Etat::Continue;
+  TEST_ASSERT_EQUAL(100, blocsDonnes(bruit, -42, 200, e));
+  TEST_ASSERT_TRUE(e == DetecteurParole::Etat::Fini);
+}
+
 void test_dbfs() {
   TEST_ASSERT_FLOAT_WITHIN(0.1f, 0.0f, enDbfs(32768.0f));    // pleine échelle
   TEST_ASSERT_FLOAT_WITHIN(0.1f, -6.02f, enDbfs(16384.0f));  // moitié = -6 dB
@@ -237,6 +268,8 @@ int lancerTests() {
   RUN_TEST(test_rms_silence);
   RUN_TEST(test_rms_separe_les_canaux);
   RUN_TEST(test_voix_depuis_micros);
+  RUN_TEST(test_parole_puis_silence);
+  RUN_TEST(test_parole_personne_et_maximum);
   RUN_TEST(test_dbfs);
   RUN_TEST(test_jour_semaine);
   RUN_TEST(test_analyser_date_valide);

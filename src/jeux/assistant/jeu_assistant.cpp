@@ -1,6 +1,5 @@
 #include "jeu_assistant.h"
 
-#include "calculs.h"
 #include "journal.h"
 #include "mistral.h"
 #include "texte.h"
@@ -15,7 +14,7 @@ void JeuAssistant::init(noyau::Contexte& contexte) {
   if (!voix_ || !c_->audio->microsOk()) etat_ = Etat::Echec;
   else if (!*MISTRAL_CLE) echouer("PAS DE CLE");
   noyau::mistral::oublier();  // la conversation repart de zéro à chaque ouverture
-  c_->reseau->texteTous("Assistant : Valider, puis parler pendant 5 secondes");
+  c_->reseau->texteTous("Assistant : Valider, puis parler");
 }
 
 void JeuAssistant::fin() {
@@ -29,8 +28,17 @@ void JeuAssistant::fin() {
 void JeuAssistant::evenement(const noyau::Evenement& e) {
   using noyau::TypeEvenement;
   if (e.type != TypeEvenement::Valider && e.type != TypeEvenement::Bouton) return;
+  if (etat_ == Etat::Enregistre) {
+    rien_ = false;          // coupé à la main : on envoie ce qui est là
+    c_->audio->arreter();
+    return;
+  }
   if (etat_ != Etat::Attente && etat_ != Etat::Texte && etat_ != Etat::Erreur) return;
-  if (c_->audio->enregistrer(voix_, ECHANTILLONS)) etat_ = Etat::Enregistre;  // coupe la réponse en cours
+  if (!c_->audio->enregistrer(voix_, ECHANTILLONS)) return;  // coupe la réponse en cours
+  parole_ = calculs::DetecteurParole{};
+  analyses_ = 0;
+  rien_ = false;
+  etat_ = Etat::Enregistre;
 }
 
 void JeuAssistant::echouer(const char* motif) {
@@ -40,17 +48,37 @@ void JeuAssistant::echouer(const char* motif) {
 }
 
 void JeuAssistant::actualiser(uint32_t) {
-  if (etat_ == Etat::Enregistre && !c_->audio->enEnregistrement()) {
-    noyau::journal.printf("Assistant : %lu echantillons, niveau %.1f dBFS\n",
-                          (unsigned long)c_->audio->enregistres(),
-                          calculs::enDbfs(calculs::rmsCanal(voix_, ECHANTILLONS, 1, 0)));
-    nbLignes_ = 0;
-    parle_ = false;
-    if (noyau::mistral::demander(MISTRAL_CLE, voix_, ECHANTILLONS, noyau::Audio::FREQUENCE_VOIX))
-      etat_ = Etat::Demande;
-    else echouer("OCCUPE, REESSAIE");  // la question d'avant n'est pas finie
-  }
+  if (etat_ == Etat::Enregistre) ecouter();
   if (etat_ == Etat::Demande) suivreDemande();
+}
+
+// Enregistrement en cours : arrêté quand la personne se tait, envoyé une fois arrêté
+void JeuAssistant::ecouter() {
+  using Fin = calculs::DetecteurParole::Etat;
+  while (c_->audio->enEnregistrement() && analyses_ + BLOC <= c_->audio->enregistres()) {
+    const Fin f = parole_.ajouter(calculs::enDbfs(calculs::rmsCanal(voix_ + analyses_, BLOC, 1, 0)));
+    analyses_ += BLOC;
+    if (f == Fin::Continue) continue;
+    rien_ = f == Fin::Rien;
+    c_->audio->arreter();
+    break;
+  }
+  if (!c_->audio->enEnregistrement()) envoyer();
+}
+
+void JeuAssistant::envoyer() {
+  const uint32_t n = c_->audio->enregistres();
+  noyau::journal.printf("Assistant : %.1f s enregistrees, niveau %.1f dBFS, seuil %.0f\n",
+                        (float)n / noyau::Audio::FREQUENCE_VOIX,
+                        calculs::enDbfs(calculs::rmsCanal(voix_, n, 1, 0)), parole_.seuil());
+  if (rien_ || n == 0) {
+    echouer("RIEN ENTENDU");
+    return;
+  }
+  nbLignes_ = 0;
+  parle_ = false;
+  if (noyau::mistral::demander(MISTRAL_CLE, voix_, n, noyau::Audio::FREQUENCE_VOIX)) etat_ = Etat::Demande;
+  else echouer("OCCUPE, REESSAIE");  // la question d'avant n'est pas finie
 }
 
 // Le texte s'affiche dès qu'il arrive ; la voix commence à ses premiers morceaux

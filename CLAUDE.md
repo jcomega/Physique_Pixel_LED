@@ -319,7 +319,9 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   formats::FluxBase64 ; lue par Audio::jouerFlux / allongerFlux, le mélangeur attend la suite). Tampons en PSRAM
   propres au module (quitter pendant un appel est sans risque). Clé mistral_cle de secrets.ini intégrée à la compilation
   (-DMISTRAL_CLE, platformio.ini) : jamais dans git, jamais dans le journal. Micros : Audio::enregistrer (16 kHz mono,
-  gain 37,5 dB le temps de l'enregistrement, 30 sinon). Champs JSON, accents et lignes : lib/formats/texte.h
+  gain 37,5 dB le temps de l'enregistrement, 30 sinon) ; fin de la question par calculs::DetecteurParole (blocs de
+  100 ms, seuil = bruit de fond + 8 dB, borné à -70..-55 ; 1,5 s de silence, 10 s au plus, rien après 5 s ; validé
+  2026-12-21 en pièce calme, seuil ~-52 dBFS). Champs JSON, accents et lignes : lib/formats/texte.h
 - Formats (lib/formats, namespace formats, C++ pur sans allocation, testé en native) : wav.h, melangeur.h, ini.h (LecteurIni,
   clé=valeur), niveau.h (Niveau : commentaires, en-tête largeur=… hauteur=…, puis grille texte), raw.h (images RGB565
   avec en-tête de 4 octets largeur/hauteur). Les textes sont découpés sur place : les lire avec un '\0' final

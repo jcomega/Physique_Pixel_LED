@@ -202,6 +202,36 @@ inline size_t voixDepuisMicros(const int16_t *ech, size_t nbTrames, int16_t *voi
   return n;
 }
 
+// Fin d'une question parlée : on donne le niveau (dBFS) de chaque bloc de 100 ms. La voix commence
+// après 2 blocs au-dessus du seuil (bruit de fond + 8 dB), la question est finie après 1,5 s sous
+// le seuil, ou à 10 s ; personne n'a parlé après 5 s : RIEN.
+struct DetecteurParole {
+  static constexpr int BLOCS_VOIX = 2, BLOCS_SILENCE = 15, BLOCS_ATTENTE = 50, BLOCS_MAX = 100;
+  static constexpr float MARGE_DB = 8, FOND_MIN = -70, FOND_MAX = -55;
+  enum class Etat : uint8_t { Continue, Fini, Rien };
+
+  float fond = FOND_MAX;  // le plus bas niveau entendu, borné (on peut parler dès le début)
+  int blocs = 0, forts = 0, faibles = 0;
+  bool parole = false;
+
+  float seuil() const { return fond + MARGE_DB; }
+
+  Etat ajouter(float db) {
+    blocs++;
+    if (db < fond) fond = db < FOND_MIN ? FOND_MIN : db;
+    if (db > seuil()) {
+      faibles = 0;
+      if (++forts >= BLOCS_VOIX) parole = true;
+    } else {
+      forts = 0;
+      faibles++;
+    }
+    if (parole && (faibles >= BLOCS_SILENCE || blocs >= BLOCS_MAX)) return Etat::Fini;
+    if (!parole && blocs >= BLOCS_ATTENTE) return Etat::Rien;
+    return Etat::Continue;
+  }
+};
+
 // Niveau en dBFS : 0 = pleine échelle 16 bits, -96 = silence numérique
 constexpr float DBFS_MIN = -96.0f;
 inline float enDbfs(float rms) {

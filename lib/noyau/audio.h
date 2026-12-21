@@ -81,6 +81,9 @@ class Audio {
   bool enLecture() const { return lecture_; }
   bool enEcoute() const { return ecoute_; }
   float progression() const;                         // 0..1 du fichier ou de la voix 0
+  // Échantillon de la voix 0 (jouerFlux) en cours de mélange, 0 si elle ne joue pas ; mis à jour à chaque
+  // bloc, un peu en avance sur ce qu'on entend (tampons de l'I2S)
+  uint32_t positionFlux() const { return positionFlux_; }
   void niveaux(float& gauche, float& droite) const;  // dBFS des micros (MIC1, MIC2)
 
   // Charge un WAV entier dans l'arène (au chargement du jeu, depuis le cœur qui alloue).
@@ -104,6 +107,7 @@ class Audio {
   volatile bool fluxFini_ = true;
   volatile uint32_t enregistres_ = 0;
   volatile uint32_t tramesLues_ = 0;
+  volatile uint32_t positionFlux_ = 0;
   volatile uint32_t tramesTotal_ = 0;
   float niveauGauche_ = -96.0f, niveauDroite_ = -96.0f;
   float volumeVoix_[NB_VOIX] = {1, 1, 1, 1};  // réglages des voix (verrou_), lus à chaque bloc

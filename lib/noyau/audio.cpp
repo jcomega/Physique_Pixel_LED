@@ -237,6 +237,7 @@ void Audio::boucle() {
     if (fichier) fichier.close();
     melangeur.arreterTout();
     fluxEnCours = false;
+    positionFlux_ = 0;
     if (couperAmpli && lecture_) {
       memset(tamponSortie, 0, TRAMES_VIDAGE * 4);
       i2s.write(reinterpret_cast<const uint8_t*>(tamponSortie), TRAMES_VIDAGE * 4);
@@ -355,6 +356,7 @@ void Audio::boucle() {
       if (fini) fluxEnCours = false;
     }
     melangeur.remplir(tamponSortie, TRAMES_MELANGE);
+    positionFlux_ = melangeur.position(0);
     i2s.write(reinterpret_cast<const uint8_t*>(tamponSortie), TRAMES_MELANGE * 4);
     tramesLues_ = melangeur.active(0) ? (uint32_t)(melangeur.progression(0) * tramesTotal_) : tramesTotal_;
   };

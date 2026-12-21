@@ -164,6 +164,35 @@ void test_parole_personne_et_maximum() {
   TEST_ASSERT_TRUE(e == DetecteurParole::Etat::Fini);
 }
 
+// ---------- Bouche de l'assistant ----------
+void test_bouche_volume_autour() {
+  static int16_t voix[2400];  // 24 kHz : 0,1 s, silence puis son fort à partir de 1200
+  for (int i = 0; i < 2400; i++) voix[i] = i < 1200 ? 0 : (i % 2 ? 16384 : -16384);
+  TEST_ASSERT_EQUAL_FLOAT(DBFS_MIN, volumeAutour(voix, 2400, 300, 24000));     // silence
+  TEST_ASSERT_FLOAT_WITHIN(0.1f, -6.0f, volumeAutour(voix, 2400, 2000, 24000));  // moitié de la pleine échelle
+  // à la limite : la fenêtre de 40 ms (960 échantillons) est à moitié dans le son fort
+  TEST_ASSERT_FLOAT_WITHIN(0.1f, -9.0f, volumeAutour(voix, 2400, 1200, 24000));
+  TEST_ASSERT_FLOAT_WITHIN(0.1f, -6.0f, volumeAutour(voix, 2400, 2399, 24000));  // bout du son : fenêtre coupée
+  TEST_ASSERT_EQUAL_FLOAT(DBFS_MIN, volumeAutour(voix, 2400, 2400, 24000));    // pas encore arrivé
+  TEST_ASSERT_EQUAL_FLOAT(DBFS_MIN, volumeAutour(voix, 0, 0, 24000));
+}
+
+void test_bouche_ouverture() {
+  Bouche b;
+  TEST_ASSERT_EQUAL(0, b.avancer(-50));
+  TEST_ASSERT_EQUAL(1, b.avancer(-35));  // seuils -35, -26, -19 dBFS
+  TEST_ASSERT_EQUAL(2, b.avancer(-26));
+  TEST_ASSERT_EQUAL(3, b.avancer(-10));  // s'ouvre d'un coup
+  TEST_ASSERT_EQUAL(2, b.avancer(-96));  // se referme d'un cran par image
+  TEST_ASSERT_EQUAL(1, b.avancer(-96));
+  TEST_ASSERT_EQUAL(1, b.avancer(-30));  // ce qu'il faut : reste
+  TEST_ASSERT_EQUAL(0, b.avancer(-96));
+  TEST_ASSERT_EQUAL(0, b.avancer(-96));
+  b.avancer(-10);
+  b.fermer();  // fin de la voix
+  TEST_ASSERT_EQUAL(0, b.ouverture);
+}
+
 void test_dbfs() {
   TEST_ASSERT_FLOAT_WITHIN(0.1f, 0.0f, enDbfs(32768.0f));    // pleine échelle
   TEST_ASSERT_FLOAT_WITHIN(0.1f, -6.02f, enDbfs(16384.0f));  // moitié = -6 dB
@@ -270,6 +299,8 @@ int lancerTests() {
   RUN_TEST(test_voix_depuis_micros);
   RUN_TEST(test_parole_puis_silence);
   RUN_TEST(test_parole_personne_et_maximum);
+  RUN_TEST(test_bouche_volume_autour);
+  RUN_TEST(test_bouche_ouverture);
   RUN_TEST(test_dbfs);
   RUN_TEST(test_jour_semaine);
   RUN_TEST(test_analyser_date_valide);

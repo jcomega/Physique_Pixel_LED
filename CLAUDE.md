@@ -321,7 +321,13 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   (-DMISTRAL_CLE, platformio.ini) : jamais dans git, jamais dans le journal. Micros : Audio::enregistrer (16 kHz mono,
   gain 37,5 dB le temps de l'enregistrement, 30 sinon) ; fin de la question par calculs::DetecteurParole (blocs de
   100 ms, seuil = bruit de fond + 8 dB, borné à -70..-55 ; 1,5 s de silence, 10 s au plus, rien après 5 s ; validé
-  2026-12-21 en pièce calme, seuil ~-52 dBFS). Champs JSON, accents et lignes : lib/formats/texte.h
+  2026-12-21 en pièce calme, seuil ~-52 dBFS). Champs JSON, accents et lignes : lib/formats/texte.h.
+  Assistant nommé PixelLED (CONSIGNE de mistral.cpp), voix fr_marie_happy. Écran (validé 2026-12-21) : LED à visage
+  sur circuit animé (src/jeux/assistant/dessin_led.h, plein écran, reprise du prototype HTML validé), bande de texte
+  en bas (consignes et erreurs seulement ; question et réponse dans le journal). Bouche : Audio::positionFlux()
+  (Melangeur::position de la voix 0, recopiée après chaque bloc) - 40 ms (tampons I2S), calculs::volumeAutour
+  (40 ms) puis calculs::Bouche (0 à 3, seuils -35/-26/-19 dBFS, ouverte d'un coup, refermée d'un cran par image).
+  Mesuré : ~50 images/s au repos, 44-48 pendant la voix ; une image de 64 à 152 ms à l'envoi de chaque question
 - Formats (lib/formats, namespace formats, C++ pur sans allocation, testé en native) : wav.h, melangeur.h, ini.h (LecteurIni,
   clé=valeur), niveau.h (Niveau : commentaires, en-tête largeur=… hauteur=…, puis grille texte), raw.h (images RGB565
   avec en-tête de 4 octets largeur/hauteur). Les textes sont découpés sur place : les lire avec un '\0' final

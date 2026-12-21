@@ -114,6 +114,8 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   historique envoyé à la connexion, « #journal <id> » change à chaque démarrage). Messages ESP-IDF (ESP_LOG) inclus ;
   lignes [I][…] d'Arduino et démarrage de la puce : port série seulement. Pas d'écriture en interruption ni sous
   portENTER_CRITICAL. Mesuré : rien de plus en images/s, aucune ligne perdue par rapport à l'USB
+- Icône Wi-Fi du menu (validée 2026-12-21) : en haut à droite (x 117-125, y 2-8), Reseau::etatMaison() : verte = reliée,
+  orange = connexion ou essai prévu, rouge = box sur un autre canal, rien sans réseau enregistré ; menu seulement
 - Menu : vitesse selon le jeu affiché (icône agrandie dessinée case par case, ou carré plein sans icône) : 34 à 50
   images/s, constaté le 2026-12-21, pas encore amélioré
 - Jeux : interface noyau::Jeu + Contexte (lib/noyau/jeu.h), jeu construit DANS l'arène par sa fabrique (arène vidée avant

@@ -312,6 +312,14 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
 - Toile (lib/noyau/toile.h) : Adafruit GFX sur une image RGB565 en mémoire (texte, formes) pour les jeux plein
   écran avant envoyerImage() ; texteContour() = texte lisible sur n'importe quel fond ;
   flecheBord() = flèche au bord de l'écran (Pixel Road ; LAVE RUSH, désactivée)
+- ASSISTANT (assistant vocal, étape 16 de PLAN.md) : jeu src/jeux/assistant/ + tools/assistant.py (à lancer sur le Mac,
+  hors du bac à sable ; le redémarrer après tout changement) + tools/essai_mistral.py (appels Mistral, essai sans la
+  carte ; --texte "…"). Le Mac se connecte à la carte (port 8124, ouvert seulement sur cet écran, mot de passe ota_mdp).
+  Carte -> Mac : voix 16 kHz mono (Audio::enregistrer, gain des micros 37,5 dB le temps de l'enregistrement, 30 sinon) ;
+  Mac -> carte : « VOIX <fréquence> <octets> » + PCM 24 kHz (30 s au plus, arène) ou « ERREUR <texte> ». Clé
+  mistral_cle dans secrets.ini : jamais dans git ; les enregistrements restent dans le dossier temporaire du Mac.
+  Une liaison = une conversation (mémoire effacée au retour au menu). Le Python de PlatformIO n'a pas les certificats :
+  essai_mistral ajoute /etc/ssl/cert.pem
 - Formats (lib/formats, namespace formats, C++ pur sans allocation, testé en native) : wav.h, melangeur.h, ini.h (LecteurIni,
   clé=valeur), niveau.h (Niveau : commentaires, en-tête largeur=… hauteur=…, puis grille texte), raw.h (images RGB565
   avec en-tête de 4 octets largeur/hauteur). Les textes sont découpés sur place : les lire avec un '\0' final

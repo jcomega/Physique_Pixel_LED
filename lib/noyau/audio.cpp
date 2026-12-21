@@ -15,10 +15,12 @@ namespace noyau {
 namespace {
 constexpr uint32_t FREQUENCE = 48000;   // Hz, imposée aux codecs (MCLK = 256 x 48 kHz)
 constexpr float GAIN_MICROS_DB = 30.0f; // réglage de diag_audio
+constexpr float GAIN_ENREGISTREMENT_DB = 37.5f;  // maximum de la puce, le temps d'un enregistrement
 constexpr size_t TRAMES_ENTREE = 512;   // bloc lu dans le son (≈ 10 ms à 48 kHz)
 // 8 kHz -> 48 kHz : 6 trames de sortie par trame d'entrée (+ marge)
 constexpr size_t TRAMES_SORTIE = (TRAMES_ENTREE + 1) * 6 + 8;
 constexpr size_t TRAMES_ECOUTE = 480;   // 10 ms de micros par mesure
+constexpr int BLOCS_IGNORES = 10;       // début d'un enregistrement : vieux tampons DMA, fin du dernier son
 constexpr size_t TRAMES_MELANGE = 480;  // 10 ms de sons en mémoire mélangés par bloc
 constexpr size_t TRAMES_VIDAGE = 6 * 240;  // tampons DMA de ESP_I2S : joués avant de couper l'ampli
 constexpr uint32_t DELAI_AMPLI_MS = 50;    // ampli allumé avant le son (valeur de diag_audio)
@@ -26,7 +28,7 @@ constexpr uint32_t PERIODE_SURVEILLANCE_MS = 1000;  // réglages du codec vérif
 constexpr int TAILLE_FILE = 8;
 constexpr size_t LONGUEUR_CHEMIN = 128;
 
-enum class Ordre : uint8_t { JouerFichier, JouerSon, ArreterVoix, Arreter, Volume, Ecoute };
+enum class Ordre : uint8_t { JouerFichier, JouerSon, ArreterVoix, Arreter, Volume, Ecoute, Enregistrer };
 
 struct Commande {
   Ordre ordre;
@@ -34,6 +36,8 @@ struct Commande {
   bool boucle;
   Son son;
   char chemin[LONGUEUR_CHEMIN];
+  int16_t* destination;  // enregistrement
+  uint32_t echantillons;
 };
 
 // Une seule instance : objets et tampons communs (statiques, rien n'est alloué en jouant)
@@ -50,6 +54,9 @@ uint32_t octetsRestants = 0;   // dans le fichier
 uint16_t canauxSource = 1;
 formats::Reechantillonneur reechantillonneur;
 bool ecouteDemandee = false;
+int16_t* destinationVoix = nullptr;  // enregistrement en cours
+uint32_t voixVoulue = 0;
+int blocsIgnores = 0;
 
 // Lecture à une position du fichier, pour formats::analyserWav (contexte = fs::File*)
 size_t lireFichier(uint32_t position, uint8_t* destination, size_t taille, void* contexte) {
@@ -149,6 +156,19 @@ bool Audio::ecouter(bool actif) {
   c.ordre = Ordre::Ecoute;
   c.valeur = actif ? 1 : 0;
   return envoyer(&c);
+}
+
+bool Audio::enregistrer(int16_t* destination, uint32_t echantillons) {
+  if (!destination || !echantillons || !microsOk_ || enregistrement_) return false;
+  Commande c{};
+  c.ordre = Ordre::Enregistrer;
+  c.destination = destination;
+  c.echantillons = echantillons;
+  enregistres_ = 0;
+  enregistrement_ = true;  // avant l'envoi : la tâche (cœur 0) le remet à false à la fin
+  if (envoyer(&c)) return true;
+  enregistrement_ = false;
+  return false;
 }
 
 float Audio::progression() const {
@@ -254,6 +274,9 @@ void Audio::boucle() {
         terminerLecture(true);
         ecouteDemandee = false;
         ecoute_ = false;
+        if (destinationVoix) micros->setGain(GAIN_MICROS_DB);
+        destinationVoix = nullptr;
+        enregistrement_ = false;
         break;
       case Ordre::Volume:
         if (hautParleurOk_) hautParleur->setVolume(c.valeur);
@@ -261,6 +284,13 @@ void Audio::boucle() {
       case Ordre::Ecoute:
         ecouteDemandee = c.valeur != 0;
         if (!ecouteDemandee) ecoute_ = false;
+        break;
+      case Ordre::Enregistrer:
+        terminerLecture(true);
+        destinationVoix = c.destination;
+        voixVoulue = c.echantillons;
+        blocsIgnores = BLOCS_IGNORES;
+        micros->setGain(GAIN_ENREGISTREMENT_DB);
         break;
     }
   };
@@ -312,6 +342,19 @@ void Audio::boucle() {
     niveauGauche_ = g;
     niveauDroite_ = d;
     portEXIT_CRITICAL(&verrou_);
+    if (!destinationVoix) return;
+    if (blocsIgnores > 0) {
+      blocsIgnores--;
+      return;
+    }
+    const size_t trames = min((size_t)(voixVoulue - enregistres_) * 3, TRAMES_ECOUTE);
+    enregistres_ = enregistres_ + calculs::voixDepuisMicros(tamponSortie, trames, destinationVoix + enregistres_);
+    if (enregistres_ >= voixVoulue) {
+      destinationVoix = nullptr;
+      micros->setGain(GAIN_MICROS_DB);
+      if (!ecouteDemandee) ecoute_ = false;
+      enregistrement_ = false;
+    }
   };
 
   // Réglages du codec du haut-parleur : vérifiés, et réécrits s'ils sont perdus
@@ -329,7 +372,7 @@ void Audio::boucle() {
   Commande c;
   while (true) {
     // Au repos : on dort jusqu'au prochain ordre. Sinon : ordres en attente d'abord, puis un bloc
-    const bool occupe = lecture_ || ecouteDemandee;
+    const bool occupe = lecture_ || ecouteDemandee || destinationVoix;
     if (xQueueReceive(static_cast<QueueHandle_t>(file_), &c, occupe ? 0 : portMAX_DELAY) == pdTRUE) {
       executer(c);
       continue;
@@ -337,7 +380,7 @@ void Audio::boucle() {
     if (lecture_) {
       surveillerCodec();
       jouerBloc();
-    } else if (ecouteDemandee) {
+    } else if (ecouteDemandee || destinationVoix) {
       ecouterBloc();
     }
   }

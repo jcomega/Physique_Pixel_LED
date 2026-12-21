@@ -123,6 +123,16 @@ void test_rms_separe_les_canaux() {
   TEST_ASSERT_FLOAT_WITHIN(0.01f, 2000.0f, rmsCanal(ech, 4, 2, 1));
 }
 
+void test_voix_depuis_micros() {
+  // 7 trames stéréo : 2 échantillons (moyenne des 2 micros sur 3 trames), la 7e ignorée
+  const int16_t ech[14] = {300, 100, 300, 100, 300, 100, 32767, 32767, 32767, 32767, 32767, 32767, 5, 5};
+  int16_t voix[3] = {0, 0, 77};
+  TEST_ASSERT_EQUAL(2, voixDepuisMicros(ech, 7, voix));
+  TEST_ASSERT_EQUAL_INT16(200, voix[0]);
+  TEST_ASSERT_EQUAL_INT16(32767, voix[1]);  // pas de dépassement
+  TEST_ASSERT_EQUAL_INT16(77, voix[2]);
+}
+
 void test_dbfs() {
   TEST_ASSERT_FLOAT_WITHIN(0.1f, 0.0f, enDbfs(32768.0f));    // pleine échelle
   TEST_ASSERT_FLOAT_WITHIN(0.1f, -6.02f, enDbfs(16384.0f));  // moitié = -6 dB
@@ -226,6 +236,7 @@ int lancerTests() {
   RUN_TEST(test_moyenne_stable_recommence_si_la_carte_bouge);
   RUN_TEST(test_rms_silence);
   RUN_TEST(test_rms_separe_les_canaux);
+  RUN_TEST(test_voix_depuis_micros);
   RUN_TEST(test_dbfs);
   RUN_TEST(test_jour_semaine);
   RUN_TEST(test_analyser_date_valide);

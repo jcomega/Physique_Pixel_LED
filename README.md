@@ -259,6 +259,20 @@ dossier `test/test_yyy/`.
 
 ---
 
+## Assistant vocal
+
+L'écran **ASSISTANT** du menu répond à voix haute à une question de 5 secondes (Valider ou BOOT).
+La carte doit être reliée au Wi-Fi de la maison, et un Mac allumé avec :
+
+```
+python3 tools/assistant.py
+```
+
+Il faut une clé d'API Mistral (payante à l'usage) dans `secrets.ini` (`mistral_cle`, hors de git,
+modèle `secrets.ini.exemple`) et le mot de passe `ota_mdp`. La voix et le texte des questions partent
+chez Mistral : refuser l'entraînement dans les réglages de confidentialité du compte.
+Essai sans la carte : `python3 tools/essai_mistral.py --texte "Pourquoi le ciel est bleu ?"`.
+
 ## Ajouter un jeu
 
 1. Créer `src/jeux/<id>/` avec une classe dérivée de `noyau::Jeu`

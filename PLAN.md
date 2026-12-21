@@ -794,8 +794,10 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
       Sons de la lave calculés par `tools/sons_lave.py` : grondement en boucle (voix 3), plus fort près
       de la lave ; brûlure + jet de vapeur à chaque cœur perdu dans la lave ; « perdu » en fin de tour.
       Mesuré : ~34 images/s, logique au plus 12 ms.
-    - Étape 4b (à faire) : meilleurs scores. À revoir aussi :
-      en début de partie, une caisse ne donne souvent que 5 points (tout est déjà plein).
+    - Étape 4b ✅ 2026-12-21 (validée sur la table) : meilleur score, un seul, sans nom (score et durée),
+      gardé dans la NVS (espace « laverush ») : « Record … » sur l'écran d'accueil, « NOUVEAU RECORD ! » et
+      applaudissements à la fin d'un tour qui le bat (égalité et abandon ne comptent pas), pas de remise à zéro.
+    - À revoir : en début de partie, une caisse ne donne souvent que 5 points (tout est déjà plein).
 
 15. **Carte reliée à Internet** (décidé le 2026-12-21) : mises à jour sans câble, puis plus tard
     un assistant vocal (micros + haut-parleur) qui utilise Claude. La carte garde son point

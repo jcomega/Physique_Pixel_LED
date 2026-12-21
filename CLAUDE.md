@@ -284,7 +284,7 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   mesure suivante quand Partie::finProche()), dessin.h (circuit, cadres, cases, bugs ;
   assombrir() = circuit atténué derrière les grilles et les textes). Jeu src/jeux/courtcircuit/ : fond peint une fois par
   écran, voix 0 annonces, 1 pièce, 2 grillades, 3 musique
-- LAVE RUSH (étape 14 ; règles et étapes dans PLAN.md, reste l'étape 4 : sons, meilleurs scores, icône) : survie en tank
+- LAVE RUSH (étape 14 ; règles et étapes dans PLAN.md, reste l'étape 4 : sons, meilleurs scores ; icône faite) : survie en tank
   dans le Monde de Pixel Road. lib/laverush (namespace laverush, testée en native) : lave.h (Lave : grille de cases de
   8 px, fenêtre de 64 x 64 cases autour du tank, cases annoncées avant de brûler ; coulées hors de l'écran codées mais
   désactivées, COULEES dans lave.cpp), decor.h (Decor : objets des 5 x 5 cases du monde autour du joueur, une nouvelle

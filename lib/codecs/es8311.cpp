@@ -72,10 +72,10 @@ ES8311::Controle ES8311::surveiller() {
     if (lues[i] != _reference[i]) changes++;
   }
   if (changes == 0) return Controle::INTACT;
-  Serial.printf("ES8311 : %u reglage(s) perdu(s) sur %u :", (unsigned)changes, (unsigned)NB_SURVEILLES);
+  _sortie->printf("ES8311 : %u reglage(s) perdu(s) sur %u :", (unsigned)changes, (unsigned)NB_SURVEILLES);
   for (size_t i = 0; i < NB_SURVEILLES; i++)
-    if (lues[i] != _reference[i]) Serial.printf(" %02x:%02x->%02x", SURVEILLES[i], _reference[i], lues[i]);
-  Serial.println();
+    if (lues[i] != _reference[i]) _sortie->printf(" %02x:%02x->%02x", SURVEILLES[i], _reference[i], lues[i]);
+  _sortie->println();
   if (!begin()) return Controle::ECHEC;  // on réessaiera au prochain contrôle
   // Le reste (volume, registres que begin() n'écrit pas), puis relecture : réparé pour de vrai ?
   bool repare = true;

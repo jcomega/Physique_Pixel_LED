@@ -7,6 +7,7 @@
 #include "dessin_lave.h"
 #include "dessin_voiture.h"
 #include "sons.h"
+#include "journal.h"
 
 using namespace pixelroad;
 using laverush::Survie;
@@ -57,7 +58,7 @@ void JeuLaveRush::init(noyau::Contexte& contexte) {
   image_ = c_->arene->allouer<uint16_t>((size_t)L * H);
   void* memoireTuiles = c_->arene->allouer(Tuiles::tailleMemoire(), 4);
   if (!image_ || !memoireTuiles) {
-    Serial.println("[laverush] arene pleine : retour au menu");
+    noyau::journal.println("[laverush] arene pleine : retour au menu");
     image_ = nullptr;
     quitter();
     return;
@@ -107,7 +108,7 @@ void JeuLaveRush::nouveauMonde() {
   monde_.initialiser(graine_);
   tuiles_.vider();
   survie_.commencer(monde_, graine_);
-  Serial.printf("[laverush] monde %lu\n", (unsigned long)graine_);
+  noyau::journal.printf("[laverush] monde %lu\n", (unsigned long)graine_);
   preparerDepart();
 }
 
@@ -163,7 +164,7 @@ void JeuLaveRush::terminerTour(bool abandon) {
   else snprintf(texte, sizeof(texte), "J%u : %d points, %s, %d ennemi(s)", joueurDuTour(), survie_.score(), duree,
                 survie_.combat().detruits());
   c_->reseau->texteTous(texte);
-  Serial.printf("[laverush] fin du tour de J%u : %d points, %.1f s, %d ennemi(s)%s\n", joueurDuTour(), survie_.score(),
+  noyau::journal.printf("[laverush] fin du tour de J%u : %d points, %.1f s, %d ennemi(s)%s\n", joueurDuTour(), survie_.score(),
                 survie_.duree(), survie_.combat().detruits(), abandon ? " (abandon)" : "");
   if (!abandon && sonMort_.donnees) c_->audio->jouer(sonMort_, VOIX_EFFET, 1.0f);
 }
@@ -227,7 +228,7 @@ void JeuLaveRush::depanner() {
   const uint32_t t0 = micros();
   const bool fait = survie_.depanner();
   const Voiture& v = survie_.tank();
-  Serial.printf("[laverush] depannage%s : x %.0f y %.0f, %.1f ms\n", fait ? "" : " refuse", v.x, v.y,
+  noyau::journal.printf("[laverush] depannage%s : x %.0f y %.0f, %.1f ms\n", fait ? "" : " refuse", v.x, v.y,
                 (micros() - t0) / 1000.0f);
   if (!fait) return;
   camera_.centrer(v);
@@ -262,12 +263,12 @@ void JeuLaveRush::sonsDuCombat(uint16_t evt) {
                     {"RECHARGE !", BLANC}, {"+5 POINTS", JAUNE}, {"MEGA-OBUS !", ORANGE}, {"RAFALE !", JAUNE}, {"SUPER BONUS", JAUNE}};
     const auto& c = CONTENUS[(int)survie_.combat().contenu()];
     annonces_.ajouter(survie_.tank().x, survie_.tank().y - 12, c.texte, c.couleur);
-    Serial.printf("[laverush] %.1f s : caisse, %s, %d obus, %d mines\n", survie_.duree(), c.texte, survie_.combat().obus(),
+    noyau::journal.printf("[laverush] %.1f s : caisse, %s, %d obus, %d mines\n", survie_.duree(), c.texte, survie_.combat().obus(),
                   survie_.combat().mines());
   }
   if (evt & (EVT_COUP | EVT_MEGA)) camera_.secouer();
   if (evt & (EVT_COUP | EVT_DETRUIT | EVT_COEUR))
-    Serial.printf("[laverush] %.1f s :%s%s%s, %d vie(s), %d points\n", survie_.duree(), evt & EVT_COUP ? " coup recu" : "",
+    noyau::journal.printf("[laverush] %.1f s :%s%s%s, %d vie(s), %d points\n", survie_.duree(), evt & EVT_COUP ? " coup recu" : "",
                   evt & EVT_DETRUIT ? " ennemi detruit" : "", evt & EVT_COEUR ? " coeur" : "", survie_.vies(),
                   survie_.score());
 }
@@ -317,7 +318,7 @@ void JeuLaveRush::actualiser(uint32_t dtMs) {
       if (evt & laverush::EVT_BRULE) {
         camera_.secouer();
         if (sonBrulure_.donnees) c_->audio->jouer(sonBrulure_, VOIX_EFFET, 1.0f);
-        Serial.printf("[laverush] brule a %.1f s : %d vie(s), %d cases de lave\n", survie_.duree(), survie_.vies(),
+        noyau::journal.printf("[laverush] brule a %.1f s : %d vie(s), %d cases de lave\n", survie_.duree(), survie_.vies(),
                       survie_.lave().nbBrulantes());
       }
       if (evt & laverush::EVT_DEPART || survie_.etat() != laverush::Etat::ATTENTE) sonsDuCombat(survie_.combat().evenements());
@@ -502,7 +503,7 @@ void JeuLaveRush::journal() {
   if (t < PERIODE_JOURNAL_MS) return;
   if (phase_ == Phase::Course) {
     const Voiture& v = survie_.tank();
-    Serial.printf("[laverush] %.1f s, %d vie(s), lave %d cases, %d ennemi(s) | logique max %.1f ms, dessin lave max %.1f, tuiles max %.1f "
+    noyau::journal.printf("[laverush] %.1f s, %d vie(s), lave %d cases, %d ennemi(s) | logique max %.1f ms, dessin lave max %.1f, tuiles max %.1f "
                   "dont urgences %lu | x %.0f y %.0f, %.0f px/s\n",
                   survie_.duree(), survie_.vies(), survie_.lave().nbBrulantes(), survie_.combat().nbEnnemis(), usLogiqueMax_ / 1000.0f,
                   usLaveMax_ / 1000.0f, usTuilesMax_ / 1000.0f, (unsigned long)nbUrgences_, v.x, v.y, v.vitesseAvant());

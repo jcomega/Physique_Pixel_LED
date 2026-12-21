@@ -2,6 +2,7 @@
 
 #include "calculs.h"
 #include "sons.h"
+#include "journal.h"
 
 namespace {
 const char* const DOSSIER_SONS = "/sons";
@@ -25,8 +26,8 @@ void JeuTest::init(noyau::Contexte& contexte) {
   couleursJoueurs_[2] = g.color565(64, 255, 64);
   couleursJoueurs_[3] = g.color565(255, 208, 0);
 
-  Serial.printf("Test : sons de %s :\n", DOSSIER_SONS);
-  if (c_->stockage->lister(DOSSIER_SONS, ajouterSon, this) < 0) Serial.printf("  (dossier absent)\n");
+  noyau::journal.printf("Test : sons de %s :\n", DOSSIER_SONS);
+  if (c_->stockage->lister(DOSSIER_SONS, ajouterSon, this) < 0) noyau::journal.printf("  (dossier absent)\n");
   preparerSonSecousse();
   noyau::sons::charger(*c_->stockage, *c_->arene, noyau::sons::DE, sonDe_);
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_MOTEUR, sonMoteur_);
@@ -43,7 +44,7 @@ void JeuTest::ajouterSon(const char* nom, bool estDossier, size_t taille, void* 
   if (estDossier || jeu->nbSons_ >= MAX_SONS || nom[0] == '.' || n < 5 || n >= LONGUEUR_NOM) return;
   if (strcasecmp(nom + n - 4, ".wav") != 0) return;
   strlcpy(jeu->sons_[jeu->nbSons_++], nom, LONGUEUR_NOM);
-  Serial.printf("  %-30s %u o\n", nom, (unsigned)taille);
+  noyau::journal.printf("  %-30s %u o\n", nom, (unsigned)taille);
 }
 
 // Son de secousse dans l'arène : le fichier de la SD, sinon un bip de 150 ms fabriqué ici

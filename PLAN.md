@@ -793,7 +793,11 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
       NVS, `pixelled.local`, box sur un autre canal refusée, essais espacés. Mesures : reliée dès
       le premier essai au démarrage, écran toujours à 50 images/s, 139 Ko de mémoire interne libre,
       télécommande sans pertes en plus (sauf ~2 s pendant une recherche de réseaux).
-    - Étape 1b (à faire) : journaux du port série lisibles par le Wi-Fi.
+    - Étape 1b (journal par le Wi-Fi) ✅ 2026-12-21 : `noyau::journal` remplace `Serial`, historique
+      de 64 Ko, lu avec `nc pixelled.local 23`. Essai : mêmes lignes qu'en USB, aucune perdue, même
+      pendant une liaison à la box hésitante ; LAVE RUSH ~35 images/s, télécommande 0,35 % de pertes.
+      Constaté au passage : la box refuse souvent les premiers essais (codes 2 et 8) puis accepte ;
+      le menu ralentit selon l'icône du jeu affiché (34 à 50 images/s).
     - Étape 2 : programme téléversé depuis le Mac par le Wi-Fi (OTA ; changement de
       `platformio.ini` à demander), câble USB en secours.
     - Étape 3 : fichiers de la microSD envoyés depuis le Mac (seulement ceux qui ont changé).

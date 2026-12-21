@@ -1,4 +1,5 @@
 #include "reseau.h"
+#include "journal.h"
 
 #include <AsyncTCP.h>
 #include <ESPAsyncWebServer.h>
@@ -64,9 +65,9 @@ bool Reseau::demarrer(const char* nomWifi, const char* motDePasse, Entrees& entr
     if (esp_timer_create(&args, &minuterie) == ESP_OK) esp_timer_start_periodic(minuterie, 100000);  // 100 ms
     const esp_timer_create_args_t argsCouleurs = {.callback = surCouleurs, .arg = this, .name = "couleurs"};
     if (esp_timer_create(&argsCouleurs, &minuterieCouleurs) == ESP_OK) relancerCouleurs();
-    Serial.printf("Reseau : telecommande ESP-NOW en ecoute, canal %u\n", CANAL);
+    journal.printf("Reseau : telecommande ESP-NOW en ecoute, canal %u\n", CANAL);
   } else {
-    Serial.println("Reseau : ESP-NOW n'a pas demarre (pas de telecommande)");
+    journal.println("Reseau : ESP-NOW n'a pas demarre (pas de telecommande)");
   }
 
   ws.onEvent([this](AsyncWebSocket*, AsyncWebSocketClient* client, AwsEventType type, void* arg, uint8_t* data,
@@ -128,7 +129,7 @@ void Reseau::surMessage(uint32_t client, const char* message) {
     const size_t n = strlen(c.commande);
     if (c.maintenu && strncmp(message, c.commande, n) == 0 && strcmp(message + n, "-") == 0) {
       entrees_->maintenir(joueur, c.maintenu, false);
-      Serial.printf("Relache : %s (joueur %u)\n", c.commande, joueur);
+      journal.printf("Relache : %s (joueur %u)\n", c.commande, joueur);
       return;
     }
   }
@@ -294,9 +295,9 @@ void Reseau::surTrame(const esp_now_recv_info_t* info, const uint8_t* donnees, i
   }
   portEXIT_CRITICAL(&r.verrou_);
   if (n < 0) return;
-  if (nouvelle) Serial.printf("Telecommande %d : trames recues\n", n + 1);
+  if (nouvelle) journal.printf("Telecommande %d : trames recues\n", n + 1);
   if (nouveauJoueur) {
-    Serial.printf("Telecommande %d : joueur %u\n", n + 1, nouveauJoueur);
+    journal.printf("Telecommande %d : joueur %u\n", n + 1, nouveauJoueur);
     r.entrees_->relacherTout(nouveauJoueur);
     r.entrees_->envoyer({TypeEvenement::Connexion, nouveauJoueur});
   }
@@ -327,11 +328,11 @@ void Reseau::surMinuterie(void* moi) {
     portEXIT_CRITICAL(&r.verrou_);
     if (!utilisee) continue;
 
-    if (silence) Serial.printf("Telecommande %d : silence, tout relache\n", n + 1);
+    if (silence) journal.printf("Telecommande %d : silence, tout relache\n", n + 1);
     if (joueur) r.appliquer(sortie, joueur);
     if (silence && joueur && !parti) r.entrees_->relacherTout(joueur);  // axes analogiques oubliés
     if (parti) {
-      Serial.printf("Telecommande %d : deconnectee (joueur %u)\n", n + 1, parti);
+      journal.printf("Telecommande %d : deconnectee (joueur %u)\n", n + 1, parti);
       r.entrees_->relacherTout(parti);
       r.entrees_->envoyer({TypeEvenement::Deconnexion, parti});
     }
@@ -362,7 +363,7 @@ void Reseau::surCouleurs(void* moi) {
   static uint32_t refus = 0;
   const esp_err_t e = esp_now_send(DIFFUSION, message, taille);
   if (e != ESP_OK && refus++ % 50 == 0)  // au plus un message toutes les 10 s
-    Serial.printf("Telecommande : diffusion des couleurs refusee (0x%x, %lu fois)\n", e, (unsigned long)refus);
+    journal.printf("Telecommande : diffusion des couleurs refusee (0x%x, %lu fois)\n", e, (unsigned long)refus);
 }
 
 void Reseau::appliquer(const telecommande::Sortie& s, uint8_t j) {
@@ -394,7 +395,7 @@ void Reseau::entretien() {
   }
   portEXIT_CRITICAL(&verrou_);
   if (recues != recuesAffichees_)
-    Serial.printf("Telecommande : %lu trame(s) recue(s), %lu perdue(s)\n",
+    journal.printf("Telecommande : %lu trame(s) recue(s), %lu perdue(s)\n",
                   (unsigned long)(recues - recuesAffichees_), (unsigned long)(perdues - perduesAffichees_));
   recuesAffichees_ = recues;
   perduesAffichees_ = perdues;

@@ -2,6 +2,7 @@
 
 #include "calculs.h"
 #include "sons.h"
+#include "journal.h"
 
 namespace {
 const char* const SON_ENNEMI = "/sons/ennemi.wav";  // un ennemi de plus
@@ -107,7 +108,7 @@ void JeuEvasion::sonDeCourse(uint32_t maintenant) {
   if (distance < DISTANCE_RONFLE) {
     if (noyau::sons::jouer(*c_->audio, sonRonfle_, DUREE_RONFLE_MS)) {
       prochainSon_ = maintenant + DUREE_RONFLE_MS + ECOUTE_RONFLE_MS;
-      Serial.printf("[evasion] ronflement : distance %.0f px, vitesse %.0f %%, bruit %.1f dB, seuil %d dB\n", distance,
+      noyau::journal.printf("[evasion] ronflement : distance %.0f px, vitesse %.0f %%, bruit %.1f dB, seuil %d dB\n", distance,
                     f * 100, bruitDb_, seuilDb_);
       return;
     }
@@ -115,7 +116,7 @@ void JeuEvasion::sonDeCourse(uint32_t maintenant) {
     const int i = f < 1.0f / 3 ? 0 : (f < 2.0f / 3 ? 1 : 2);
     if (noyau::sons::jouer(*c_->audio, sonsCoeur_[i], DUREE_BATTEMENT_MS)) {
       prochainSon_ = maintenant + PERIODES_BATTEMENT_MS[i];
-      Serial.printf("[evasion] coeur %s : vitesse %.0f %%, bruit %.1f dB, seuil %d dB, distance %.0f px\n",
+      noyau::journal.printf("[evasion] coeur %s : vitesse %.0f %%, bruit %.1f dB, seuil %d dB, distance %.0f px\n",
                     NOMS_VITESSE[i], f * 100, bruitDb_, seuilDb_, distance);
       return;
     }

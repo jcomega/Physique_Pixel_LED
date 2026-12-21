@@ -1,4 +1,5 @@
 #include "ecran.h"
+#include "journal.h"
 
 namespace noyau {
 
@@ -59,14 +60,14 @@ bool Ecran::demarrer(const HUB75_I2S_CFG::i2s_pins& broches, uint8_t luminosite)
   for (int l = 0; l < BALAYAGE && parBlocs_; l++) {
     for (int b = 0; b < BLOCS; b++) parBlocs_ = parBlocs_ && blocs_[l][b].yHaut >= 0 && blocs_[l][b].yBas >= 0;
   }
-  if (!parBlocs_) Serial.println("[ecran] correspondance inattendue : envoyerImage() pixel par pixel");
+  if (!parBlocs_) journal.println("[ecran] correspondance inattendue : envoyerImage() pixel par pixel");
 
   // Aide sur le cœur 0, priorité 1 : sous les entrées (2) et l'audio (3), qui passent avant
   if (parBlocs_) {
     dma_->preparerTablesLignes();  // avant tout appel depuis 2 tâches
     if (xTaskCreatePinnedToCore(tacheAide, "ecran_aide", 4096, this, 1, &aide_, 0) != pdPASS) {
       aide_ = nullptr;
-      Serial.println("[ecran] tache d'aide impossible : envoyerImage() sur un seul coeur");
+      journal.println("[ecran] tache d'aide impossible : envoyerImage() sur un seul coeur");
     }
   }
   return true;

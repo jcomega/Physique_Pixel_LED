@@ -1,4 +1,5 @@
 #include "connexion_maison.h"
+#include "journal.h"
 
 #include <ESPAsyncWebServer.h>
 #include <ESPmDNS.h>
@@ -247,7 +248,7 @@ void ConnexionMaison::demarrer(uint8_t canal, AsyncWebServer& serveur) {
   });
 
   suivi_.configurer(ssid_[0] != '\0', millis());
-  Serial.printf("Wi-Fi maison : %s%s%s\n", ssid_[0] ? "reseau enregistre \"" : "aucun reseau enregistre",
+  journal.printf("Wi-Fi maison : %s%s%s\n", ssid_[0] ? "reseau enregistre \"" : "aucun reseau enregistre",
                 ssid_, ssid_[0] ? "\"" : "");
   preparerEtat();
 }
@@ -268,7 +269,7 @@ void ConnexionMaison::enregistrer(const char* ssid, const char* mdp) {
 }
 
 void ConnexionMaison::lancerTentative() {
-  Serial.printf("Wi-Fi maison : connexion a \"%s\"\n", ssid_);
+  journal.printf("Wi-Fi maison : connexion a \"%s\"\n", ssid_);
   WiFi.begin(ssid_, mdp_[0] ? mdp_ : nullptr, canal_);  // canal : cherché en premier
 }
 
@@ -295,16 +296,16 @@ void ConnexionMaison::entretien() {
     partage.mdp[0] = '\0';
   }
   if (evtRelie) {
-    Serial.printf("Wi-Fi maison : associee a %02X:%02X:%02X:%02X:%02X:%02X, canal %u, signal %d dBm\n", bssid[0],
+    journal.printf("Wi-Fi maison : associee a %02X:%02X:%02X:%02X:%02X:%02X, canal %u, signal %d dBm\n", bssid[0],
                   bssid[1], bssid[2], bssid[3], bssid[4], bssid[5], canalRelie, WiFi.RSSI());
     if (!suivi_.relie(canalRelie, canal_, maintenant))
-      Serial.printf("Wi-Fi maison : box sur le canal %u au lieu de %u, quittee\n", canalRelie, canal_);
+      journal.printf("Wi-Fi maison : box sur le canal %u au lieu de %u, quittee\n", canalRelie, canal_);
   }
   if (evtCoupe) {
     const bool enCours = suivi_.etat() == Etat::CONNEXION || suivi_.etat() == Etat::RELIE;
     suivi_.coupe(wifimaison::Suivi::raisonDuCode(codeCoupe), maintenant);
     if (enCours)
-      Serial.printf("Wi-Fi maison : coupe (code %u, %s), nouvel essai dans %lu s\n", codeCoupe,
+      journal.printf("Wi-Fi maison : coupe (code %u, %s), nouvel essai dans %lu s\n", codeCoupe,
                     nomRaison(suivi_.raison()), (unsigned long)((suivi_.prochainEssai() - maintenant + 999) / 1000));
   }
 
@@ -314,7 +315,7 @@ void ConnexionMaison::entretien() {
     WiFi.disconnect(false, false);
     enregistrer(oublier ? "" : ssid, oublier ? "" : mdp);
     suivi_.configurer(ssid_[0] != '\0', maintenant + 1000);
-    Serial.printf("Wi-Fi maison : %s\n", oublier ? "reseau oublie" : "nouveau reseau enregistre");
+    journal.printf("Wi-Fi maison : %s\n", oublier ? "reseau oublie" : "nouveau reseau enregistre");
   }
   if (chercher && !rechercheEnCours_ && suivi_.etat() != Etat::CONNEXION) {
     // 120 ms par canal (300 par défaut) : moins longtemps loin du canal des télécommandes
@@ -347,14 +348,14 @@ void ConnexionMaison::entretien() {
       }
       static esp_err_t dernierEchec = ESP_OK;  // un échec répété n'est écrit qu'une fois
       if (e == ESP_OK || e != dernierEchec)
-        Serial.printf("Wi-Fi maison : retour du point d'acces sur le canal %u (etait %u) : %s\n", canal_, primaire,
+        journal.printf("Wi-Fi maison : retour du point d'acces sur le canal %u (etait %u) : %s\n", canal_, primaire,
                       e == ESP_OK ? "ok" : esp_err_to_name(e));
       dernierEchec = e;
     }
   }
 
   if (suivi_.etat() != etatAffiche_ && suivi_.etat() == Etat::RELIE)
-    Serial.printf("Wi-Fi maison : relie a \"%s\", %s (pixelled.local), signal %d dBm, canal %u\n", ssid_,
+    journal.printf("Wi-Fi maison : relie a \"%s\", %s (pixelled.local), signal %d dBm, canal %u\n", ssid_,
                   WiFi.localIP().toString().c_str(), WiFi.RSSI(), suivi_.canalBox());
   etatAffiche_ = suivi_.etat();
   preparerEtat();
@@ -391,7 +392,7 @@ void ConnexionMaison::lireRecherche() {
   rechercheEnCours_ = false;
   // Port série : tous les points d'émission trouvés (le même nom peut revenir sur plusieurs canaux)
   for (int i = 0; i < n; i++)
-    Serial.printf("Wi-Fi maison :   \"%s\" %s canal %d, %d dBm\n", WiFi.SSID(i).c_str(), WiFi.BSSIDstr(i).c_str(),
+    journal.printf("Wi-Fi maison :   \"%s\" %s canal %d, %d dBm\n", WiFi.SSID(i).c_str(), WiFi.BSSIDstr(i).c_str(),
                   (int)WiFi.channel(i), (int)WiFi.RSSI(i));
   // Un réseau par nom (le plus fort), du plus fort au plus faible ; réseaux cachés ignorés
   int indices[MAX_RESEAUX];
@@ -432,7 +433,7 @@ void ConnexionMaison::lireRecherche() {
   }
   json += "]}";
   WiFi.scanDelete();
-  Serial.printf("Wi-Fi maison : recherche terminee, %d reseau(x)\n", n < 0 ? 0 : n);
+  journal.printf("Wi-Fi maison : recherche terminee, %d reseau(x)\n", n < 0 ? 0 : n);
   Verrou v;
   strlcpy(partage.reseaux, json.c_str(), sizeof(partage.reseaux));
 }

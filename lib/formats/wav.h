@@ -28,6 +28,31 @@ bool analyserWav(FonctionLecture lire, void* contexte, InfoWav& info);
 // Même analyse sur un fichier (ou son début) déjà en mémoire
 bool analyserWav(const uint8_t* debut, size_t taille, InfoWav& info);
 
+// ---------- Écriture ----------
+constexpr size_t ENTETE_WAV = 44;
+// En-tête d'un WAV PCM 16 bits de octetsDonnees octets d'échantillons
+inline void ecrireEnteteWav(uint8_t* e, uint32_t frequence, uint16_t canaux, uint32_t octetsDonnees) {
+  auto mot = [e](size_t i, uint32_t v, int octets) {
+    for (int k = 0; k < octets; k++) e[i + k] = (uint8_t)(v >> (8 * k));
+  };
+  auto texte = [e](size_t i, const char* t) {
+    for (int k = 0; k < 4; k++) e[i + k] = (uint8_t)t[k];
+  };
+  texte(0, "RIFF");
+  mot(4, octetsDonnees + 36, 4);
+  texte(8, "WAVE");
+  texte(12, "fmt ");
+  mot(16, 16, 4);
+  mot(20, 1, 2);  // PCM
+  mot(22, canaux, 2);
+  mot(24, frequence, 4);
+  mot(28, frequence * canaux * 2, 4);
+  mot(32, canaux * 2, 2);
+  mot(34, 16, 2);
+  texte(36, "data");
+  mot(40, octetsDonnees, 4);
+}
+
 // ---------- Conversion de fréquence ----------
 // Interpolation linéaire, en continu sur des blocs successifs. Entrée mono ou stéréo
 // (échantillons entrelacés G D G D…), sortie toujours stéréo à freqSortie.

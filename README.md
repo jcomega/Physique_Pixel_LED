@@ -261,17 +261,14 @@ dossier `test/test_yyy/`.
 
 ## Assistant vocal
 
-L'écran **ASSISTANT** du menu répond à voix haute à une question de 5 secondes (Valider ou BOOT).
-La carte doit être reliée au Wi-Fi de la maison, et un Mac allumé avec :
-
-```
-python3 tools/assistant.py
-```
+L'écran **ASSISTANT** du menu répond à une question de 5 secondes (Valider ou BOOT) : la question et
+la réponse s'affichent, et la réponse est dite sur le haut-parleur. La carte doit être reliée au
+Wi-Fi de la maison (page `/wifi`).
 
 Il faut une clé d'API Mistral (payante à l'usage) dans `secrets.ini` (`mistral_cle`, hors de git,
-modèle `secrets.ini.exemple`) et le mot de passe `ota_mdp`. La voix et le texte des questions partent
-chez Mistral : refuser l'entraînement dans les réglages de confidentialité du compte.
-Essai sans la carte : `python3 tools/essai_mistral.py --texte "Pourquoi le ciel est bleu ?"`.
+modèle `secrets.ini.exemple`) : elle est intégrée au programme à la compilation, donc quelqu'un qui
+a la carte en main peut l'extraire (fixer une limite de dépense sur le compte). La voix et le texte
+des questions partent chez Mistral : refuser l'entraînement dans les réglages de confidentialité.
 
 ## Ajouter un jeu
 

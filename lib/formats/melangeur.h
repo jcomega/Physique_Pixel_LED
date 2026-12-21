@@ -18,6 +18,9 @@ class Melangeur {
   // Démarre un son sur une voix (remplace celui qui y jouait) ; ignoré si le son est vide
   void jouer(int voix, const int16_t* donnees, uint32_t trames, uint32_t frequence, uint16_t canaux,
              float volume = 1, bool boucle = false);
+  // Son encore en train d'arriver : nouvelle longueur disponible ; ouvert = une suite viendra
+  // (rattrapée, la voix se tait et attend au lieu de s'arrêter)
+  void allonger(int voix, uint32_t trames, bool ouvert);
   void regler(int voix, float volume, float vitesse);  // bornés à 0..1 et 0..VITESSE_MAX
   void arreter(int voix);
   void arreterTout();
@@ -40,6 +43,7 @@ class Melangeur {
     uint32_t pas = 0;       // pasBase x vitesse
     int32_t gain = 0;       // volume x 256
     bool boucle = false;
+    bool ouvert = false;
     bool active = false;
   };
   Voix voix_[NB_VOIX];

@@ -1,6 +1,7 @@
 // Tests unitaires de lib/formats (WAV, réglages .ini, niveaux texte, images .raw).
 // Sur le Mac : pio test -e native   |   Sur la carte : pio test -e diag_capteurs
 #include <unity.h>
+#include "texte.h"
 #include <cstdio>
 #include <cstring>
 #include <vector>
@@ -446,8 +447,97 @@ void test_melangeur_somme_bornee() {
   m.regler(-1, 1, 1);
 }
 
+void test_champ_texte() {
+  char t[40];
+  TEST_ASSERT_TRUE(formats::champTexte("{\"model\":\"text\", \"text\" : \" Qu\\u00e9bec \\\"ici\\\"\\n\",\"x\":1}", "text", t, sizeof(t)));
+  TEST_ASSERT_EQUAL_STRING(" Qu\xC3\xA9" "bec \"ici\" ", t);
+  TEST_ASSERT_FALSE(formats::champTexte("{\"texte\":\"a\"}", "text", t, sizeof(t)));
+  TEST_ASSERT_FALSE(formats::champTexte("{\"text\":12}", "text", t, sizeof(t)));
+  char court[4];
+  TEST_ASSERT_TRUE(formats::champTexte("{\"text\":\"abcdef\"}", "text", court, sizeof(court)));
+  TEST_ASSERT_EQUAL_STRING("abc", court);
+}
+
+void test_echapper_json() {
+  char t[32];
+  TEST_ASSERT_EQUAL(13, formats::echapperJson("dit \"a\\b\"\n", t, sizeof(t)));
+  TEST_ASSERT_EQUAL_STRING("dit \\\"a\\\\b\\\" ", t);
+  char court[4];
+  TEST_ASSERT_EQUAL(2, formats::echapperJson("ab\"cd", court, sizeof(court)));  // pas d'échappement coupé
+  TEST_ASSERT_EQUAL_STRING("ab", court);
+}
+
+void test_flux_base64_en_morceaux() {
+  // « Pixel » puis « LED » (chaque champ a son remplissage), « audio_data » en valeur ignoré
+  const char* flux = "event: audio_data\ndata: {\"type\":\"audio_data\",\"audio_data\":\"UGl4ZWw=\"}\n\n"
+                     "data: {\"audio_data\" : \"IExF\\/w==\"}\n";
+  for (size_t pas = 1; pas <= 7; pas++) {
+    formats::FluxBase64 f("audio_data");
+    uint8_t o[32];
+    size_t n = 0;
+    for (size_t i = 0; i < strlen(flux); i += pas)
+      n = f.donner(flux + i, strlen(flux) - i < pas ? strlen(flux) - i : pas, o, n, sizeof(o));
+    TEST_ASSERT_EQUAL(9, n);  // « Pixel » + « LE » + 0xFF
+    TEST_ASSERT_EQUAL_MEMORY("Pixel LE\xFF", o, 9);
+  }
+  formats::FluxBase64 f("audio_data");
+  uint8_t court[3];
+  TEST_ASSERT_EQUAL(3, f.donner(flux, strlen(flux), court, 0, sizeof(court)));
+}
+
+void test_melangeur_attend_la_suite() {
+  static const int16_t son[4] = {100, 200, 300, 400};
+  Melangeur m;
+  int16_t sortie[8];
+  m.jouer(0, son, 2, 48000, 1);
+  m.allonger(0, 2, true);  // la suite arrivera
+  m.remplir(sortie, 4);
+  TEST_ASSERT_TRUE(m.active(0));
+  TEST_ASSERT_EQUAL_INT16(200, sortie[2]);
+  TEST_ASSERT_EQUAL_INT16(0, sortie[4]);  // rattrapé : silence
+  m.allonger(0, 4, false);  // le reste est arrivé, c'est tout
+  m.remplir(sortie, 4);
+  TEST_ASSERT_EQUAL_INT16(300, sortie[0]);
+  TEST_ASSERT_EQUAL_INT16(400, sortie[2]);
+  TEST_ASSERT_FALSE(m.active(0));
+}
+
+void test_sans_accents() {
+  char t[64];
+  formats::sansAccents("\xC3\x87\x61 co\xC3\xBBte l\xE2\x80\x99\xC5\x93uf\xE2\x80\xA6 \xF0\x9F\x98\x80!", t, sizeof(t));
+  TEST_ASSERT_EQUAL_STRING("Ca coute l'oeuf... !", t);
+}
+
+void test_couper_lignes() {
+  char l[4][11];
+  TEST_ASSERT_EQUAL(4, formats::couperLignes("  Le ciel est bleu   aujourd'hui", l, 4));
+  TEST_ASSERT_EQUAL_STRING("Le ciel", l[0]);
+  TEST_ASSERT_EQUAL_STRING("est bleu", l[1]);
+  TEST_ASSERT_EQUAL_STRING("aujourd'hu", l[2]);
+  TEST_ASSERT_EQUAL_STRING("i", l[3]);
+  TEST_ASSERT_EQUAL(1, formats::couperLignes("abcde fghij", l, 1));
+}
+
+void test_entete_wav_relu() {
+  uint8_t f[ENTETE_WAV + 8] = {};
+  ecrireEnteteWav(f, 16000, 1, 8);
+  InfoWav info;
+  TEST_ASSERT_TRUE(analyserWav(f, sizeof(f), info));
+  TEST_ASSERT_EQUAL_UINT32(16000, info.frequence);
+  TEST_ASSERT_EQUAL_UINT16(1, info.canaux);
+  TEST_ASSERT_EQUAL_UINT32(ENTETE_WAV, info.debutDonnees);
+  TEST_ASSERT_EQUAL_UINT32(8, info.tailleDonnees);
+}
+
 int lancerTests() {
   UNITY_BEGIN();
+  RUN_TEST(test_champ_texte);
+  RUN_TEST(test_echapper_json);
+  RUN_TEST(test_flux_base64_en_morceaux);
+  RUN_TEST(test_melangeur_attend_la_suite);
+  RUN_TEST(test_sans_accents);
+  RUN_TEST(test_couper_lignes);
+  RUN_TEST(test_entete_wav_relu);
   RUN_TEST(test_wav_mono_valide);
   RUN_TEST(test_wav_stereo_avec_bloc_list);
   RUN_TEST(test_wav_gros_bloc_de_remplissage);

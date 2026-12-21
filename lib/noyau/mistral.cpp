@@ -18,15 +18,17 @@ constexpr char MODELE_ECOUTE[] = "voxtral-mini-latest";
 constexpr char MODELE_REPONSE[] = "mistral-small-latest";
 constexpr char URL_VOIX[] = "https://api.mistral.ai/v1/audio/speech";
 constexpr char MODELE_VOIX[] = "voxtral-mini-tts-latest";
-constexpr char VOIX[] = "fr_marie_neutral";
-constexpr size_t SON_MAX = 30 * 48000 + 1024;  // voix : 30 s à 24 kHz
+constexpr char VOIX[] = "fr_marie_happy";
+constexpr size_t SON_MAX = 30 * 48000 + 1024;        // voix : 30 s à 24 kHz
 constexpr float CRETE_VOULUE = 29000, GAIN_MAX = 3;  // voix remontée sans saturer
 constexpr uint32_t AVANCE_TRAMES = 7200;             // 0,3 s reçue avant de commencer à parler
 constexpr char CONSIGNE[] =
-    "Tu es l'assistant d'une table de jeu familiale ; un enfant de 9 ans peut te parler. "
-    "Réponds en français, en 1 ou 2 phrases courtes et simples (200 caractères au plus), adaptées à toute la famille. "
+    "Tu es l'assistant d'une table de jeu familiale ; Tu t'appelles PixelLED. "
+    "Réponds en français, en 1 ou 2 phrases courtes et simples (200 caractères au plus), adaptées à toute la "
+    "famille. "
     "Ta réponse sera lue à voix haute : pas de liste, pas de symboles, pas d'émoji. "
-    "Tu n'as pas Internet ni l'heure : pour les nouvelles, la météo ou le programme télé, dis que tu ne sais pas, "
+    "Tu n'as pas Internet ni l'heure : pour les nouvelles, la météo ou le programme télé, dis que tu ne sais "
+    "pas, "
     "n'invente jamais.";
 constexpr char LIMITE[] = "pixelled-7f3a91c2";  // séparateur du formulaire
 constexpr uint32_t VOIX_MAX = 10 * 16000;       // échantillons
@@ -65,7 +67,7 @@ size_t octetsSon_ = 0;
 size_t debutSon_ = 0;  // premier échantillon dans son_ (0 : en-tête pas encore lu)
 uint32_t amplifies_ = 0;
 float gain_ = GAIN_MAX;
-volatile uint32_t trames_ = 0;    // échantillons prêts à être joués
+volatile uint32_t trames_ = 0;  // échantillons prêts à être joués
 volatile uint32_t frequenceSon_ = 0;
 uint32_t echantillons_ = 0, frequence_ = 0;
 
@@ -310,8 +312,10 @@ const char* erreur() { return erreur_; }
 void oublier() { conversation_ = conversation_ + 1; }
 
 void fermer() {
-  if (etat_ == Etat::EnCours) aFermer_ = true;
-  else liberer();
+  if (etat_ == Etat::EnCours)
+    aFermer_ = true;
+  else
+    liberer();
 }
 
 }  // namespace mistral

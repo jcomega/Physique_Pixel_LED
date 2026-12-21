@@ -240,6 +240,31 @@ inline float enDbfs(float rms) {
   return db < DBFS_MIN ? DBFS_MIN : db;
 }
 
+// Bouche de l'assistant (jeu ASSISTANT) : volume de la voix sur 40 ms autour de l'échantillon
+// joué (Audio::positionFlux), coupé aux bords du son ; DBFS_MIN si pos n'est pas encore arrivé
+inline float volumeAutour(const int16_t *ech, uint32_t nb, uint32_t pos, uint32_t frequence) {
+  if (pos >= nb) return DBFS_MIN;
+  const uint32_t demi = frequence / 50;  // 20 ms de chaque côté
+  const uint32_t debut = pos > demi ? pos - demi : 0;
+  const uint32_t fin = pos + demi < nb ? pos + demi : nb;
+  return enDbfs(rmsCanal(ech + debut, fin - debut, 1, 0));
+}
+
+// Ouverture de la bouche, 0 (fermée) à 3, une fois par image : s'ouvre d'un coup, se referme
+// d'un cran par image (pas de tremblement). Seuils réglés sur la voix Marie (prototype validé)
+struct Bouche {
+  static constexpr float SEUIL_1 = -35, SEUIL_2 = -26, SEUIL_3 = -19;  // dBFS
+  uint8_t ouverture = 0;
+
+  uint8_t avancer(float db) {
+    const uint8_t voulue = (db >= SEUIL_1) + (db >= SEUIL_2) + (db >= SEUIL_3);
+    if (voulue > ouverture) ouverture = voulue;
+    else if (ouverture > voulue) ouverture--;
+    return ouverture;
+  }
+  void fermer() { ouverture = 0; }
+};
+
 // ---------- Secousse (accéléromètre) ----------
 // Détecte un choc ou une secousse : l'accélération totale (en g) s'écarte de 1 g (pesanteur
 // au repos) de plus de `seuil`. Après une détection, plus rien pendant `pauseMs` (un seul

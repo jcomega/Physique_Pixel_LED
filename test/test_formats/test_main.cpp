@@ -377,6 +377,28 @@ void test_raw_refuses() {
 
 // ---------- Lancement ----------
 // ---------- Mélangeur ----------
+// Position de lecture (bouche de l'assistant) : en échantillons du son, même quand il arrive petit à petit
+void test_melangeur_position() {
+  Melangeur m;
+  int16_t son[100] = {};
+  int16_t sortie[2 * 40];
+  TEST_ASSERT_EQUAL_UINT32(0, m.position(0));  // rien ne joue
+  m.jouer(0, son, 20, 24000, 1, 1, false);      // 24 kHz : 1 échantillon pour 2 trames de sortie
+  m.allonger(0, 20, true);                      // la suite viendra
+  m.remplir(sortie, 20);
+  TEST_ASSERT_EQUAL_UINT32(10, m.position(0));
+  m.remplir(sortie, 40);                        // rattrapée : attend en silence au bout
+  TEST_ASSERT_TRUE(m.active(0));
+  TEST_ASSERT_EQUAL_UINT32(20, m.position(0));
+  m.allonger(0, 100, false);                    // la fin est arrivée
+  m.remplir(sortie, 40);
+  TEST_ASSERT_EQUAL_UINT32(40, m.position(0));
+  TEST_ASSERT_EQUAL_UINT32(0, m.position(3));   // autre voix : rien
+  for (int k = 0; k < 4; k++) m.remplir(sortie, 40);
+  TEST_ASSERT_FALSE(m.active(0));
+  TEST_ASSERT_EQUAL_UINT32(0, m.position(0));   // finie
+}
+
 void test_melangeur_silence_et_son_simple() {
   Melangeur m;
   int16_t sortie[16];
@@ -561,6 +583,7 @@ int lancerTests() {
   RUN_TEST(test_melangeur_frequence_et_vitesse);
   RUN_TEST(test_melangeur_boucle_volume_stereo);
   RUN_TEST(test_melangeur_somme_bornee);
+  RUN_TEST(test_melangeur_position);
   return UNITY_END();
 }
 

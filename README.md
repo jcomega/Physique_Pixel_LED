@@ -262,8 +262,8 @@ dossier `test/test_yyy/`.
 ## Assistant vocal
 
 L'écran **ASSISTANT** du menu répond à une question parlée (Valider ou BOOT, puis parler : l'envoi part
-quand on se tait, 10 s au plus) : la question et
-la réponse s'affichent, et la réponse est dite sur le haut-parleur. La carte doit être reliée au
+quand on se tait, 10 s au plus) : la réponse est dite sur le haut-parleur par une LED animée
+dont la bouche suit la voix ; une ligne en bas de l'écran dit quoi faire. La carte doit être reliée au
 Wi-Fi de la maison (page `/wifi`).
 
 Il faut une clé d'API Mistral (payante à l'usage) dans `secrets.ini` (`mistral_cle`, hors de git,

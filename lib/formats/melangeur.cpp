@@ -61,6 +61,10 @@ float Melangeur::progression(int voix) const {
   return (float)(v.position >> 16) / v.trames;
 }
 
+uint32_t Melangeur::position(int voix) const {
+  return active(voix) ? (uint32_t)(voix_[voix].position >> 16) : 0;
+}
+
 void Melangeur::remplir(int16_t* sortie, size_t trames) {
   for (size_t t = 0; t < trames; t++) {
     int32_t somme[2] = {0, 0};

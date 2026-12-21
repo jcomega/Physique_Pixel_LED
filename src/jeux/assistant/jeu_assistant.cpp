@@ -10,6 +10,10 @@
 
 void JeuAssistant::init(noyau::Contexte& contexte) {
   c_ = &contexte;
+  image_ = c_->arene->allouer<uint16_t>((size_t)noyau::Ecran::LARGEUR * noyau::Ecran::HAUTEUR);
+  toile_.attacher(image_);
+  dessin_.preparer();
+  debut_ = derniere_ = millis();
   voix_ = c_->arene->allouer<int16_t>(ECHANTILLONS);
   if (!voix_ || !c_->audio->microsOk()) etat_ = Etat::Echec;
   else if (!*MISTRAL_CLE) echouer("PAS DE CLE");
@@ -50,6 +54,22 @@ void JeuAssistant::echouer(const char* motif) {
 void JeuAssistant::actualiser(uint32_t) {
   if (etat_ == Etat::Enregistre) ecouter();
   if (etat_ == Etat::Demande) suivreDemande();
+  suivreBouche();
+}
+
+// La voix est-elle en train d'être dite (elle peut continuer après la fin de la demande) ?
+bool JeuAssistant::parleMaintenant() const { return parle_ && c_->audio->enLecture(); }
+
+// Bouche : volume de la voix autour de l'échantillon qu'on entend en ce moment
+void JeuAssistant::suivreBouche() {
+  noyau::Son son;
+  float db = calculs::DBFS_MIN;
+  if (parleMaintenant() && noyau::mistral::voix(son)) {
+    const uint32_t avance = son.frequence * DECALAGE_MS / 1000;
+    const uint32_t position = c_->audio->positionFlux();
+    if (position > avance) db = calculs::volumeAutour(son.donnees, son.trames, position - avance, son.frequence);
+  }
+  bouche_.avancer(db);
 }
 
 // Enregistrement en cours : arrêté quand la personne se tait, envoyé une fois arrêté
@@ -75,22 +95,22 @@ void JeuAssistant::envoyer() {
     echouer("RIEN ENTENDU");
     return;
   }
-  nbLignes_ = 0;
+  ecrit_ = false;
   parle_ = false;
   if (noyau::mistral::demander(MISTRAL_CLE, voix_, n, noyau::Audio::FREQUENCE_VOIX)) etat_ = Etat::Demande;
   else echouer("OCCUPE, REESSAIE");  // la question d'avant n'est pas finie
 }
 
-// Le texte s'affiche dès qu'il arrive ; la voix commence à ses premiers morceaux
+// La voix commence à ses premiers morceaux
 void JeuAssistant::suivreDemande() {
-  if (nbLignes_ == 0 && noyau::mistral::repondu()) preparerTexte();
+  if (!ecrit_ && noyau::mistral::repondu()) journaliser();
   const noyau::mistral::Etat m = noyau::mistral::etat();  // lu avant la voix : Fait = tout est arrivé
   if (m == noyau::mistral::Etat::Echec) {
     echouer(noyau::mistral::erreur());
     return;
   }
   const bool fini = m == noyau::mistral::Etat::Fait;
-  if (fini && nbLignes_ == 0) preparerTexte();
+  if (fini && !ecrit_) journaliser();
   noyau::Son son;
   if (!parle_ && noyau::mistral::voix(son)) {
     parle_ = c_->audio->jouerFlux(son);
@@ -103,67 +123,76 @@ void JeuAssistant::suivreDemande() {
   etat_ = Etat::Texte;
 }
 
-// Question (3 lignes au plus), une ligne vide, puis la réponse
-void JeuAssistant::preparerTexte() {
+// Question comprise et réponse, dans le journal (l'écran ne les montre pas)
+void JeuAssistant::journaliser() {
   char texte[600];
   formats::sansAccents(noyau::mistral::question(), texte, sizeof(texte));
   noyau::journal.printf("Assistant : question : %s\n", texte);
-  nbQuestion_ = formats::couperLignes(texte, lignes_, LIGNES_QUESTION);
-  lignes_[nbQuestion_][0] = '\0';
   formats::sansAccents(noyau::mistral::reponse(), texte, sizeof(texte));
   noyau::journal.printf("Assistant : reponse : %s\n", texte);
-  nbLignes_ = nbQuestion_ + 1;
-  nbLignes_ += formats::couperLignes(texte, lignes_ + nbLignes_, MAX_LIGNES - nbLignes_);
+  ecrit_ = true;
 }
 
 void JeuAssistant::centrer(int16_t y, const char* texte, uint16_t couleur) {
-  auto& g = c_->ecran->gfx();
-  g.setTextColor(couleur);
-  g.setCursor((noyau::Ecran::LARGEUR - 6 * (int16_t)strlen(texte)) / 2, y);
-  g.print(texte);
+  toile_.setTextColor(couleur);
+  toile_.setCursor((noyau::Ecran::LARGEUR - 6 * (int16_t)strlen(texte)) / 2 + 1, y);
+  toile_.print(texte);
+}
+
+assistant::Humeur JeuAssistant::humeur() const {
+  using assistant::Humeur;
+  switch (etat_) {
+    case Etat::Enregistre: return Humeur::Ecoute;
+    case Etat::Demande:
+      if (parleMaintenant()) return Humeur::Parle;
+      return noyau::mistral::entendu() ? Humeur::Reflechit : Humeur::Transcrit;
+    case Etat::Texte: return parleMaintenant() ? Humeur::Parle : Humeur::Attente;
+    case Etat::Erreur:
+    case Etat::Echec: return Humeur::Triste;
+    default: return Humeur::Attente;
+  }
 }
 
 void JeuAssistant::dessiner() {
-  auto& g = c_->ecran->gfx();
-  const uint16_t blanc = g.color565(255, 255, 255), cyan = g.color565(0, 255, 255), gris = g.color565(110, 110, 110);
-  const uint16_t vert = g.color565(0, 255, 0), rouge = g.color565(255, 0, 0), orange = g.color565(255, 140, 0);
-  g.setTextSize(1);
-  if (etat_ == Etat::Texte || (etat_ == Etat::Demande && nbLignes_ > 0)) {
-    for (int i = 0; i < nbLignes_; i++) {
-      g.setTextColor(i < nbQuestion_ ? cyan : blanc);
-      g.setCursor(1, 4 + 10 * i);
-      g.print(lignes_[i]);
-    }
-    return;
+  if (!image_) return;
+  const uint32_t maintenant = millis();
+  const float dt = min(0.1f, (maintenant - derniere_) / 1000.0f);
+  derniere_ = maintenant;
+  float micros = 0;  // ondes de la LED à l'écoute
+  if (etat_ == Etat::Enregistre) {
+    float gauche, droite;
+    c_->audio->niveaux(gauche, droite);
+    micros = constrain((max(gauche, droite) + 70.0f) / 60.0f, 0.0f, 1.0f);
   }
-  centrer(6, "ASSISTANT", cyan);
+  dessin_.dessiner(toile_, humeur(), (maintenant - debut_) / 1000.0f, dt, bouche_.ouverture, micros);
+  bande();
+  c_->ecran->envoyerImage(image_);
+}
+
+// Bande de texte en bas : ce qu'il faut faire ou ce qui se passe
+void JeuAssistant::bande() {
+  const auto rgb = [](uint8_t r, uint8_t g, uint8_t b) { return (uint16_t)(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3)); };
+  const uint16_t blanc = 0xFFFF, gris = rgb(0x88, 0x88, 0x88), rouge = rgb(0xff, 0x33, 0x33), orange = rgb(0xff, 0x99, 0x00);
+  toile_.setTextSize(1);
   switch (etat_) {
-    case Etat::Attente:
-      centrer(50, "VALIDER", blanc);
-      centrer(62, "POUR PARLER", blanc);
-      break;
+    case Etat::Attente: centrer(110, "VALIDER POUR PARLER", blanc); break;
     case Etat::Enregistre: {
-      centrer(34, "PARLE !", rouge);
-      float gauche, droite;
-      c_->audio->niveaux(gauche, droite);
-      const int16_t niveau = constrain((int16_t)((max(gauche, droite) + 70.0f) * 100 / 60), 0, 100);
-      if (niveau > 0) g.fillRect(14, 52, niveau, 12, vert);
-      g.drawRect(13, 78, 102, 6, gris);  // temps écoulé
+      centrer(109, "PARLE !", rouge);
+      toile_.drawRect(13, 119, 102, 6, gris);  // temps écoulé
       const int16_t temps = (int16_t)(c_->audio->enregistres() * 100 / ECHANTILLONS);
-      if (temps > 0) g.fillRect(14, 79, temps, 4, blanc);
+      if (temps > 0) toile_.fillRect(14, 120, min<int16_t>(temps, 100), 4, blanc);
       break;
     }
     case Etat::Demande:
-      centrer(56, noyau::mistral::entendu() ? "JE REFLECHIS..." : "J'ECOUTE...", orange);
+      if (!parleMaintenant()) centrer(114, noyau::mistral::entendu() ? "JE REFLECHIS..." : "J'ECOUTE...", orange);
       break;
     case Etat::Texte:
-      break;  // affiché plus haut
+      if (!parleMaintenant()) centrer(110, "VALIDER = ENCORE", gris);
+      break;
     case Etat::Erreur:
-      centrer(50, erreur_, orange);
-      centrer(70, "VALIDER = ENCORE", gris);
+      centrer(109, erreur_, orange);
+      centrer(119, "VALIDER = ENCORE", gris);
       break;
-    case Etat::Echec:
-      centrer(56, "MICROS ABSENTS", rouge);
-      break;
+    case Etat::Echec: centrer(114, "MICROS ABSENTS", rouge); break;
   }
 }

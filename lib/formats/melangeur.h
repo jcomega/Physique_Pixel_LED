@@ -28,6 +28,7 @@ class Melangeur {
   bool active(int voix) const;
   bool actif() const;  // au moins une voix joue
   float progression(int voix) const;  // 0..1 (0 si la voix ne joue pas)
+  uint32_t position(int voix) const;  // échantillon du son en cours de lecture (0 si la voix ne joue pas)
 
   // Écrit `trames` trames stéréo (silence là où aucune voix ne joue) ; une voix sans boucle
   // s'arrête seule à la fin de son son

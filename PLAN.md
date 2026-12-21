@@ -839,8 +839,7 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
 
 16. **Assistant vocal** (fait le 2026-12-21, essayé sur la table) : écran **ASSISTANT** du menu. On
     pose une question (Valider ou BOOT ; l'enregistrement s'arrête 1,5 s après qu'on se tait, 10 s au
-    plus), la table affiche la question et la réponse et la dit sur
-    son haut-parleur.
+    plus), la table dit la réponse sur son haut-parleur, avec une LED animée à l'écran.
     - La table appelle elle-même Mistral (`lib/noyau/mistral`) : transcription (Voxtral), réponse
       (Mistral Small, 1 ou 2 phrases pour toute la famille), voix (Voxtral, « Marie ») lue au fil de
       l'eau. Une première version passait par un programme Python sur le Mac (PR #67) ; l'utilisateur
@@ -851,7 +850,14 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
       l'heure pour le modèle : il dit qu'il ne sait pas (météo, nouvelles, programme télé).
     - Mesuré : texte en ~1,5 s (3 s pour la première question), voix aussitôt après, 62 Ko de mémoire
       interne libre au plus bas, aucune coupure.
-    - Pas fait : icône du menu, réduction de bruit, date et
+    - Icône du menu, nom « PixelLED » dans la consigne, voix joyeuse (fr_marie_happy) choisie à l'écoute (PR #70).
+    - Écran LED (fait le 2026-12-21) : une LED à visage sur un circuit animé, prototypée en page HTML puis
+      reprise telle quelle ; elle respire en attente, ouvre grand les yeux et montre le volume des micros à
+      l'écoute, réfléchit pendant la demande, parle la bouche synchronisée sur la voix jouée (position du
+      mélangeur, volume sur 40 ms, 4 ouvertures), devient triste en cas d'erreur. Le texte de la réponse
+      n'est plus affiché, seulement une bande de consignes en bas. Mesuré : 50 images/s au repos, 44 à 48
+      pendant la voix ; une image lente (64 à 152 ms) à l'envoi de chaque question, pas corrigée.
+    - Pas fait : réduction de bruit (la table entend aussi les autres voix de la pièce), date et
       météo, recherche sur Internet, mot de réveil.
 
 ### Configuration de l'écran (décidée le 2026-12-06)

@@ -16,6 +16,7 @@
 // Micros : ecouter(true) mesure le niveau des 2 micros quand aucun son ne joue. Haut-parleur
 // et micros ne fonctionnent jamais en même temps : un son interrompt l'écoute, qui reprend
 // toute seule à la fin du son.
+// enregistrer() garde la voix (16 kHz, mono, moyenne des 2 micros) dans la mémoire donnée par le jeu.
 // Ampli allumé seulement pendant les sons (pas de souffle au repos).
 // Pendant les sons, les réglages du codec du haut-parleur sont vérifiés chaque seconde et réécrits
 // s'ils sont perdus (message « ES8311 » sur le port série).
@@ -65,6 +66,13 @@ class Audio {
   bool volume(uint8_t volume);     // 0..100
   bool ecouter(bool actif);        // mesure des micros quand aucun son ne joue
 
+  // Enregistre la voix (FREQUENCE_VOIX, mono) dans destination ; arrête les sons en cours. La mémoire
+  // doit rester valable tant que enEnregistrement() (arreter() l'interrompt : attendre false)
+  static constexpr uint32_t FREQUENCE_VOIX = 16000;
+  bool enregistrer(int16_t* destination, uint32_t echantillons);
+  bool enEnregistrement() const { return enregistrement_; }
+  uint32_t enregistres() const { return enregistres_; }  // échantillons déjà écrits
+
   // État (mis à jour par la tâche : quelques ms après l'ordre)
   bool enLecture() const { return lecture_; }
   bool enEcoute() const { return ecoute_; }
@@ -87,6 +95,8 @@ class Audio {
   bool microsOk_ = false;
   volatile bool lecture_ = false;
   volatile bool ecoute_ = false;
+  volatile bool enregistrement_ = false;
+  volatile uint32_t enregistres_ = 0;
   volatile uint32_t tramesLues_ = 0;
   volatile uint32_t tramesTotal_ = 0;
   float niveauGauche_ = -96.0f, niveauDroite_ = -96.0f;

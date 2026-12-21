@@ -190,6 +190,18 @@ inline float rmsCanal(const int16_t *ech, size_t nbTrames, size_t nbCanaux, size
   return (float)std::sqrt(somme / nbTrames);
 }
 
+// Micros 48 kHz stéréo -> voix 16 kHz mono : moyenne des 2 micros sur 3 trames. Retourne le nombre
+// d'échantillons écrits (nbTrames / 3 ; les trames en trop sont ignorées)
+inline size_t voixDepuisMicros(const int16_t *ech, size_t nbTrames, int16_t *voix) {
+  const size_t n = nbTrames / 3;
+  for (size_t i = 0; i < n; i++) {
+    int32_t somme = 0;
+    for (size_t k = 0; k < 6; k++) somme += ech[i * 6 + k];
+    voix[i] = (int16_t)(somme / 6);
+  }
+  return n;
+}
+
 // Niveau en dBFS : 0 = pleine échelle 16 bits, -96 = silence numérique
 constexpr float DBFS_MIN = -96.0f;
 inline float enDbfs(float rms) {

@@ -838,16 +838,20 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
     - Assistant vocal : voir l'étape 16.
 
 16. **Assistant vocal** (fait le 2026-12-21, essayé sur la table) : écran **ASSISTANT** du menu. On
-    pose une question (Valider ou BOOT, 5 s), la table répond sur son haut-parleur.
-    - La table enregistre la voix et la donne au programme du Mac (`tools/assistant.py`), qui
-      demande à Mistral le texte (Voxtral), la réponse (Mistral Small, 1 ou 2 phrases pour toute la
-      famille) et la voix (Voxtral, « Marie »), puis renvoie le son à la table. La clé reste sur le Mac.
+    pose une question (Valider ou BOOT, 5 s), la table affiche la question et la réponse et la dit sur
+    son haut-parleur.
+    - La table appelle elle-même Mistral (`lib/noyau/mistral`) : transcription (Voxtral), réponse
+      (Mistral Small, 1 ou 2 phrases pour toute la famille), voix (Voxtral, « Marie ») lue au fil de
+      l'eau. Une première version passait par un programme Python sur le Mac (PR #67) ; l'utilisateur
+      a voulu s'en passer.
     - Choix de Mistral : un seul compte pour les trois services, peu de réglages. L'API Claude ne
-      prend ni ne rend de son ; elle pourrait remplacer l'étape « réponse » sans toucher à la carte.
-    - Mémoire de la conversation (10 derniers échanges) tant que l'écran reste ouvert.
-    - Mesuré : voix comprise de près et à 3 m dans une pièce calme ; quelques secondes d'attente.
-    - Pas fait : icône du menu, réduction de bruit, arrêt d'enregistrement quand on se tait, autre
-      machine que le Mac toujours allumée, mot de réveil.
+      prend ni ne rend de son ; elle pourrait remplacer l'étape « réponse ».
+    - Mémoire de la conversation (10 derniers échanges) tant que l'écran reste ouvert. Ni Internet ni
+      l'heure pour le modèle : il dit qu'il ne sait pas (météo, nouvelles, programme télé).
+    - Mesuré : texte en ~1,5 s (3 s pour la première question), voix aussitôt après, 62 Ko de mémoire
+      interne libre au plus bas, aucune coupure.
+    - Pas fait : icône du menu, réduction de bruit, arrêt d'enregistrement quand on se tait, date et
+      météo, recherche sur Internet, mot de réveil.
 
 ### Configuration de l'écran (décidée le 2026-12-06)
 

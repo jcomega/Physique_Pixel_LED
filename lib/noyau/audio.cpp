@@ -34,6 +34,7 @@ struct Commande {
   Ordre ordre;
   uint8_t valeur;  // volume, écoute (0/1) ou voix
   bool boucle;
+  bool flux;  // voix 0 : la suite arrive
   Son son;
   char chemin[LONGUEUR_CHEMIN];
   int16_t* destination;  // enregistrement
@@ -54,6 +55,7 @@ uint32_t octetsRestants = 0;   // dans le fichier
 uint16_t canauxSource = 1;
 formats::Reechantillonneur reechantillonneur;
 bool ecouteDemandee = false;
+bool fluxEnCours = false;  // voix 0 alimentée au fil de l'eau
 int16_t* destinationVoix = nullptr;  // enregistrement en cours
 uint32_t voixVoulue = 0;
 int blocsIgnores = 0;
@@ -121,6 +123,22 @@ bool Audio::jouer(const Son& son, uint8_t voix, float volume, bool boucle) {
   c.boucle = boucle;
   c.son = son;
   return envoyer(&c);
+}
+
+bool Audio::jouerFlux(const Son& son) {
+  regler(0, 1.0f, 1.0f);
+  fluxTrames_ = son.trames;
+  fluxFini_ = false;
+  Commande c{};
+  c.ordre = Ordre::JouerSon;
+  c.flux = true;
+  c.son = son;
+  return envoyer(&c);
+}
+
+void Audio::allongerFlux(uint32_t trames, bool fini) {
+  fluxTrames_ = trames;  // avant fini : la tâche lit fini d'abord
+  fluxFini_ = fini;
 }
 
 void Audio::regler(uint8_t voix, float volume, float vitesse) {
@@ -218,6 +236,7 @@ void Audio::boucle() {
   auto terminerLecture = [&](bool couperAmpli) {
     if (fichier) fichier.close();
     melangeur.arreterTout();
+    fluxEnCours = false;
     if (couperAmpli && lecture_) {
       memset(tamponSortie, 0, TRAMES_VIDAGE * 4);
       i2s.write(reinterpret_cast<const uint8_t*>(tamponSortie), TRAMES_VIDAGE * 4);
@@ -265,6 +284,10 @@ void Audio::boucle() {
         if (!c.son.donnees || c.son.trames == 0 || c.son.canaux < 1 || c.son.canaux > 2) break;
         if (fichier) fichier.close();  // le fichier en continu joue seul
         melangeur.jouer(c.valeur, c.son.donnees, c.son.trames, c.son.frequence, c.son.canaux, 1.0f, c.boucle);
+        if (c.valeur == 0) {
+          fluxEnCours = c.flux;
+          if (c.flux) melangeur.allonger(0, c.son.trames, true);
+        }
         if (c.valeur == 0 || !lecture_) commencerLecture(c.valeur == 0 ? c.son.trames : 0);
         break;
       case Ordre::ArreterVoix:
@@ -326,6 +349,11 @@ void Audio::boucle() {
     }
     portEXIT_CRITICAL(&verrou_);
     for (int v = 0; v < NB_VOIX; v++) melangeur.regler(v, volumes[v], vitesses[v]);
+    if (fluxEnCours) {
+      const bool fini = fluxFini_;
+      melangeur.allonger(0, fluxTrames_, !fini);
+      if (fini) fluxEnCours = false;
+    }
     melangeur.remplir(tamponSortie, TRAMES_MELANGE);
     i2s.write(reinterpret_cast<const uint8_t*>(tamponSortie), TRAMES_MELANGE * 4);
     tramesLues_ = melangeur.active(0) ? (uint32_t)(melangeur.progression(0) * tramesTotal_) : tramesTotal_;

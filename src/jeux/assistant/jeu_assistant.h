@@ -1,16 +1,10 @@
 #pragma once
 // ASSISTANT (assistant vocal, PLAN.md étape 16).
-// Valider (téléphone, télécommande) ou BOOT : enregistre 5 s de voix en mémoire, puis les envoie au
-// programme du Mac (tools/assistant.py), qui demande la réponse à Mistral et renvoie la voix : la
-// table la dit sur son haut-parleur. Valider pendant la réponse : nouvelle question.
-// C'est le Mac qui se connecte à la carte (port PORT) : aucune adresse à régler sur la carte.
-//   Mac   -> carte : « PIXELLED <mot de passe>\n » (ota_mdp de secrets.ini)
-//   carte -> Mac   : « OK\n », puis « VOIX <fréquence> <octets>\n » + échantillons 16 bits mono
-//   Mac   -> carte : « VOIX <fréquence> <octets>\n » + échantillons 16 bits mono, ou
-//                    « ERREUR <texte court sans accent>\n »
-// Sans le bon mot de passe, rien n'est envoyé. Le port n'est ouvert que sur cet écran.
-#include <Network.h>
-
+// Valider (téléphone, télécommande) ou BOOT : enregistre 5 s de voix, que la carte envoie elle-même
+// à Mistral (noyau/mistral.h, clé MISTRAL_CLE à la compilation). La question comprise et la réponse
+// s'affichent, et la réponse est dite sur le haut-parleur dès ses premiers morceaux.
+// La conversation est gardée tant que l'écran reste ouvert. Valider pendant la réponse : nouvelle
+// question.
 #include "jeu.h"
 
 class JeuAssistant : public noyau::Jeu {
@@ -22,34 +16,22 @@ class JeuAssistant : public noyau::Jeu {
   void fin() override;
 
  private:
-  static constexpr uint16_t PORT = 8124;
   static constexpr uint32_t DUREE_S = 5;
   static constexpr uint32_t ECHANTILLONS = DUREE_S * noyau::Audio::FREQUENCE_VOIX;
-  static constexpr uint32_t OCTETS_PAR_IMAGE = 8192;  // envoi en morceaux : l'écran reste fluide
-  static constexpr uint32_t REPONSE_MAX = 30 * 24000 * 2;  // octets : 30 s de voix à 24 kHz
-  static constexpr uint32_t RECEPTION_PAR_IMAGE = 48 * 1024;
-  static constexpr uint32_t DELAI_REPONSE_MS = 30000;
-  static constexpr uint32_t DEPART_SON_MS = 500;  // le temps que la tâche audio commence à jouer
-  enum class Etat : uint8_t { Attente, Enregistre, Envoie, Reflechit, Recoit, Parle, Erreur, SansMac, Echec };
+  static constexpr int LARGEUR_LIGNE = 21;  // caractères de 6 px sur 128 px
+  static constexpr int MAX_LIGNES = 12, LIGNES_QUESTION = 3;
+  enum class Etat : uint8_t { Attente, Enregistre, Demande, Texte, Erreur, Echec };
 
-  void ecouterMac();
-  void traiterLigne();
-  void recevoirVoix();
-  void envoyerVoix();
+  void suivreDemande();
+  void preparerTexte();
+  void echouer(const char* motif);
   void centrer(int16_t y, const char* texte, uint16_t couleur);
 
   noyau::Contexte* c_ = nullptr;
-  NetworkServer serveur_{PORT, 1};
-  NetworkClient mac_;
-  bool macAccepte_ = false;  // mot de passe reçu
-  uint32_t connexion_ = 0;   // millis() de la connexion du Mac
-  char ligne_[80] = "";    // ligne reçue du Mac
-  size_t longueurLigne_ = 0;
-  int16_t* voix_ = nullptr;  // dans l'arène
-  uint32_t envoyes_ = 0;     // octets
+  int16_t* voix_ = nullptr;  // enregistrement, dans l'arène
   Etat etat_ = Etat::Attente;
-  uint32_t depuis_ = 0;  // millis() : début de l'attente ou de la réponse dite
-  uint8_t* reponse_ = nullptr;  // voix reçue, dans l'arène
-  uint32_t taille_ = 0, recus_ = 0, frequence_ = 0;  // octets attendus, octets reçus
   char erreur_[22] = "";
+  char lignes_[MAX_LIGNES][LARGEUR_LIGNE + 1] = {};  // question puis réponse
+  int nbLignes_ = 0, nbQuestion_ = 0;                // 0 ligne : pas encore de réponse à montrer
+  bool parle_ = false;                               // la voix de la réponse est lancée
 };

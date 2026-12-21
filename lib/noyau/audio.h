@@ -60,6 +60,10 @@ class Audio {
   bool jouer(const char* chemin);  // fichier illisible ou format refusé : message sur le port série
   bool jouer(const Son& son);      // voix 0 ; les données doivent rester valables pendant la lecture
   bool jouer(const Son& son, uint8_t voix, float volume, bool boucle = false);  // volume 0..1
+  // Son qui arrive petit à petit (voix 0) : jouerFlux() avec ce qui est déjà là (son.trames), puis
+  // allongerFlux() au fil des arrivées, fini = true avec la longueur totale
+  bool jouerFlux(const Son& son);
+  void allongerFlux(uint32_t trames, bool fini);
   void regler(uint8_t voix, float volume, float vitesse);  // n'attend pas, sans file (chaque image)
   bool arreterVoix(uint8_t voix);
   bool arreter();                  // arrête tous les sons et l'écoute
@@ -96,6 +100,8 @@ class Audio {
   volatile bool lecture_ = false;
   volatile bool ecoute_ = false;
   volatile bool enregistrement_ = false;
+  volatile uint32_t fluxTrames_ = 0;
+  volatile bool fluxFini_ = true;
   volatile uint32_t enregistres_ = 0;
   volatile uint32_t tramesLues_ = 0;
   volatile uint32_t tramesTotal_ = 0;

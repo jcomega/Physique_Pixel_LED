@@ -22,7 +22,14 @@ void Melangeur::jouer(int voix, const int16_t* donnees, uint32_t trames, uint32_
   v.pas = v.pasBase;
   v.gain = (int32_t)(borner(volume, 0, 1) * 256 + 0.5f);
   v.boucle = boucle;
+  v.ouvert = false;
   v.active = true;
+}
+
+void Melangeur::allonger(int voix, uint32_t trames, bool ouvert) {
+  if (voix < 0 || voix >= NB_VOIX || trames < voix_[voix].trames) return;
+  voix_[voix].trames = trames;
+  voix_[voix].ouvert = ouvert;
 }
 
 void Melangeur::regler(int voix, float volume, float vitesse) {
@@ -61,6 +68,7 @@ void Melangeur::remplir(int16_t* sortie, size_t trames) {
       if (!v.active) continue;
       uint32_t i = (uint32_t)(v.position >> 16);
       if (i >= v.trames) {
+        if (v.ouvert) continue;  // en attente de la suite
         if (!v.boucle) {
           v.active = false;
           continue;

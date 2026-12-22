@@ -480,6 +480,34 @@ void test_champ_texte() {
   TEST_ASSERT_EQUAL_STRING("abc", court);
 }
 
+// Listes du quiz : le n-ième champ d'un nom donné, et les champs vrai / faux
+void test_champ_texte_rang() {
+  const char* json = "{\"questions\": [{\"question\": \"Un ?\", \"reponse\": \"un\"},"
+                     " {\"question\":\"Deux ?\",\"reponse\":\"deux\"}]}";
+  char t[16];
+  TEST_ASSERT_TRUE(formats::champTexte(json, "question", t, sizeof(t), 0));
+  TEST_ASSERT_EQUAL_STRING("Un ?", t);
+  TEST_ASSERT_TRUE(formats::champTexte(json, "question", t, sizeof(t), 1));
+  TEST_ASSERT_EQUAL_STRING("Deux ?", t);
+  TEST_ASSERT_TRUE(formats::champTexte(json, "reponse", t, sizeof(t), 1));
+  TEST_ASSERT_EQUAL_STRING("deux", t);
+  TEST_ASSERT_FALSE(formats::champTexte(json, "question", t, sizeof(t), 2));  // il n'y en a que 2
+  TEST_ASSERT_EQUAL_STRING("", t);
+  TEST_ASSERT_EQUAL(2, formats::compterChamps(json, "question"));
+  TEST_ASSERT_EQUAL(0, formats::compterChamps(json, "questions_"));
+}
+
+void test_champ_booleen() {
+  const char* json = "{\"verdicts\":[{\"numero\":1,\"ok\": true},{\"numero\":2,\"ok\" :false,\"raison\":\"ok\"}]}";
+  bool v = false;
+  TEST_ASSERT_TRUE(formats::champBooleen(json, "ok", v, 0));
+  TEST_ASSERT_TRUE(v);
+  TEST_ASSERT_TRUE(formats::champBooleen(json, "ok", v, 1));  // « ok » en valeur de « raison » : ignoré
+  TEST_ASSERT_FALSE(v);
+  TEST_ASSERT_FALSE(formats::champBooleen(json, "ok", v, 2));
+  TEST_ASSERT_FALSE(formats::champBooleen("{\"ok\":\"true\"}", "ok", v, 0));  // texte, pas un booléen
+}
+
 void test_echapper_json() {
   char t[32];
   TEST_ASSERT_EQUAL(13, formats::echapperJson("dit \"a\\b\"\n", t, sizeof(t)));
@@ -554,6 +582,8 @@ void test_entete_wav_relu() {
 int lancerTests() {
   UNITY_BEGIN();
   RUN_TEST(test_champ_texte);
+  RUN_TEST(test_champ_texte_rang);
+  RUN_TEST(test_champ_booleen);
   RUN_TEST(test_echapper_json);
   RUN_TEST(test_flux_base64_en_morceaux);
   RUN_TEST(test_melangeur_attend_la_suite);

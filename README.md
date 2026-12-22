@@ -271,6 +271,14 @@ modèle `secrets.ini.exemple`) : elle est intégrée au programme à la compilat
 a la carte en main peut l'extraire (fixer une limite de dépense sur le compte). La voix et le texte
 des questions partent chez Mistral : refuser l'entraînement dans les réglages de confidentialité.
 
+## Quiz
+
+L'écran **QUIZ** du menu est un quiz parlé de 1 à 4 joueurs (les téléphones et télécommandes connectés) : chacun choisit
+sa thématique (français, maths, animaux) et son niveau (5 ans, 9 ans, adulte), puis chacun son tour répond
+à voix haute à 5 questions préparées par l'IA. La table dit la question, écoute, juge la réponse et dit le
+verdict ; le classement s'affiche à la fin. Mêmes exigences que l'assistant (Wi-Fi de la maison, clé Mistral dans
+`secrets.ini`, les questions et les voix des réponses partent chez Mistral).
+
 ## Ajouter un jeu
 
 1. Créer `src/jeux/<id>/` avec une classe dérivée de `noyau::Jeu`

@@ -34,7 +34,7 @@ constexpr char LIMITE[] = "pixelled-7f3a91c2";  // séparateur du formulaire
 constexpr uint32_t VOIX_MAX = 10 * 16000;       // échantillons
 constexpr size_t REQUETE_MAX = VOIX_MAX * 2 + 1024;
 constexpr size_t REPONSE_MAX = 8 * 1024;
-constexpr size_t TEXTE_MAX = 600;
+constexpr size_t TEXTE_MAX = 600;  // échanges gardés par l'assistant
 constexpr int ECHANGES = 10;  // gardés en mémoire
 constexpr int DELAI_MS = 20000;
 
@@ -48,12 +48,19 @@ volatile bool entendu_ = false;
 volatile bool repondu_ = false;
 volatile bool aFermer_ = false;
 volatile uint32_t conversation_ = 0;  // change à chaque oublier()
-char question_[TEXTE_MAX] = "";
-char reponse_[TEXTE_MAX] = "";
+constexpr char VIDE[] = "";
+char champDit_[24] = "";
+bool voixDonnee_ = false, repondre_ = true, json_ = false, dire_ = true, memoire_ = true;
+int jetons_ = 200;
+float temperature_ = -1;
 char erreur_[22] = "";
 char autorisation_[96] = "";
 
 // PSRAM, alloués au premier appel et gardés
+char* question_ = nullptr;  // transcription ou question écrite
+char* reponse_ = nullptr;
+char* dit_ = nullptr;       // texte dit à voix haute
+char* consigne_ = nullptr;
 char* requete_ = nullptr;
 char* recu_ = nullptr;
 Echange* echanges_ = nullptr;
@@ -133,16 +140,23 @@ bool poster(const char* url, const char* type, size_t taille, const char* nom) {
   esp_http_client_set_post_field(client_, requete_, taille);
 
   const uint32_t t0 = millis();
-  esp_err_t retour = ESP_FAIL;
-  // Deux essais : le serveur a pu fermer la connexion gardée depuis la dernière question
-  for (int essai = 0; essai < 2 && retour != ESP_OK && octetsSon_ == 0; essai++) {
-    nbRecus_ = 0;
-    retour = esp_http_client_perform(client_);
-    if (retour != ESP_OK) esp_http_client_close(client_);
+  int code = 0;
+  // « Trop de demandes » (429) : jusqu'à 2 nouveaux essais, 1 s plus tard
+  for (int refus = 0; refus < 3; refus++) {
+    if (refus > 0) delay(1000);
+    esp_err_t retour = ESP_FAIL;
+    // Deux essais : le serveur a pu fermer la connexion gardée depuis la dernière question
+    for (int essai = 0; essai < 2 && retour != ESP_OK && octetsSon_ == 0; essai++) {
+      nbRecus_ = 0;
+      retour = esp_http_client_perform(client_);
+      if (retour != ESP_OK) esp_http_client_close(client_);
+    }
+    recu_[nbRecus_] = '\0';
+    if (retour != ESP_OK) return echec("PAS D'INTERNET");
+    code = esp_http_client_get_status_code(client_);
+    if (code != 429 || octetsSon_ > 0) break;
+    journal.printf("Mistral : %s refuse (trop de demandes), nouvel essai\n", nom);
   }
-  recu_[nbRecus_] = '\0';
-  if (retour != ESP_OK) return echec("PAS D'INTERNET");
-  const int code = esp_http_client_get_status_code(client_);
   journal.printf("Mistral : %s %d en %lu ms\n", nom, code, (unsigned long)(millis() - t0));
   if (code != 200) {
     journal.printf("Mistral : %.200s\n", recu_);
@@ -173,7 +187,7 @@ bool ecouter() {
   const char* debut = texte;
   while (*debut == ' ') debut++;
   if (!*debut) return echec("RIEN ENTENDU");
-  strlcpy(question_, debut, sizeof(question_));
+  strlcpy(question_, debut, TEXTE_LONG);
   entendu_ = true;
   return true;
 }
@@ -190,9 +204,17 @@ bool repondre() {
   };
   ajouter("{\"model\":\"");
   ajouter(MODELE_REPONSE);
-  ajouter("\",\"max_tokens\":200,\"messages\":[");
-  message("system", CONSIGNE);
-  for (int i = 0; i < nbEchanges_; i++) {
+  char reglages[96];
+  snprintf(reglages, sizeof(reglages), "\",\"max_tokens\":%d", jetons_);
+  ajouter(reglages);
+  if (temperature_ >= 0) {
+    snprintf(reglages, sizeof(reglages), ",\"temperature\":%.2f", temperature_);
+    ajouter(reglages);
+  }
+  if (json_) ajouter(",\"response_format\":{\"type\":\"json_object\"}");
+  ajouter(",\"messages\":[");
+  message("system", consigne_);
+  for (int i = 0; i < (memoire_ ? nbEchanges_ : 0); i++) {
     ajouter(",");
     message("user", echanges_[i].question);
     ajouter(",");
@@ -202,13 +224,13 @@ bool repondre() {
   message("user", question_);
   ajouter("]}");
   if (!poster(URL_REPONSE, "application/json", n, "reponse")) return false;
-  if (!formats::champTexte(recu_, "content", reponse_, sizeof(reponse_)) || !reponse_[0])
+  if (!formats::champTexte(recu_, "content", reponse_, TEXTE_LONG) || !reponse_[0])
     return echec("REPONSE ILLISIBLE");
   repondu_ = true;
   return true;
 }
 
-// Voix de la réponse : WAV envoyé par morceaux (événements « audio_data » en base64)
+// Voix de dit_ : WAV envoyé par morceaux (événements « audio_data » en base64)
 bool dire() {
   size_t n = 0;
   auto ajouter = [&](const char* s) { n += strlcpy(requete_ + n, s, REQUETE_MAX - n); };
@@ -217,7 +239,7 @@ bool dire() {
   ajouter("\",\"voice_id\":\"");
   ajouter(VOIX);
   ajouter("\",\"response_format\":\"wav\",\"stream\":true,\"input\":\"");
-  n += formats::echapperJson(reponse_, requete_ + n, REQUETE_MAX - n);
+  n += formats::echapperJson(dit_, requete_ + n, REQUETE_MAX - n);
   ajouter("\"}");
   flux_.recommencer();
   fluxActif_ = true;
@@ -250,9 +272,17 @@ void tache(void*) {
     nbEchanges_ = 0;
     conversationGardee = conversation;
   }
-  const bool ok = ecouter() && repondre();
-  if (ok && conversation == conversation_) retenir();
-  if (ok && !dire()) journal.println("Mistral : pas de voix");  // le texte reste affiché
+  bool ok = (!voixDonnee_ || ecouter()) && (!repondre_ || repondre());
+  if (ok && memoire_ && conversation == conversation_) retenir();
+  // Ce qui est dit : le texte donné, un champ de la réponse JSON, ou toute la réponse
+  dit_[0] = '\0';
+  if (!repondre_) strlcpy(dit_, question_, TEXTE_LONG);
+  else if (!json_) strlcpy(dit_, reponse_, TEXTE_LONG);
+  else if (champDit_[0]) formats::champTexte(reponse_, champDit_, dit_, TEXTE_LONG);
+  if (ok && dire_ && dit_[0] && !dire()) {
+    journal.println("Mistral : pas de voix");  // une réponse écrite reste lisible
+    if (!repondre_) ok = echec("PAS DE VOIX");  // rien d'autre à montrer
+  }
   if (aFermer_) liberer();
   etat_ = ok ? Etat::Fait : Etat::Echec;
   vTaskDelete(nullptr);
@@ -265,8 +295,13 @@ bool reserver(T*& p, size_t octets) {
 }
 }  // namespace
 
-bool demander(const char* cle, const int16_t* voix, uint32_t echantillons, uint32_t frequence) {
-  if (etat_ == Etat::EnCours || !cle || !*cle || echantillons == 0 || echantillons > VOIX_MAX) return false;
+bool demander(const char* cle, const Demande& d) {
+  const bool voixDonnee = d.voix && d.echantillons > 0;
+  if (etat_ == Etat::EnCours || !cle || !*cle) return false;
+  if (voixDonnee ? d.echantillons > VOIX_MAX : (!d.texte || !*d.texte || strlen(d.texte) >= TEXTE_LONG)) return false;
+  if (!voixDonnee && !d.repondre && !d.dire) return false;
+  if (d.consigne && strlen(d.consigne) >= CONSIGNE_MAX) return false;
+  if (d.champDit && strlen(d.champDit) >= sizeof(champDit_)) return false;
   entendu_ = false;
   repondu_ = false;
   octetsSon_ = debutSon_ = 0;
@@ -279,11 +314,28 @@ bool demander(const char* cle, const int16_t* voix, uint32_t echantillons, uint3
     return true;
   }
   if (!reserver(voix_, VOIX_MAX * 2) || !reserver(requete_, REQUETE_MAX) || !reserver(recu_, REPONSE_MAX) ||
-      !reserver(echanges_, sizeof(Echange) * ECHANGES) || !reserver(son_, SON_MAX))
+      !reserver(echanges_, sizeof(Echange) * ECHANGES) || !reserver(son_, SON_MAX) ||
+      !reserver(question_, TEXTE_LONG) || !reserver(reponse_, TEXTE_LONG) || !reserver(dit_, TEXTE_LONG) ||
+      !reserver(consigne_, CONSIGNE_MAX))
     return false;
-  memcpy(voix_, voix, echantillons * 2);
-  echantillons_ = echantillons;
-  frequence_ = frequence;
+  voixDonnee_ = voixDonnee;
+  question_[0] = reponse_[0] = '\0';
+  if (voixDonnee) {
+    memcpy(voix_, d.voix, d.echantillons * 2);
+    echantillons_ = d.echantillons;
+    frequence_ = d.frequence;
+  } else {
+    strlcpy(question_, d.texte, TEXTE_LONG);
+    entendu_ = true;
+  }
+  memoire_ = d.consigne == nullptr;
+  strlcpy(consigne_, d.consigne ? d.consigne : CONSIGNE, CONSIGNE_MAX);
+  repondre_ = d.repondre;
+  json_ = d.json;
+  strlcpy(champDit_, d.champDit ? d.champDit : "", sizeof(champDit_));
+  dire_ = d.dire;
+  jetons_ = d.jetons;
+  temperature_ = d.temperature;
   snprintf(autorisation_, sizeof(autorisation_), "Bearer %s", cle);
   aFermer_ = false;
   etat_ = Etat::EnCours;
@@ -291,6 +343,14 @@ bool demander(const char* cle, const int16_t* voix, uint32_t echantillons, uint3
   if (xTaskCreatePinnedToCore(tache, "mistral", 10240, nullptr, 1, nullptr, 0) == pdPASS) return true;
   etat_ = Etat::Libre;
   return false;
+}
+
+bool demander(const char* cle, const int16_t* voix, uint32_t echantillons, uint32_t frequence) {
+  Demande d;
+  d.voix = voix;
+  d.echantillons = echantillons;
+  d.frequence = frequence;
+  return voix && echantillons > 0 && demander(cle, d);
 }
 
 Etat etat() { return etat_; }
@@ -306,8 +366,8 @@ bool voix(Son& son) {
   return true;
 }
 uint32_t voixTrames() { return trames_; }
-const char* question() { return question_; }
-const char* reponse() { return reponse_; }
+const char* question() { return question_ ? question_ : VIDE; }
+const char* reponse() { return reponse_ ? reponse_ : VIDE; }
 const char* erreur() { return erreur_; }
 void oublier() { conversation_ = conversation_ + 1; }
 

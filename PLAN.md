@@ -860,6 +860,33 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
     - Pas fait : réduction de bruit (la table entend aussi les autres voix de la pièce), date et
       météo, recherche sur Internet, mot de réveil.
 
+17. **QUIZ** (fait le 2026-12-22, essayé sur la table à 1 et 2 joueurs) : quiz parlé pour des enfants de
+    différents âges, questions générées par l'IA.
+    - Règles : jusqu'à 4 joueurs (les téléphones et télécommandes connectés). Chacun, l'un après l'autre,
+      choisit sa thématique (FRANCAIS, MATHS, ANIMAUX) puis son niveau (5 ANS, 9 ANS, ADULTE) avec les flèches
+      et Valider. 5 questions par joueur, une à la fois chacun son tour. La question est dite, l'écoute
+      démarre seule, la réponse parlée est jugée par l'IA et le verdict dit. Rien entendu (silence ou
+      transcription vide) : la question est redite une fois, puis compte fausse (la bonne réponse est dite).
+      Fin : classement (ex aequo au même rang) avec applaudissements, Valider = rejouer, mêmes choix,
+      nouvelles questions (celles de la partie d'avant ne sont pas reposées).
+    - Logique pure dans `lib/quiz` (testée en native : choix, tours, rang, rien entendu, lecture des JSON,
+      consignes). Jeu dans `src/jeux/quiz/` : même LED que l'assistant (`../assistant/dessin_led.h`), écran
+      de choix et de classement dessinés sur la Toile. Appels à Mistral par `noyau::mistral::Demande`
+      (consigne propre, texte écrit ou voix, réponse en JSON, champ dit à voix haute, température, texte dit
+      tel quel sans IA). Une seule demande à la fois ; réessai de 1 s sur « 429 ».
+    - Questions : l'IA en propose 10 (température 0,9), un second appel (température 0) répond lui-même à
+      chacune et rejette les douteuses, on garde les 5 premières acceptées ; préparées pendant les choix des
+      autres joueurs. Questions courtes, fermées, une seule réponse possible. Mistral Small suffit (essais
+      sur le Mac : juge fiable à température 0,2) ; questions adultes volontairement simples.
+    - Juge : indulgent sur la forme, strict sur le fond ; la transcription est souvent fautive, un mot proche
+      par le son compte juste ; un verdict faux contient toujours la bonne réponse ; jamais « presque » ni
+      « essaie encore ».
+    - Mesuré sur la table : verdict 1,5 à 2 s après la réponse, 40 à 44 images/s, 63 Ko de mémoire interne
+      libre au plus bas. Pas corrigé : transcriptions fausses de mots courts (« fou » pour « faux »), deux
+      enregistrements allés jusqu'aux 10 s sans que le silence soit détecté.
+    - Idée suivante : appeler le joueur par son prénom au lieu de « Joueur bleu » (saisi sur le téléphone ;
+      le prénom partirait chez Mistral avec la voix de la question).
+
 ### Configuration de l'écran (décidée le 2026-12-06)
 
 | Config | Comment | Mémoire interne libre (Wi-Fi actif) | Dessin d'un écran complet | Animation `diag_wifi` | SD |

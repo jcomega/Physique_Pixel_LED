@@ -16,7 +16,7 @@ public:
 
   // Surveillance (la puce a déjà perdu ses réglages en plein jeu, le 2026-12-19 : plus aucun son).
   // Compare les registres à leur valeur après begin() ; s'ils ont changé, écrit lesquels sur le
-  // port série et réinitialise la puce et vérifie en relisant. ~2 ms si tout va bien.
+  // port série, réinitialise la puce et vérifie en relisant (réparation ratée : écrit aussi ce qui a échoué). ~2 ms si tout va bien.
   enum class Controle : uint8_t { INTACT, REPARE, ECHEC };  // ECHEC : puce muette ou réparation ratée
   Controle surveiller();
   // Sortie des messages de surveillance (Serial par défaut ; le programme y met son journal)
@@ -34,6 +34,7 @@ private:
   static constexpr size_t NB_SURVEILLES = sizeof(SURVEILLES);
   uint8_t _reference[NB_SURVEILLES] = {};
   bool _memorise = false;
+  unsigned _ecrituresRefusees = 0;  // depuis le début de la dernière réparation
   uint8_t _adr;
   TwoWire &_wire;
 };

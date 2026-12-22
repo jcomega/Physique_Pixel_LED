@@ -25,6 +25,7 @@ constexpr size_t TRAMES_MELANGE = 480;  // 10 ms de sons en mémoire mélangés 
 constexpr size_t TRAMES_VIDAGE = 6 * 240;  // tampons DMA de ESP_I2S : joués avant de couper l'ampli
 constexpr uint32_t DELAI_AMPLI_MS = 50;    // ampli allumé avant le son (valeur de diag_audio)
 constexpr uint32_t PERIODE_SURVEILLANCE_MS = 1000;  // réglages du codec vérifiés pendant les sons
+constexpr uint32_t ATTENTE_REPARATION_MAX_MS = 30000;
 constexpr int TAILLE_FILE = 8;
 constexpr size_t LONGUEUR_CHEMIN = 128;
 
@@ -388,15 +389,18 @@ void Audio::boucle() {
   };
 
   // Réglages du codec du haut-parleur : vérifiés, et réécrits s'ils sont perdus
-  uint32_t dernierControle = 0;
+  // Réparation ratée : essais espacés de 2 s à 30 s, car chacun coupe le son ~35 ms (« battements » entendus dans le
+  // labyrinthe le 2026-12-22, un essai raté par seconde)
+  uint32_t dernierControle = 0, attente = PERIODE_SURVEILLANCE_MS;
   auto derniereReponse = ES8311::Controle::INTACT;
   auto surveillerCodec = [&]() {
-    if (!hautParleurOk_ || millis() - dernierControle < PERIODE_SURVEILLANCE_MS) return;
+    if (!hautParleurOk_ || millis() - dernierControle < attente) return;
     dernierControle = millis();
     const auto reponse = hautParleur->surveiller();
     if (reponse == ES8311::Controle::REPARE) journal.printf("Audio : codec repare en %lu ms\n", (unsigned long)(millis() - dernierControle));
     else if (reponse != derniereReponse && reponse == ES8311::Controle::ECHEC) journal.println("Audio : codec muet ou reparation ratee");
     derniereReponse = reponse;
+    attente = reponse == ES8311::Controle::ECHEC ? min<uint32_t>(attente * 2, ATTENTE_REPARATION_MAX_MS) : PERIODE_SURVEILLANCE_MS;
   };
 
   Commande c;

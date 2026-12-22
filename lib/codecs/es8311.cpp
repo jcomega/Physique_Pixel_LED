@@ -76,24 +76,38 @@ ES8311::Controle ES8311::surveiller() {
   for (size_t i = 0; i < NB_SURVEILLES; i++)
     if (lues[i] != _reference[i]) _sortie->printf(" %02x:%02x->%02x", SURVEILLES[i], _reference[i], lues[i]);
   _sortie->println();
-  if (!begin()) return Controle::ECHEC;  // on réessaiera au prochain contrôle
+  _ecrituresRefusees = 0;
+  begin();
+  const unsigned refusees = _ecrituresRefusees;
   // Le reste (volume, registres que begin() n'écrit pas), puis relecture : réparé pour de vrai ?
-  bool repare = true;
+  bool repare = refusees == 0;
   for (size_t i = 0; i < NB_SURVEILLES; i++) {
-    uint8_t valeur;
-    if (!lire(SURVEILLES[i], valeur)) return Controle::ECHEC;
-    if (valeur == _reference[i]) continue;
-    if (!ecrire(SURVEILLES[i], _reference[i]) || !lire(SURVEILLES[i], valeur)) return Controle::ECHEC;
-    repare &= valeur == _reference[i];
+    uint8_t valeur = 0;
+    bool repond = lire(SURVEILLES[i], valeur);
+    if (repond && valeur == _reference[i]) continue;
+    const bool ecrit = ecrire(SURVEILLES[i], _reference[i]);
+    repond = lire(SURVEILLES[i], valeur);
+    if (ecrit && repond && valeur == _reference[i]) continue;
+    repare = false;
+    _sortie->printf("ES8311 : reparation ratee %02x:%02x->%02x%s%s\n", SURVEILLES[i], _reference[i], valeur,
+                    ecrit ? "" : ", ecriture refusee", repond ? "" : ", lecture sans reponse");
   }
-  return repare ? Controle::REPARE : Controle::ECHEC;
+  if (repare) return Controle::REPARE;
+  // Identité de la puce, toujours 83 11 : autre chose = ce sont les lectures qui sont fausses, pas les réglages
+  uint8_t id1 = 0, id2 = 0;
+  const bool lue = lire(0xFD, id1) && lire(0xFE, id2);
+  _sortie->printf("ES8311 : %u ecriture(s) refusee(s), identite %02x %02x (attendu 83 11)%s\n", refusees, id1, id2,
+                  lue ? "" : ", sans reponse");
+  return Controle::ECHEC;
 }
 
 bool ES8311::ecrire(uint8_t reg, uint8_t val) {
   _wire.beginTransmission(_adr);
   _wire.write(reg);
   _wire.write(val);
-  return _wire.endTransmission() == 0;
+  const bool ok = _wire.endTransmission() == 0;
+  if (!ok) _ecrituresRefusees++;
+  return ok;
 }
 
 uint8_t ES8311::lire(uint8_t reg) {

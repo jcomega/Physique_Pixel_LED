@@ -12,6 +12,8 @@ using quiz::Partie;
 
 namespace {
 
+constexpr size_t NOM_VOIX = 40;  // « Joueur bleu » ou prénom
+
 constexpr uint16_t rgb(uint8_t r, uint8_t g, uint8_t b) {
   return (uint16_t)(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
 }
@@ -33,7 +35,29 @@ void journaliser(const char* debut, const char* texte) {
   noyau::journal.printf("Quiz : %s%s\n", debut, propre);
 }
 
+// Texte pour l'écran : sans accent, en majuscules, coupé à max lettres
+void enMajuscules(const char* utf8, char* sortie, size_t taille, size_t max) {
+  char propre[64];
+  formats::sansAccents(utf8, propre, sizeof(propre));
+  size_t n = 0;
+  for (; propre[n] && n < max && n + 1 < taille; n++)
+    sortie[n] = propre[n] >= 'a' && propre[n] <= 'z' ? propre[n] - 32 : propre[n];
+  sortie[n] = '\0';
+}
+
 }  // namespace
+
+void JeuQuiz::appel(int j, char* sortie, size_t taille) const {
+  const char* prenom = partie_.nomJoueur(j);
+  if (prenom) strlcpy(sortie, prenom, taille);
+  else snprintf(sortie, taille, "Joueur %s", NOMS_DITS[borne(partie_.joueur(j).numero)]);
+}
+
+void JeuQuiz::affiche(int j, char* sortie, size_t taille) const {
+  const char* prenom = partie_.nomJoueur(j);
+  if (prenom) enMajuscules(prenom, sortie, taille, 18);
+  else strlcpy(sortie, NOMS[borne(partie_.joueur(j).numero)], taille);
+}
 
 void JeuQuiz::init(noyau::Contexte& contexte) {
   c_ = &contexte;
@@ -48,6 +72,13 @@ void JeuQuiz::init(noyau::Contexte& contexte) {
   dessin_.preparer();
   noyau::sons::charger(*c_->stockage, *c_->arene, noyau::sons::FLECHE, sonFleche_);
   noyau::sons::charger(*c_->stockage, *c_->arene, noyau::sons::VICTOIRE, sonVictoire_);
+  // Prénoms des joueurs (absent : tout le monde est « Joueur <couleur> »)
+  char liste[1024];
+  const size_t lus = c_->stockage->lire("joueurs.txt", reinterpret_cast<uint8_t*>(liste), sizeof(liste) - 1);
+  liste[lus] = '\0';
+  quiz::lireNoms(liste, noms_);
+  partie_.definirNoms(&noms_);
+  noyau::journal.printf("Quiz : %d prenom(s) dans joueurs.txt\n", noms_.nb);
   debut_ = derniere_ = millis();
   c_->reseau->texteTous("Quiz : Valider pour jouer");
 }
@@ -80,10 +111,9 @@ void JeuQuiz::evenement(const noyau::Evenement& e) {
       c_->audio->arreter();
       break;
     case Etape::Fin:
-      c_->audio->arreter();
-      partie_.rejouer();
+      c_->audio->arreter();  // retour à l'accueil : nouvelle partie, nouveaux choix
       echecs_ = 0;
-      etape_ = Etape::Prepare;
+      etape_ = Etape::Accueil;
       break;
     case Etape::Erreur:
       echecs_ = 0;
@@ -161,10 +191,37 @@ void JeuQuiz::actualiser(uint32_t) {
   suivreBouche();
 }
 
+// --- Mémoire des questions déjà posées : un fichier par thème et par âge sur la carte SD (sans carte : vide) ---
+namespace {
+void nomHistorique(const quiz::Joueur& j, char* sortie, size_t taille) {
+  snprintf(sortie, taille, "historique_%d_%d.txt", (int)j.theme, (int)j.niveau);
+}
+}  // namespace
+
+void JeuQuiz::chargerHistorique(int j) {
+  char nom[32];
+  nomHistorique(partie_.joueur(j), nom, sizeof(nom));
+  size_t lus = c_->stockage->estMontee()
+                   ? c_->stockage->lire(nom, reinterpret_cast<uint8_t*>(fichier_), sizeof(fichier_) - 1)
+                   : 0;
+  fichier_[lus] = '\0';
+  hist_.lire(fichier_);
+}
+
+void JeuQuiz::enregistrerHistorique(int j) {
+  if (!c_->stockage->estMontee()) return;
+  char nom[32];
+  nomHistorique(partie_.joueur(j), nom, sizeof(nom));
+  const size_t n = hist_.ecrire(fichier_, sizeof(fichier_));
+  if (!c_->stockage->ecrire(nom, reinterpret_cast<const uint8_t*>(fichier_), n))
+    noyau::journal.printf("Quiz : historique %s non ecrit\n", nom);
+}
+
 // --- Préparation : l'IA propose des questions, un second appel les vérifie ---
 void JeuQuiz::preparer() {
   prepare_ = partie_.aPreparer();
-  partie_.consignePreparation(prepare_, consigne_, sizeof(consigne_));
+  chargerHistorique(prepare_);
+  partie_.consignePreparation(prepare_, consigne_, sizeof(consigne_), &hist_);
   noyau::mistral::Demande d;
   d.consigne = consigne_;
   d.texte = "Prépare les questions.";
@@ -185,6 +242,9 @@ void JeuQuiz::finirPreparation() {
   bool rate = m != Etat::Fait;
   if (!rate && appel == Appel::Preparation) {
     nbProposees_ = quiz::lireProposees(noyau::mistral::reponse(), proposees_, quiz::PROPOSEES);
+    const int lues = nbProposees_;
+    nbProposees_ = quiz::ecarterDejaPosees(proposees_, nbProposees_, hist_);
+    if (nbProposees_ < lues) noyau::journal.printf("Quiz : %d question(s) deja posee(s) ecartee(s)\n", lues - nbProposees_);
     rate = nbProposees_ == 0;
     if (!rate) {
       quiz::texteVerification(proposees_, nbProposees_, texte_, sizeof(texte_));
@@ -208,6 +268,8 @@ void JeuQuiz::finirPreparation() {
       journaliser("  ", j.questions[i].texte);
       journaliser("    -> ", j.questions[i].reponse);
     }
+    for (int i = avant; i < j.nbQuestions; i++) hist_.ajouter(j.questions[i].texte);
+    if (gardees > 0) enregistrerHistorique(prepare_);
     rate = gardees == 0;
   }
   if (!rate) {
@@ -220,8 +282,9 @@ void JeuQuiz::finirPreparation() {
 
 // --- Jeu ---
 void JeuQuiz::poser() {
-  const quiz::Joueur& j = partie_.joueur(partie_.auTour());
-  partie_.texteQuestion(NOMS_DITS[borne(j.numero)], texte_, sizeof(texte_));
+  char qui[NOM_VOIX];
+  appel(partie_.auTour(), qui, sizeof(qui));
+  partie_.texteQuestion(qui, texte_, sizeof(texte_));
   journaliser("question : ", texte_);
   noyau::mistral::Demande d;
   d.texte = texte_;
@@ -408,23 +471,39 @@ void JeuQuiz::dessinerChoix() {
   const int j = partie_.choisit();
   if (j < 0) return;
   const quiz::Joueur& p = partie_.joueur(j);
+  const uint16_t couleur = COULEURS[borne(p.numero)];
   centrer(4, "QUIZ", JAUNE, 2);
   char ligne[24];
-  snprintf(ligne, sizeof(ligne), "JOUEUR %s", NOMS[borne(p.numero)]);
-  centrer(26, ligne, COULEURS[borne(p.numero)]);
-  const bool age = partie_.choixNiveau();
-  centrer(46, "THEME", GRIS);
-  centrer(56, quiz::nom(p.theme), age ? GRIS : BLANC, 2);
-  centrer(78, "AGE", GRIS);
-  centrer(88, quiz::nom(p.niveau), age ? BLANC : GRIS, 2);
+  if (partie_.choixNom()) snprintf(ligne, sizeof(ligne), "JOUEUR %s", NOMS[borne(p.numero)]);
+  else affiche(j, ligne, sizeof(ligne));
+  centrer(26, ligne, couleur);
+  int16_t yFleches = 56;
+  if (partie_.choixNom()) {
+    centrer(46, "QUI ES-TU ?", GRIS);
+    if (partie_.nomJoueur(j)) affiche(j, ligne, sizeof(ligne));
+    else strlcpy(ligne, "INVITE", sizeof(ligne));
+    centrerAuto(56, ligne, BLANC);
+  } else {
+    const bool age = partie_.choixNiveau();
+    centrer(46, "THEME", GRIS);
+    centrer(56, quiz::nom(p.theme), age ? GRIS : BLANC, 2);
+    centrer(78, "AGE", GRIS);
+    centrer(88, quiz::nom(p.niveau), age ? BLANC : GRIS, 2);
+    if (age) yFleches = 88;
+  }
   toile_.setTextSize(2);
-  toile_.setTextColor(COULEURS[borne(p.numero)]);
-  const int16_t y = age ? 88 : 56;
-  toile_.setCursor(0, y);
+  toile_.setTextColor(couleur);
+  toile_.setCursor(0, yFleches);
   toile_.print('<');
-  toile_.setCursor(noyau::Ecran::LARGEUR - 11, y);
+  toile_.setCursor(noyau::Ecran::LARGEUR - 11, yFleches);
   toile_.print('>');
   centrer(114, "VALIDER = OK", GRIS);
+}
+
+// Texte au centre, grand s'il tient entre les flèches, sinon petit (prénoms longs)
+void JeuQuiz::centrerAuto(int16_t y, const char* texte, uint16_t couleur) {
+  if (strlen(texte) * 12 <= 100) centrer(y, texte, couleur, 2);
+  else centrer(y + 4, texte, couleur, 1);
 }
 
 // Classement : du premier au dernier, ex aequo au même rang
@@ -436,12 +515,13 @@ void JeuQuiz::dessinerFin() {
     for (int j = 0; j < partie_.nbJoueurs(); j++) {
       if (partie_.rang(j) != r) continue;
       const quiz::Joueur& p = partie_.joueur(j);
-      char ligne[16];
-      snprintf(ligne, sizeof(ligne), "%d %-5s %d", r, NOMS[borne(p.numero)], p.score);
-      centrer(y, ligne, COULEURS[borne(p.numero)], 2);
+      char qui[24], ligne[40];
+      affiche(j, qui, sizeof(qui));
+      snprintf(ligne, sizeof(ligne), "%d %s %d", r, qui, p.score);
+      centrerAuto(y, ligne, COULEURS[borne(p.numero)]);
       y += 20;
     }
-  centrer(114, "VALIDER = REJOUER", GRIS);
+  centrer(114, "VALIDER = ACCUEIL", GRIS);
 }
 
 // Points de chaque joueur : un carré à sa couleur et son score
@@ -485,8 +565,10 @@ void JeuQuiz::bande() {
       centrer(119, "LES QUESTIONS...", ORANGE);
       break;
     case Etape::Pose: {
-      char ligne[24];
-      snprintf(ligne, sizeof(ligne), "%s  Q%d/%d", NOMS[numero], partie_.numeroQuestion() + 1, quiz::QUESTIONS);
+      char qui[24], ligne[40];
+      affiche(tour, qui, sizeof(qui));
+      qui[14] = '\0';  // la ligne tient sur 21 lettres
+      snprintf(ligne, sizeof(ligne), "%s  Q%d/%d", qui, partie_.numeroQuestion() + 1, quiz::QUESTIONS);
       centrer(109, ligne, COULEURS[numero]);
       scores(119);
       break;

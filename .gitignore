@@ -5,3 +5,4 @@
 .DS_Store
 secrets.ini
 __pycache__/
+sdcard/jeux/quiz/joueurs.txt

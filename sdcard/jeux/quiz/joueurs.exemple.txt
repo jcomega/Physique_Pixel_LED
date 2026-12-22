@@ -1,0 +1,6 @@
+# Prénoms proposés au début d'une partie de QUIZ : un par ligne (16 au plus, 23 lettres au plus).
+# Copier ce fichier en joueurs.txt (il n'est pas dans git) et mettre les vrais prénoms.
+# Les accents sont gardés : c'est la voix qui dit le prénom. L'écran les écrit sans accent.
+Prenom1
+Prenom2
+Prenom3

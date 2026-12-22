@@ -14,7 +14,7 @@ namespace aventure {
 using namespace pixelroad;
 
 namespace {
-constexpr float PARVIS = 26;     // px libres devant l'entrée
+constexpr float PARVIS = 34, PARVIS_DEMI_L = 24;  // px libres devant l'entrée : le tank en sort sans passage étroit
 constexpr float RECHERCHE = 640;  // px autour du départ
 
 // Rectangle [x0, x1] x [y0, y1] sans eau. Murs : ni route ni bâtiment (le château recouvre les petits objets) ;
@@ -53,7 +53,7 @@ bool placerBase(const Monde& monde, Base& b) {
     for (int k = 0; k < n; k++) {
       const float a = k * 6.2831853f / n, x = floorf(d.x + r * sinf(a)), y = floorf(d.y - r * cosf(a));
       if (!degage(monde, x - BASE_DEMI_L - 3, y - BASE_DEMI_H - 8, x + BASE_DEMI_L + 3, y + BASE_DEMI_H, false)) continue;
-      if (!degage(monde, x - 14, y + BASE_DEMI_H, x + 14, y + BASE_DEMI_H + PARVIS, true)) continue;
+      if (!degage(monde, x - PARVIS_DEMI_L, y + BASE_DEMI_H, x + PARVIS_DEMI_L, y + BASE_DEMI_H + PARVIS, true)) continue;
       fixer(x, y);
       return true;
     }

@@ -1,19 +1,23 @@
 #pragma once
 // AVENTURE : où sont cachés les cristaux (C++ pur, sans allocation, testé en native).
-// Un cristal est au milieu d'une petite route (jamais une grande route ni un pont), bien à l'intérieur de sa
-// région, sans beaucoup d'eau autour, à DISTANCE_MIN px au moins du départ. La lave qui l'entoure épargne les
-// routes (aventure_lave.h) : il reste donc toujours un passage. Même graine = même lieu : rien à sauvegarder.
+// Un cristal est au milieu d'une petite route (jamais une grande route ni un pont), dans une zone de 200 px de sa
+// région (HORS_REGION points d'une autre tolérés au bord), sans beaucoup d'eau tout près, à DISTANCE_MIN px au moins
+// de la base, avec un parcours qui permet de l'atteindre (aventure_parcours.h). Même graine = même lieu : rien à
+// sauvegarder.
 // La recherche regarde les cases du monde par anneaux de plus en plus grands, une case par avancer() (long sur l'ESP32).
+#include "aventure_parcours.h"
 #include "monde.h"
 
 namespace aventure {
 
 constexpr float DISTANCE_MIN = 500;  // px : une dizaine de secondes de route au moins
 constexpr int32_t ANNEAU_MAX = 60;   // cases (3840 px)
+constexpr int HORS_REGION = 6;       // points sur 48
 
 struct Lieu {
   float x = 0, y = 0, angle = 0;  // angle : sens de la route
   pixelroad::Region region = pixelroad::Region::CAMPAGNE;
+  Parcours parcours;
 };
 
 class RechercheLieu {

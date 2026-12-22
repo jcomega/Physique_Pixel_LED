@@ -4,10 +4,10 @@
 // N x N cases autour du tank (tableau circulaire), ce qui en sort est oublié.
 // Elle reste autour d'un lieu (celui du cristal) :
 //   CALME    : pas de lave.
-//   GARDE    : un anneau de lave immobile autour du cristal. Il épargne les routes : toujours un passage.
-//              Posé quand le tank approche (hors de l'écran), oublié quand il s'éloigne.
+//   GARDE    : les murs du parcours (aventure_parcours.h), immobiles. Remis à mesure qu'ils entrent dans la fenêtre.
 //   EVEILLEE : le cristal est pris. La lave gagne ses voisines et jaillit autour du tank, de plus en plus vite,
 //              sans jamais dépasser RAYON_ZONE px autour du lieu. Chaque case est annoncée (elle clignote).
+//              Elle le reste jusqu'à ce que le cristal soit déposé à la base.
 //   ETEINTE  : le cristal est gagné. Elle disparaît peu à peu, puis CALME.
 // Elle recouvre tout, ponts compris, sauf l'eau (une case au bord de l'eau peut brûler).
 #include <cstdint>
@@ -16,11 +16,12 @@
 
 namespace aventure {
 
+struct Parcours;
+
 constexpr int TAILLE_LAVE = 8;        // px par case
 constexpr float PAS_LAVE_S = 0.1f;
-constexpr float DUREE_MONTEE_S = 6;   // force maximale après ce temps de réveil
+constexpr float DUREE_MONTEE_S = 15;  // force maximale après ce temps de réveil
 constexpr float FOYER_MIN = 48, FOYER_MAX = 88;  // px : distance d'un nouveau foyer au tank
-constexpr float ANNEAU_MIN = 18, ANNEAU_MAX_PX = 35;  // px : distance au cristal du milieu des cases de l'anneau
 constexpr float RAYON_ZONE = 200;                     // px : la lave réveillée ne va pas plus loin
 
 enum class ModeLave : uint8_t { CALME, GARDE, EVEILLEE, ETEINTE };
@@ -31,7 +32,7 @@ class Lave {
   enum Etat : uint8_t { RIEN, EAU, ANNONCEE, BRULANTE };
 
   void commencer(uint32_t graine, float x, float y);
-  void garder(float sx, float sy);  // anneau autour de (sx, sy) ; plus d'autre lave
+  void garder(float sx, float sy, const Parcours& parcours);  // plus d'autre lave ; parcours : à garder valable
   void eveiller();
   void eteindre();
   ModeLave mode() const { return mode_; }
@@ -56,7 +57,7 @@ class Lave {
   bool annoncer(const pixelroad::Monde& monde, int32_t i, int32_t j, int pas);
   void foyer(const pixelroad::Monde& monde, float x, float y, float vx, float vy);
   bool terreFerme(const pixelroad::Monde& monde, int32_t i, int32_t j);
-  void poserAnneau(const pixelroad::Monde& monde);
+  void poserMurs();
   bool dansZone(int32_t i, int32_t j) const;
   void refroidir();
   void pas(const pixelroad::Monde& monde, float difficulte);
@@ -66,7 +67,7 @@ class Lave {
   int32_t i0_ = 0, j0_ = 0;     // coin de la fenêtre
   ModeLave mode_ = ModeLave::CALME;
   float sx_ = 0, sy_ = 0;       // le lieu gardé
-  bool anneauPose_ = false;
+  const Parcours* parcours_ = nullptr;
   float reste_ = 0, avantFoyer_ = 0, eveil_ = 0;  // eveil_ : secondes depuis le réveil
   uint32_t etat_ = 1;
 };

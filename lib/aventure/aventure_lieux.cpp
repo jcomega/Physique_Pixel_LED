@@ -12,7 +12,6 @@ namespace aventure {
 using namespace pixelroad;
 
 namespace {
-constexpr float MARGE_REGION = 48;  // px : même région tout autour
 constexpr int EAU_MAX = 3;          // points d'eau tolérés sur les 16 testés autour
 }  // namespace
 
@@ -36,15 +35,20 @@ bool RechercheLieu::examiner(int32_t i, int32_t j, Axe axe) {
   int eau = 0;
   for (int k = 0; k < 8; k++) {
     const float ux = cosf(k * 0.7853982f), uy = sinf(k * 0.7853982f);
-    if (monde_->region(x + ux * MARGE_REGION, y + uy * MARGE_REGION) != lieu_.region) return false;
     for (float d : {16.0f, 32.0f}) eau += monde_->sol(x + ux * d, y + uy * d) == Sol::EAU;
   }
   if (eau > EAU_MAX) return false;
+  int hors = 0;
+  for (int k = 0; k < 16; k++)
+    for (float d : {100.0f, 68.0f, 36.0f})
+      if (monde_->region(x + cosf(k * 0.3926991f) * d, y + sinf(k * 0.3926991f) * d) != lieu_.region && ++hors > HORS_REGION)
+        return false;
   float ax, ay, bx, by;
   for (float u = 0; u <= 1; u += 0.125f) {  // pas de pont sur toute la longueur
     Monde::point(r, u, ax, ay);
     if (monde_->sol(ax, ay) == Sol::PONT) return false;
   }
+  if (!preparerParcours(*monde_, x, y, lieu_.parcours)) return false;
   Monde::point(r, 0.47f, ax, ay);
   Monde::point(r, 0.53f, bx, by);
   lieu_.x = x;

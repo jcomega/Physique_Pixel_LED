@@ -37,6 +37,7 @@ constexpr uint32_t BUDGET_TUILES_US = 6000;
 constexpr float AVANCE_S = 0.8f;
 constexpr uint32_t PERIODE_JOURNAL_MS = 2000;
 constexpr uint32_t DUREE_PERDU_MS = 2500;
+constexpr int NB_GARDIENS = 2;  // autour du premier cristal
 constexpr uint32_t BUDGET_RECHERCHE_US = 5000;  // par image, écran d'accueil
 
 constexpr int16_t L = noyau::Ecran::LARGEUR, H = noyau::Ecran::HAUTEUR;
@@ -165,9 +166,9 @@ void JeuAventure::commencer(uint8_t pilote) {
     return nouveauMonde();
   }
   const aventure::Lieu& l = recherche_.lieu();
-  partie_.commencer(monde_, graine_, l, aventure::Base(partie_.base()));
-  noyau::journal.printf("[aventure] cristal en x %.0f y %.0f, a %.0f px (fin de la recherche %lu ms)\n", l.x, l.y,
-                        partie_.distanceCristal(), (unsigned long)(millis() - t0));
+  partie_.commencer(monde_, graine_, l, aventure::Base(partie_.base()), NB_GARDIENS);
+  noyau::journal.printf("[aventure] cristal en x %.0f y %.0f, a %.0f px, parcours de %d cases, %d gardien(s) (fin de la recherche %lu ms)\n", l.x,
+                        l.y, partie_.distanceCristal(), l.parcours.longueur, NB_GARDIENS, (unsigned long)(millis() - t0));
   phase_ = Phase::Course;
   lancerSons();
   prendre(pilote);
@@ -516,7 +517,7 @@ void JeuAventure::dessiner() {
     ecrireDuree(texte, sizeof(texte), partie_.duree());
     texteCentre(60, texte, BLANC);
     texteCentre(76, "Valider : rejouer", GRIS);
-  } else if (partie_.cristalPorte() && partie_.lave().mode() == aventure::ModeLave::EVEILLEE && (int)(temps_ * 4) % 2) {
+  } else if (partie_.enFuite() && (int)(temps_ * 4) % 2) {
     toile_.setTextSize(2);
     texteCentre(16, "FUIS !", ORANGE);
     toile_.setTextSize(1);

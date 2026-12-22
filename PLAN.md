@@ -964,12 +964,18 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
         200 px. Simulation de la fuite sur 200 mondes : un robot prudent réussit 183 fois (4,7 s), un robot qui fonce
         tout droit 70 fois, immobile jamais. Pilote déconnecté = pause.
         ✅ essayée sur la table : cristal pris à 14,7 s, sorti de la lave à 26,3 s avec 3 vies.
-      - B2. Le château et le retour du cristal à la base. Codé le 2026-12-22, pas encore essayé sur la table. Placé
-        par le programme près du départ (134 px en médiane, 614 au plus, toujours une place sur 200 mondes).
-      - B3. La zone de 200 px, le parcours de lave et les gardiens (2 pour ce premier cristal). Simulé : une zone de
-        200 px dans un seul biome existe pour les six biomes dans 200 mondes sur 200 si on tolère 6 points sur 48 d'un
-        autre biome (sans tolérance, pas de forêt dans 53 mondes) ; cristaux à 550-1150 px en médiane. Mesurer la
-        vitesse avec 6 ennemis (4 au plus aujourd'hui).
+      - B2. Le château et le retour du cristal à la base. ✅ 2026-12-22, essayé sur la table : cristal pris à 32 s, sorti de
+        la lave à 40 s avec 2 vies, déposé à 80 s ; 28 à 49 images/s. Château placé par le programme près du départ (208 px
+        en médiane, 624 au plus, toujours une place sur 200 mondes, parvis agrandi à l'étape B3).
+      - B3. La zone de 200 px, le parcours de lave et les gardiens (2 pour ce premier cristal). Codé le 2026-12-22, pas
+        encore essayé sur la table. Zone : 6 points sur 48 d'un autre biome tolérés (sans tolérance, pas de forêt dans
+        53 mondes sur 200). Parcours (aventure_parcours.h) : deux murs ronds ou carrés à 38 et 88 px du cristal, une
+        ouverture chacun presque à l'opposé, une cloison qui oblige à faire le tour ; environ 400 px à rouler. Gardiens
+        couleur acier : ronde, attaque à 72 px, retour à leur poste. Demandé en plus par l'utilisateur : la lave reste
+        réveillée dans la zone jusqu'au dépôt du cristal (elle s'éteignait dès la sortie).
+        Simulé sur 200 mondes : base et cristal toujours reliés. Fuite d'un robot parfait parti avec 5 vies, sans
+        tirer : 188 réussites avec 2 gardiens (6,5 s, 1 à 2 vies perdues), 169 avec 6. À mesurer sur la table : vitesse
+        et durée de la recherche du cristal.
       - C. Les six cristaux, les améliorations, la sauvegarde, l'accueil. Test : couper le courant et reprendre.
       - D. Les dangers des zones, une ou deux zones par essai.
       - E. Le volcan et la fin.

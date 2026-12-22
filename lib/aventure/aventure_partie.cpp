@@ -24,7 +24,8 @@ float vitesseTank(Sol sol) {
   }
 }
 
-void Partie::commencer(const Monde& monde, uint32_t graine, const Lieu& cristal, const Base& base) {
+void Partie::commencer(const Monde& monde, uint32_t graine, const Lieu& cristal, const Base& base, int nbGardiens) {
+  nbGardiens_ = nbGardiens > MAX_GARDIENS ? MAX_GARDIENS : nbGardiens;
   monde_ = &monde;
   base_ = base;
   cristal_ = place_ = cristal;
@@ -33,6 +34,7 @@ void Partie::commencer(const Monde& monde, uint32_t graine, const Lieu& cristal,
   graine_ = graine;
   duree_ = 0;
   retours_ = -1;
+  sorti_ = false;
   repartir();
 }
 
@@ -42,9 +44,8 @@ float Partie::distanceBase() const { return hypotf(tank_.x - base_.dx, tank_.y -
 void Partie::repartir() {
   retours_++;
   if (cristalPorte()) {
-    const bool dansZone = hypotf(tank_.x - place_.x, tank_.y - place_.y) <= RAYON_ZONE;
-    etatCristal_ = dansZone ? EtatCristal::EN_PLACE : EtatCristal::TOMBE;
-    if (!dansZone) {
+    etatCristal_ = dansZone() ? EtatCristal::EN_PLACE : EtatCristal::TOMBE;
+    if (!dansZone()) {
       cristal_.x = tank_.x;
       cristal_.y = tank_.y;
     }
@@ -60,10 +61,23 @@ void Partie::repartir() {
   evenements_ = 0;
   placer(base_.dx, base_.dy, 3.14159265f);  // dos au château
   lave_.commencer(graine_ + retours_, tank_.x, tank_.y);
-  if (etatCristal_ == EtatCristal::EN_PLACE) lave_.garder(place_.x, place_.y);
   combat_.commencer(graine_ + retours_);
   combat_.paix(base_.dx, base_.dy, RAYON_PAIX);
+  if (etatCristal_ == EtatCristal::EN_PLACE) {
+    sorti_ = false;
+    lave_.garder(place_.x, place_.y, place_.parcours);
+    combat_.zone(place_.x, place_.y, RAYON_GARDE);
+    for (int g = 0; g < nbGardiens_; g++) {
+      const Point* p = place_.parcours.postes[g];
+      combat_.ajouterGardien(p[0].x, p[0].y, p[1].x, p[1].y);
+    }
+  } else {  // tombé en route : autour de son lieu d'origine, la lave reste réveillée
+    lave_.garder(place_.x, place_.y, place_.parcours);
+    lave_.eveiller();
+  }
 }
+
+bool Partie::dansZone() const { return hypotf(tank_.x - place_.x, tank_.y - place_.y) <= RAYON_ZONE; }
 
 void Partie::placer(float x, float y, float angle) {
   tank_ = Voiture();
@@ -85,8 +99,17 @@ void Partie::perdreVie() {
 bool Partie::tirer() { return etat_ == Etat::COURSE && combat_.tirer(tank_); }
 bool Partie::poserMine() { return etat_ == Etat::COURSE && combat_.poser(tank_, decor_, lave_); }
 
+bool Partie::memeCote(float x, float y) const {
+  const float dx = x - tank_.x, dy = y - tank_.y, d = hypotf(dx, dy);
+  for (float r = 8; r < d; r += 4)  // le tank peut être au bord de la lave
+    if (lave_.brule(tank_.x + dx * r / d, tank_.y + dy * r / d)) return false;
+  return true;
+}
+
 bool Partie::sur(float x, float y, int marge) {
-  if (lave_.mode() == ModeLave::EVEILLEE && hypotf(x - cristal_.x, y - cristal_.y) > RAYON_ZONE - 16) return false;  // pas pour s'enfuir
+  // Dans un parcours : ne fait pas passer un mur
+  if (lave_.mode() == ModeLave::GARDE && dansZone() && !memeCote(x, y)) return false;
+  if (enFuite() && hypotf(x - place_.x, y - place_.y) > RAYON_ZONE - 16) return false;  // pas pour s'enfuir
   const int32_t ci = Lave::caseDe(x), cj = Lave::caseDe(y);
   for (int32_t j = -marge; j <= marge; j++)
     for (int32_t i = -marge; i <= marge; i++)
@@ -234,18 +257,22 @@ void Partie::actualiser(float dt, const Commande& commande) {
   const float d = distanceCristal(), dBase = distanceBase();
   const bool aPrendre = etatCristal_ == EtatCristal::EN_PLACE || etatCristal_ == EtatCristal::TOMBE;
   if (aPrendre && d < RAYON_TANK + TOUCHE_CRISTAL) {
-    if (etatCristal_ == EtatCristal::EN_PLACE) lave_.eveiller();
+    if (etatCristal_ == EtatCristal::EN_PLACE) {
+      lave_.eveiller();
+      combat_.poursuite();
+    }
     etatCristal_ = EtatCristal::PORTE;
     cristal_ = place_;
     evenements_ |= EVT_CRISTAL_PRIS;
-  } else if (cristalPorte() && lave_.mode() == ModeLave::EVEILLEE && d > RAYON_ZONE) {
-    lave_.eteindre();
+  } else if (cristalPorte() && !sorti_ && !dansZone()) {  // la lave reste réveillée derrière lui
+    sorti_ = true;
     evenements_ |= EVT_SORTI;
   }
   if (dBase < RAYON_DEPOT) {
     if (cristalPorte()) {
       etatCristal_ = EtatCristal::DEPOSE;
       etat_ = Etat::GAGNEE;
+      lave_.eteindre();
       tank_.vx = tank_.vy = vitesse_ = 0;
       evenements_ |= EVT_CRISTAL_GAGNE;
     }
@@ -257,9 +284,8 @@ void Partie::actualiser(float dt, const Commande& commande) {
     if (etat_ == Etat::GAGNEE) return;
   }
   const bool paix = dBase < RAYON_PAIX;
-  const int ennemis = paix || depuisDepart_ < PREMIER_ENNEMI_S ? 0
-                      : cristalPorte() ? (lave_.mode() == ModeLave::EVEILLEE ? 1 : 2)  // on veut le lui reprendre
-                      : d < PRES_CRISTAL ? 2 : 1;
+  const int ennemis = paix || dansZone() || depuisDepart_ < PREMIER_ENNEMI_S ? 0
+                      : cristalPorte() ? 2 : 1;  // on veut le lui reprendre
   combat_.actualiser(dt, *monde_, decor_, lave_, tank_, vies_, ennemis, 0, paix || depuisCoup_ < INTOUCHABLE_S);
   for (int k = 0; k < MAX_ENNEMIS; k++)
     if (combat_.ennemi(k).actif) ecraser(combat_.ennemi(k).tank.x, combat_.ennemi(k).tank.y);

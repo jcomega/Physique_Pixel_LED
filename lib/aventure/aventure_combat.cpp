@@ -25,6 +25,9 @@ constexpr float RECHARGE_DEBUT = 4.2f, RECHARGE_FIN = 3.5f;  // s entre deux tir
 constexpr int ERREUR_VISEE = 210;        // millièmes de radian au plus (12°)
 constexpr float PORTEE_CHASSEUR = 150;   // px : caisse qu'il repère
 constexpr float ANTICIPE_S = 1.2f;       // vise au plus où le joueur sera dans 1,2 s (pour rouler, pas pour tirer)
+constexpr float VUE_GARDIEN = 72, OUBLI_GARDIEN = 105;  // px : attaque, puis retourne à son poste
+constexpr float LAISSE = 32;                            // px autour de sa ronde
+constexpr float SOMMEIL_GARDIEN = 150;                  // px : ne bouge pas (décor pas encore connu)
 constexpr float PRES = 42, LOIN = 62;     // px : distance de tir gardée ; à l'écran (64 px)
 constexpr float ECART_TANKS = 9.5f;       // px entre deux tanks
 constexpr float ROTATION_ENNEMI = 2.2f;   // rad/s
@@ -69,6 +72,26 @@ void Combat::ajouterEnnemi(float x, float y, float angle) {
     e.tank.angle = e.cap = angle;
     e.recharge = AVANT_TIR_S;
     e.mine = 3 + hasard(3);
+    return;
+  }
+}
+
+int Combat::nbGardiens() const {
+  int n = 0;
+  for (const auto& e : ennemis_) n += e.actif && e.gardien;
+  return n;
+}
+
+void Combat::ajouterGardien(float x0, float y0, float x1, float y1) {
+  for (auto& e : ennemis_) {
+    if (e.actif) continue;
+    ajouterEnnemi(x0, y0, capVers(x1 - x0, y1 - y0));  // prend cette place, la première libre
+    e.gardien = true;
+    e.versRonde = 1;
+    e.rx[0] = x0;
+    e.ry[0] = y0;
+    e.rx[1] = x1;
+    e.ry[1] = y1;
     return;
   }
 }
@@ -227,6 +250,15 @@ bool Combat::enPaix(float x, float y) const {
   return dx * dx + dy * dy < rPaix_ * rPaix_;
 }
 
+bool Combat::interdit(const Ennemi& e, float x, float y) const {
+  if (enPaix(x, y)) return true;
+  if (!e.gardien) {
+    const float dx = x - xZone_, dy = y - yZone_;
+    return dx * dx + dy * dy < rZone_ * rZone_;
+  }
+  return false;
+}
+
 bool Combat::degage(float x, float y) const {
   for (const auto& e : ennemis_)
     if (e.actif && hypotf(x - e.tank.x, y - e.tank.y) < 30) return false;
@@ -272,7 +304,7 @@ void Combat::apparaitre(const Monde& monde, Decor& decor, const Lave& lave, cons
     if (roule && hasard(100) < DEVANT) a = atan2f(j.vy, j.vx) + ((int)hasard(1571) - 785) / 1000.0f;
     const float d = APPARITION_MIN + hasard((uint32_t)(APPARITION_MAX - APPARITION_MIN));
     const float x = j.x + d * cosf(a), y = j.y + d * sinf(a);
-    if (lave.etat(Lave::caseDe(x), Lave::caseDe(y)) >= Lave::ANNONCEE || enPaix(x, y) || !decor.connu(x, y) ||
+    if (lave.etat(Lave::caseDe(x), Lave::caseDe(y)) >= Lave::ANNONCEE || interdit(Ennemi(), x, y) || !decor.connu(x, y) ||
         !decor.libre(x, y, lave))
       continue;
     bool deja = false;
@@ -307,7 +339,18 @@ void Combat::decider(Ennemi& e, const Monde& monde, const Decor& decor, const La
   for (float d = 8; d < distance && vue; d += 4)
     vue = !decor.arreteObus(e.tank.x + dx * d / distance, e.tank.y + dy * d / distance, lave);
   float bx = 0, by = 0;
-  const bool chasse = e.chasseur && caisseProche(e, bx, by);
+  bool chasse = e.chasseur && caisseProche(e, bx, by);  // va en (bx, by) au lieu de s'occuper du joueur
+  if (e.gardien) {
+    e.alerte = poursuite_ || e.touche > 0 || distance < (e.alerte ? OUBLI_GARDIEN : VUE_GARDIEN);
+    const float mx = (e.rx[0] + e.rx[1]) / 2, my = (e.ry[0] + e.ry[1]) / 2;
+    const bool tropLoin = !poursuite_ && hypotf(e.tank.x - mx, e.tank.y - my) > LAISSE;
+    if (!e.alerte || (tropLoin && !vue)) {
+      if (hypotf(e.tank.x - e.rx[e.versRonde], e.tank.y - e.ry[e.versRonde]) < 6) e.versRonde ^= 1;
+      bx = e.rx[e.versRonde];
+      by = e.ry[e.versRonde];
+      chasse = true;
+    }
+  }
   e.vise = vue && distance < LOIN && !brule && !chasse;
   if (e.vise && distance > 24) {
     e.cap = capVers(dx, dy);
@@ -342,15 +385,20 @@ void Combat::conduire(Ennemi& e, float dt, const Monde& monde, Decor& decor, con
   e.tank.angle = ecartAngle(e.tank.angle + fmaxf(-tour, fminf(tour, ecart)));
   const float distance = hypotf(j.x - e.tank.x, j.y - e.tank.y);
   const bool brule = lave.brule(e.tank.x, e.tank.y);
-  const bool arret = e.vise && distance <= PRES && distance > 24;
-  const float voulue = arret || fabsf(ecart) > 0.9f ? 0 : entre(VITESSE_DEBUT, VITESSE_FIN, t) * (brule ? 0.6f : 1);
+  bool arret = e.vise && distance <= PRES && distance > 24;
+  if (e.gardien && e.vise && !poursuite_) {  // tire sans s'éloigner de sa ronde
+    const float mx = (e.rx[0] + e.rx[1]) / 2, my = (e.ry[0] + e.ry[1]) / 2;
+    arret |= hypotf(e.tank.x - mx, e.tank.y - my) > LAISSE;
+  }
+  const float voulue = arret || fabsf(ecart) > 0.9f ? 0 : entre(VITESSE_DEBUT, VITESSE_FIN, t) * (brule ? 0.6f : 1) * (e.gardien && !e.alerte ? 0.5f : 1);
   const float dv = 90 * dt;
   e.vitesse += fmaxf(-dv, fminf(dv, voulue - e.vitesse));
   e.tank.vx = e.vitesse * sinf(e.tank.angle);
   e.tank.vy = -e.vitesse * cosf(e.tank.angle);
   const float nx = e.tank.x + e.tank.vx * dt, ny = e.tank.y + e.tank.vy * dt;
   auto passe = [&](float x, float y) {
-    if (enPaix(x, y) || !decor.connu(x, y) || !decor.libre(x, y, lave, true)) return false;
+    if (interdit(e, x, y) || !decor.connu(x, y) || !decor.libre(x, y, lave, true)) return false;
+    if (e.gardien && !poursuite_ && !brule && lave.brule(x, y)) return false;  // reste dans le parcours
     auto tropPres = [&](const Voiture& v) {
       const float d = hypotf(x - v.x, y - v.y);
       return d < ECART_TANKS && d < hypotf(e.tank.x - v.x, e.tank.y - v.y);
@@ -423,24 +471,27 @@ void Combat::actualiser(float dt, const Monde& monde, Decor& decor, const Lave& 
   }
 
   // Arrivées
-  if (voulus > MAX_ENNEMIS) voulus = MAX_ENNEMIS;
-  const int presents = nbEnnemis();
+  const int gardiens = nbGardiens(), presents = nbEnnemis() - gardiens;
   if (presents < voulus && (avantEnnemi_ -= dt) <= 0) {
     apparaitre(monde, decor, lave, j);
-    if (nbEnnemis() > presents) avantEnnemi_ = ENTRE_ENNEMIS_S;
+    if (nbEnnemis() - gardiens > presents) avantEnnemi_ = ENTRE_ENNEMIS_S;
   }
-  tourDeDecider_ = (tourDeDecider_ + 1) % (MAX_ENNEMIS * 3);
-  for (int k = 0; k < MAX_ENNEMIS; k++) {
+  // Un seul réfléchit, une image sur 3, à tour de rôle parmi les présents (4 au moins : pas plus souvent)
+  const int nb = nbEnnemis();
+  tourDeDecider_ = (tourDeDecider_ + 1) % ((nb > 4 ? nb : 4) * 3);
+  for (int k = 0, rang = 0; k < MAX_ENNEMIS; k++) {
     Ennemi& e = ennemis_[k];
     if (!e.actif) continue;
-    if (tourDeDecider_ == k * 3) decider(e, monde, decor, lave, j);
+    const bool sonTour = tourDeDecider_ == 3 * rang++;
+    if (e.gardien && hypotf(e.tank.x - j.x, e.tank.y - j.y) > SOMMEIL_GARDIEN) continue;
+    if (sonTour) decider(e, monde, decor, lave, j);
     conduire(e, dt, monde, decor, lave, j, t);
     e.touche = fmaxf(0, e.touche - dt);
     e.brulure = fmaxf(0, e.brulure - dt);
     if (lave.brule(e.tank.x, e.tank.y) && e.brulure <= 0) {
       e.brulure = 1.2f;
       blesser(e, vies);
-    } else if (hypotf(e.tank.x - j.x, e.tank.y - j.y) > DISPARITION) {
+    } else if (!e.gardien && hypotf(e.tank.x - j.x, e.tank.y - j.y) > DISPARITION) {
       e.actif = false;
       avantEnnemi_ = ENTRE_ENNEMIS_S;
     }
@@ -532,7 +583,7 @@ void Combat::actualiser(float dt, const Monde& monde, Decor& decor, const Lave& 
       c.actif = false;
     } else {
       for (auto& e : ennemis_)  // volée
-        if (c.actif && e.actif && !e.voleur && hypotf(c.x - e.tank.x, c.y - e.tank.y) < RAYON_TANK + 4.5f) {
+        if (c.actif && e.actif && !e.voleur && !e.gardien && hypotf(c.x - e.tank.x, c.y - e.tank.y) < RAYON_TANK + 4.5f) {
           c.actif = false;
           e.voleur = true;
           e.chasseur = false;  // maintenant, il s'en prend au joueur
@@ -546,7 +597,7 @@ void Combat::actualiser(float dt, const Monde& monde, Decor& decor, const Lave& 
 
 // ---------- Dessin ----------
 void Combat::dessinerSol(uint16_t* image, int L, int H, int32_t ox, int32_t oy) const {
-  static const uint8_t COULEUR[3] = {120, 60, 170}, VOLEUR[3] = {60, 255, 70}, TOUCHE[3] = {255, 255, 255};
+  static const uint8_t COULEUR[3] = {120, 60, 170}, VOLEUR[3] = {60, 255, 70}, GARDIEN[3] = {120, 130, 150}, TOUCHE[3] = {255, 255, 255};
   auto px = [&](float x) { return (int)floorf(x) - (int)ox; };
   auto py = [&](float y) { return (int)floorf(y) - (int)oy; };
   for (const auto& m : posees_)
@@ -560,7 +611,7 @@ void Combat::dessinerSol(uint16_t* image, int L, int H, int32_t ox, int32_t oy) 
   for (const auto& e : ennemis_)
     if (e.actif)
       dessinerTank(image, L, H, e.tank.x - ox, e.tank.y - oy, e.tank.angle, e.distance,
-                   (int)(e.touche * 12) % 2 ? TOUCHE : e.voleur ? VOLEUR : COULEUR);
+                   (int)(e.touche * 12) % 2 ? TOUCHE : e.voleur ? VOLEUR : e.gardien ? GARDIEN : COULEUR);
   for (const auto& e : ennemis_)
     if (e.actif && e.voleur) dessinerPointInterrogation(image, L, H, px(e.tank.x), py(e.tank.y) - 13);
 }

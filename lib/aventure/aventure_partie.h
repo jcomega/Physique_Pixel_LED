@@ -1,15 +1,17 @@
 #pragma once
 // AVENTURE : l'exploration en tank (C++ pur, sans allocation, testé en native).
 //   ATTENTE : tank devant sa base (aventure_base.h) ; rien ne bouge avant la première commande.
-//   COURSE  : aller chercher le cristal, gardé par la lave (aventure_lave.h). Le prendre la réveille : fuir sa
-//             zone (RAYON_ZONE), puis ramener le cristal à la base, où il est gagné. Près de la base : pas d'ennemi,
+//   COURSE  : aller chercher le cristal, au bout d'un parcours entre des murs de lave (aventure_parcours.h),
+//             avec ses gardiens (combat.h). Le prendre réveille la lave (aventure_lave.h) et les gardiens : fuir sa
+//             zone (RAYON_ZONE), puis ramener le cristal à la base, où il est gagné. La lave
+//             reste réveillée dans la zone jusque-là : y retourner est dangereux. Près de la base : pas d'ennemi,
 //             tank intouchable, vies et munitions rechargées au point de dépôt.
 //             Dans la lave : un point de vie tout de suite, puis un
 //             toutes les BRULURE_S, et le tank avance moins vite. Plus de vie = fini.
 //             Armes, ennemis, cœurs à ramasser : combat.h ; un obus ou une mine ennemis = une vie,
 //             puis intouchable INTOUCHABLE_S (pas contre la lave).
 //   FINI    : plus de vie ; repartir() ramène à la base, vies pleines. Un cristal porté est tombé là où le tank a été
-//             détruit (à aller rechercher, sans lave) ; dans la zone de lave, il est revenu à sa place.
+//             détruit (à aller rechercher) ; dans la zone de lave, il est revenu à sa place.
 //   GAGNEE  : cristal déposé à la base.
 // Le tank pivote sur place et sa collision est un disque : tourner ne le bloque jamais. Il glisse le
 // long de l'eau et du décor. Hors route, il ralentit peu. Un objet pris par la lave a brûlé : on passe.
@@ -26,7 +28,7 @@ namespace aventure {
 constexpr float BRULURE_S = 0.9f;
 constexpr float INTOUCHABLE_S = 2.5f;
 constexpr float PREMIER_ENNEMI_S = 12;        // tranquille après chaque départ de la base
-constexpr float PRES_CRISTAL = 260;           // px : un ennemi de plus autour du cristal
+constexpr float RAYON_GARDE = 125;            // px autour du cristal : seulement ses gardiens
 constexpr float TOUCHE_CRISTAL = 5;           // px, en plus du rayon du tank
 constexpr float ROTATION_TANK = 2.8f;      // rad/s
 constexpr float ACCELERATION_TANK = 110;   // px/s²
@@ -55,7 +57,7 @@ enum Evenement : uint8_t {
 class Partie {
  public:
   // Le monde doit rester valable pendant toute la partie
-  void commencer(const pixelroad::Monde& monde, uint32_t graine, const Lieu& cristal, const Base& base);
+  void commencer(const pixelroad::Monde& monde, uint32_t graine, const Lieu& cristal, const Base& base, int nbGardiens = 0);
   void repartir();  // de la base
   void actualiser(float dt, const pixelroad::Commande& commande);
 
@@ -80,6 +82,7 @@ class Partie {
   bool clignote() const {  // vient de perdre une vie ou d'être remis sur la route
     return depuisCoup_ < INTOUCHABLE_S || depuisBrulure_ < 0.5f || depuisDepannage_ < 1;
   }
+  bool enFuite() const { return cristalPorte() && dansZone(); }  // avec le cristal, dans la zone de la lave
   bool dansLaLave() const { return dansLaLave_; }
   pixelroad::Sol sol() const { return sol_; }
   uint8_t evenements() const { return evenements_; }
@@ -98,6 +101,8 @@ class Partie {
  private:
   void perdreVie();
   void ecraser(float x, float y);
+  bool dansZone() const;  // du cristal, à son lieu d'origine
+  bool memeCote(float x, float y) const;  // pas de lave entre le tank et ce point
   bool sur(float x, float y, int marge);  // libre, à plus de marge cases de la lave, loin des ennemis
   void pas(const pixelroad::Commande& c);
 
@@ -121,6 +126,8 @@ class Partie {
   Base base_;
   EtatCristal etatCristal_ = EtatCristal::EN_PLACE;
   uint32_t graine_ = 0;
+  int nbGardiens_ = 0;
+  bool sorti_ = false;  // de la zone, avec le cristal
   int retours_ = 0;
   float depuisDepart_ = 0;  // de la base
   static constexpr int MAX_ECRASES_IMAGE = 8;

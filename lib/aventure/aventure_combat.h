@@ -5,6 +5,9 @@
 // joueur qui roule, lui coupent la route (semés, un autre arrive plus tard), gardent leurs distances et tirent quand ils sont à l'écran, tournés vers lui, sans obstacle
 // entre eux ; ils posent parfois une mine. Ils évitent la lave et brûlent s'ils y sont pris. Un
 // ennemi détruit (même par la lave) compte au score et laisse parfois un cœur.
+// Gardiens : sur le parcours du cristal, couleur acier. Ils font leur ronde, attaquent un joueur à VUE_GARDIEN px
+// sans s'éloigner de plus de LAISSE px de leur ronde, y retournent quand il part, et le poursuivent quand le cristal est
+// pris. Un gardien ne vole pas de caisse et ne disparaît pas quand le joueur s'éloigne.
 // Caisses surprises : toutes pareilles, posées autour du joueur, parfois près de la lave (elle les
 // brûle). On roule dessus pour découvrir le contenu : obus, mines, cœur ou recharge complète, au hasard
 // mais surtout ce qui manque (2 vies ou moins : un cœur une fois sur deux). Un ennemi qui roule sur une
@@ -23,7 +26,7 @@ namespace aventure {
 constexpr int OBUS_MAX = arenecombat::OBUS_PAR_MANCHE, MINES_MAX = arenecombat::MINES_PAR_MANCHE;
 constexpr float RETOUR_OBUS_S = 3, RETOUR_MINE_S = 12;  // une munition de plus toutes les...
 constexpr int VIES = 5;  // du joueur
-constexpr int MAX_ENNEMIS = 4;
+constexpr int MAX_ENNEMIS = 8;  // gardiens (MAX_GARDIENS au plus) et ennemis qui arrivent
 constexpr int VIES_ENNEMI = 2;
 constexpr uint32_t CHANCE_CHASSEUR = 40;  // % des ennemis
 constexpr float ENTRE_ENNEMIS_S = 8;  // répit après une arrivée ou un ennemi semé (exploration : plus long que LAVE RUSH)
@@ -57,6 +60,10 @@ struct Ennemi {
   float distance = 0;          // chenilles
   bool voleur = false;         // porte une caisse
   bool chasseur = false;       // va chercher les caisses (sans tirer) jusqu'à en avoir une
+  bool gardien = false;        // fait sa ronde autour du cristal
+  bool alerte = false;         // gardien qui a repéré le joueur
+  uint8_t versRonde = 0;       // prochain bout de sa ronde
+  float rx[2] = {}, ry[2] = {};
 };
 
 class Combat {
@@ -68,6 +75,16 @@ class Combat {
     yPaix_ = y;
     rPaix_ = rayon;
   }
+  // Zone du cristal, interdite aux ennemis qui ne sont pas gardiens (rayon 0 : aucune). poursuite : le cristal est
+  // pris, les gardiens quittent leur poste
+  void zone(float x, float y, float rayon) {
+    xZone_ = x;
+    yZone_ = y;
+    rZone_ = rayon;
+  }
+  void poursuite() { poursuite_ = true; }
+  void ajouterGardien(float x0, float y0, float x1, float y1);  // et sa ronde, de (x0, y0) à (x1, y1)
+  int nbGardiens() const;
   bool manque() const { return obus_ < OBUS_MAX || mines_ < MINES_MAX; }
   void recharger() {
     obus_ = OBUS_MAX;
@@ -76,7 +93,7 @@ class Combat {
 
   bool tirer(const pixelroad::Voiture& joueur);  // false : plus de munitions ou trop tôt
   bool poser(const pixelroad::Voiture& joueur, Decor& decor, const Lave& lave);
-  // voulus : ennemis présents à la fois (MAX_ENNEMIS au plus) ; difficulte : 0 à 1 (vitesse et tirs des ennemis) ;
+  // voulus : ennemis présents à la fois, sans compter les gardiens ; difficulte : 0 à 1 (vitesse et tirs des ennemis) ;
   // intouchable : le joueur vient d'être touché. Résultat dans evenements()
   void actualiser(float dt, const pixelroad::Monde& monde, Decor& decor, const Lave& lave,
                   const pixelroad::Voiture& joueur, int vies, int voulus, float difficulte, bool intouchable);
@@ -166,6 +183,9 @@ class Combat {
   float recharge_ = 0, rechargeMine_ = 0, retourObus_ = 0, retourMine_ = 0;
   float avantEnnemi_ = 0;
   float xPaix_ = 0, yPaix_ = 0, rPaix_ = 0;
+  float xZone_ = 0, yZone_ = 0, rZone_ = 0;
+  bool poursuite_ = false;
+  bool interdit(const Ennemi& e, float x, float y) const;
   bool enPaix(float x, float y) const;
   int tourDeDecider_ = 0;  // un ennemi réfléchit par image
   uint16_t evenements_ = 0;

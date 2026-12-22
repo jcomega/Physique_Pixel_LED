@@ -7,17 +7,18 @@
 #include <cmath>
 #include <cstring>
 
+#include "aventure_parcours.h"
+
 namespace aventure {
 
 namespace {
 // Du réveil à la force maximale
-constexpr float FOYER_S0 = 0.5f, FOYER_S1 = 0.2f;        // secondes entre deux foyers
-constexpr float AVANCE0 = 20, AVANCE1 = 60;              // % de chance par pas de gagner une voisine
+constexpr float FOYER_S0 = 0.9f, FOYER_S1 = 0.3f;        // secondes entre deux foyers
+constexpr float AVANCE0 = 4, AVANCE1 = 40;              // % de chance par pas de gagner une voisine
 constexpr float ANNONCE_S0 = 0.8f, ANNONCE_S1 = 0.4f;    // durée de l'annonce d'une case voisine
 constexpr float ANNONCE_FOYER_S = 0.9f;
 constexpr float REPIT_S = 0.5f;                          // après la prise du cristal, avant le premier foyer
 constexpr uint32_t REFROIDIT = 12;                       // % des cases qui s'éteignent à chaque pas
-constexpr float POSE_ANNEAU = 190, OUBLI_ANNEAU = 205;   // px : anneau entier dans la fenêtre, loin de l'écran
 float entre(float a, float b, float t) { return a + (b - a) * t; }
 }  // namespace
 
@@ -104,12 +105,13 @@ bool Lave::dansZone(int32_t i, int32_t j) const {
   return hypotf((i + 0.5f) * TAILLE_LAVE - sx_, (j + 0.5f) * TAILLE_LAVE - sy_) < RAYON_ZONE;
 }
 
-void Lave::garder(float sx, float sy) {
+void Lave::garder(float sx, float sy, const Parcours& parcours) {
   memset(cases_, RIEN, sizeof(cases_));
   mode_ = ModeLave::GARDE;
   sx_ = sx;
   sy_ = sy;
-  anneauPose_ = false;
+  parcours_ = &parcours;
+  poserMurs();
 }
 
 void Lave::eveiller() {
@@ -120,19 +122,11 @@ void Lave::eveiller() {
 
 void Lave::eteindre() { mode_ = ModeLave::ETEINTE; }
 
-// Une case touchée par une route reste libre : c'est le passage
-void Lave::poserAnneau(const pixelroad::Monde& monde) {
-  const int32_t r = (int32_t)(ANNEAU_MAX_PX / TAILLE_LAVE) + 1, ci = caseDe(sx_), cj = caseDe(sy_);
-  for (int32_t j = cj - r; j <= cj + r; j++)
-    for (int32_t i = ci - r; i <= ci + r; i++) {
-      const float d = hypotf((i + 0.5f) * TAILLE_LAVE - sx_, (j + 0.5f) * TAILLE_LAVE - sy_);
-      if (d < ANNEAU_MIN || d > ANNEAU_MAX_PX || !dedans(i, j)) continue;
-      bool route = false;
-      for (int k = 0; k < 9 && !route; k++)
-        route = estRoute(monde.sol((i + 0.1f + 0.4f * (k % 3)) * TAILLE_LAVE, (j + 0.1f + 0.4f * (k / 3)) * TAILLE_LAVE));
-      if (!route && terreFerme(monde, i, j)) cases_[place(i, j)] = BRULANTE;
-    }
-  anneauPose_ = true;
+// Ceux qui sont dans la fenêtre
+void Lave::poserMurs() {
+  for (int j = 0; j < PARCOURS_N; j++)
+    for (int i = 0; i < PARCOURS_N; i++)
+      if (parcours_->murs[j] >> i & 1) poser(parcours_->i0 + i, parcours_->j0 + j, BRULANTE);
 }
 
 void Lave::refroidir() {
@@ -172,12 +166,11 @@ void Lave::pas(const pixelroad::Monde& monde, float t) {
 }
 
 void Lave::actualiser(float dt, const pixelroad::Monde& monde, float x, float y, float vx, float vy) {
+  const int32_t i0 = i0_, j0 = j0_;
   deplacer(caseDe(x) - N / 2, caseDe(y) - N / 2);
   if (mode_ == ModeLave::CALME) return;
   if (mode_ == ModeLave::GARDE) {
-    const float d = hypotf(x - sx_, y - sy_);
-    if (d > OUBLI_ANNEAU) anneauPose_ = false;
-    else if (d < POSE_ANNEAU && !anneauPose_) poserAnneau(monde);
+    if (i0 != i0_ || j0 != j0_) poserMurs();
     return;
   }
   const float t = eveil_ < DUREE_MONTEE_S ? eveil_ / DUREE_MONTEE_S : 1;

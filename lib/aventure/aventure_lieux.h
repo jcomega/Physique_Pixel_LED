@@ -1,17 +1,20 @@
 #pragma once
 // AVENTURE : où sont cachés les cristaux (C++ pur, sans allocation, testé en native).
-// Un cristal est au milieu d'une petite route (jamais une grande route ni un pont), dans une zone de 200 px de sa
+// Un cristal par région, à ENTRE_CRISTAUX px au moins les uns des autres. Il est au milieu d'une petite route (jamais une grande route ni un pont), dans une zone de 200 px de sa
 // région (HORS_REGION points d'une autre tolérés au bord), sans beaucoup d'eau tout près, à DISTANCE_MIN px au moins
 // de la base, avec un parcours qui permet de l'atteindre (aventure_parcours.h). Même graine = même lieu : rien à
 // sauvegarder.
-// La recherche regarde les cases du monde par anneaux de plus en plus grands, une case par avancer() (long sur l'ESP32).
+// La recherche regarde les cases du monde par anneaux de plus en plus grands autour de la base, une case par avancer() (long sur l'ESP32).
 #include "aventure_parcours.h"
 #include "monde.h"
 
 namespace aventure {
 
 constexpr float DISTANCE_MIN = 500;  // px : une dizaine de secondes de route au moins
-constexpr int32_t ANNEAU_MAX = 60;   // cases (3840 px)
+constexpr float ENTRE_CRISTAUX = 500;  // px : deux parcours ne sont jamais visibles ensemble
+constexpr int NB_REGIONS = 6;
+constexpr uint8_t TOUTES_LES_REGIONS = 0x3F;
+constexpr int32_t ANNEAU_MAX = 36;   // cases (2300 px, 3250 en diagonale) : au-delà, trop loin pour jouer
 constexpr int HORS_REGION = 6;       // points sur 48
 
 struct Lieu {
@@ -22,15 +25,18 @@ struct Lieu {
 
 class RechercheLieu {
  public:
-  void commencer(const pixelroad::Monde& monde, pixelroad::Region region, float x0, float y0);
+  // voulues : un bit par région, dans l'ordre de pixelroad::Region
+  void commencer(const pixelroad::Monde& monde, float x0, float y0, uint8_t voulues = TOUTES_LES_REGIONS);
   bool avancer();  // true : il reste à chercher
-  bool terminer() {  // cherche jusqu'au bout ; false : aucun lieu
+  bool terminer() {  // cherche jusqu'au bout ; false : il manque un lieu
     while (avancer()) {
     }
-    return trouve_;
+    return trouve();
   }
-  bool trouve() const { return trouve_; }
-  const Lieu& lieu() const { return lieu_; }
+  bool trouve() const { return monde_ && manquent_ == 0; }  // tous
+  uint8_t manquent() const { return manquent_; }
+  const Lieu& lieu(pixelroad::Region r = pixelroad::Region::CAMPAGNE) const { return lieux_[(int)r]; }
+  const Lieu* lieux() const { return lieux_; }  // un par région, dans l'ordre
 
  private:
   bool examiner(int32_t i, int32_t j, pixelroad::Axe axe);
@@ -38,8 +44,9 @@ class RechercheLieu {
   const pixelroad::Monde* monde_ = nullptr;
   float x0_ = 0, y0_ = 0;
   int32_t anneau_ = 0, rang_ = 0;  // rang_ : case de l'anneau
-  bool trouve_ = false;
-  Lieu lieu_;
+  uint8_t voulues_ = 0, manquent_ = 0;
+  Lieu lieux_[NB_REGIONS];
+  Atelier atelier_;
 };
 
 }  // namespace aventure

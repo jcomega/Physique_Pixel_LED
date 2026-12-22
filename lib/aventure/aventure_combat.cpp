@@ -82,11 +82,22 @@ int Combat::nbGardiens() const {
   return n;
 }
 
-void Combat::ajouterGardien(float x0, float y0, float x1, float y1) {
+uint8_t Combat::retirerGardiens() {
+  uint8_t restants = 0;
+  for (auto& e : ennemis_)
+    if (e.actif && e.gardien) {
+      restants |= 1 << e.numero;
+      e.actif = false;
+    }
+  return restants;
+}
+
+void Combat::ajouterGardien(int numero, float x0, float y0, float x1, float y1) {
   for (auto& e : ennemis_) {
     if (e.actif) continue;
     ajouterEnnemi(x0, y0, capVers(x1 - x0, y1 - y0));  // prend cette place, la première libre
     e.gardien = true;
+    e.numero = numero;
     e.versRonde = 1;
     e.rx[0] = x0;
     e.ry[0] = y0;
@@ -147,36 +158,36 @@ Contenu Combat::tirerContenu(int vies) {
     if (s < CHANCE_MEGA) return Contenu::MEGA;
     if (s < CHANCE_MEGA + CHANCE_RAFALE) return Contenu::RAFALE;
   }
-  const uint32_t coeur = vies <= 2 ? 50 : vies < VIES ? 25 : 0;
+  const uint32_t coeur = vies <= 2 ? 50 : vies < limites_.vies ? 25 : 0;
   uint32_t h = hasard(100);
   if (h < coeur) return Contenu::COEUR;
   if (h >= 90) return Contenu::RECHARGE;
-  const uint32_t obus = 1 + 3 * (OBUS_MAX - obus_), mines = 1 + 2 * (MINES_MAX - mines_);
+  const uint32_t obus = 1 + 3 * (limites_.obus - obus_), mines = 1 + 2 * (limites_.mines - mines_);
   return hasard(obus + mines) < obus ? Contenu::OBUS : Contenu::MINES;
 }
 
 void Combat::ouvrir(Contenu c, int vies) {
-  const bool plein = obus_ >= OBUS_MAX && mines_ >= MINES_MAX;
+  const bool plein = obus_ >= limites_.obus && mines_ >= limites_.mines;
   const bool speciale = c == Contenu::MEGA || c == Contenu::RAFALE;
-  if ((c == Contenu::COEUR && vies >= VIES) || (speciale && (mega_ || rafale_))) c = Contenu::OBUS;
-  if (c != Contenu::COEUR && c != Contenu::MEGA && c != Contenu::RAFALE && c != Contenu::SUPER && plein) c = vies < VIES ? Contenu::COEUR : Contenu::POINTS;
-  if (c == Contenu::OBUS && obus_ >= OBUS_MAX) c = Contenu::MINES;
-  else if (c == Contenu::MINES && mines_ >= MINES_MAX) c = Contenu::OBUS;
+  if ((c == Contenu::COEUR && vies >= limites_.vies) || (speciale && (mega_ || rafale_))) c = Contenu::OBUS;
+  if (c != Contenu::COEUR && c != Contenu::MEGA && c != Contenu::RAFALE && c != Contenu::SUPER && plein) c = vies < limites_.vies ? Contenu::COEUR : Contenu::POINTS;
+  if (c == Contenu::OBUS && obus_ >= limites_.obus) c = Contenu::MINES;
+  else if (c == Contenu::MINES && mines_ >= limites_.mines) c = Contenu::OBUS;
   auto ajouter = [](int& n, int plus, int max) { n = n + plus > max ? max : n + plus; };
   switch (c) {
-    case Contenu::OBUS: ajouter(obus_, CAISSE_OBUS, OBUS_MAX); break;
-    case Contenu::MINES: ajouter(mines_, CAISSE_MINES, MINES_MAX); break;
+    case Contenu::OBUS: ajouter(obus_, CAISSE_OBUS, limites_.obus); break;
+    case Contenu::MINES: ajouter(mines_, CAISSE_MINES, limites_.mines); break;
     case Contenu::RECHARGE:
-      obus_ = OBUS_MAX;
-      mines_ = MINES_MAX;
+      obus_ = limites_.obus;
+      mines_ = limites_.mines;
       break;
     case Contenu::COEUR: evenements_ |= EVT_COEUR; break;
     case Contenu::POINTS: points_ += CAISSE_POINTS; break;
     case Contenu::MEGA: mega_ = true; break;
     case Contenu::RAFALE: rafale_ = true; break;
     case Contenu::SUPER:
-      obus_ = OBUS_MAX;
-      mines_ = MINES_MAX;
+      obus_ = limites_.obus;
+      mines_ = limites_.mines;
       evenements_ |= EVT_COEUR;
       if (!mega_ && !rafale_) (hasard(2) ? mega_ : rafale_) = true;
       break;
@@ -461,8 +472,8 @@ void Combat::actualiser(float dt, const Monde& monde, Decor& decor, const Lave& 
       n++;
     }
   };
-  revenir(obus_, OBUS_MAX, retourObus_, RETOUR_OBUS_S);
-  revenir(mines_, MINES_MAX, retourMine_, RETOUR_MINE_S);
+  revenir(obus_, limites_.obus, retourObus_, limites_.retourObus);
+  revenir(mines_, limites_.mines, retourMine_, RETOUR_MINE_S);
 
   if (enRafale() && (avantCoup_ -= dt) <= 0) {
     avantCoup_ += PERIODE_RAFALE_S;
@@ -570,7 +581,7 @@ void Combat::actualiser(float dt, const Monde& monde, Decor& decor, const Lave& 
 
   avantCaisse_ -= dt;
   // Nouvelle caisse seulement s'il manque quelque chose au joueur (sinon elle ne donnait que des points)
-  const bool manque = obus_ < OBUS_MAX || mines_ < MINES_MAX || vies < VIES;
+  const bool manque = obus_ < limites_.obus || mines_ < limites_.mines || vies < limites_.vies;
   if (avantCaisse_ <= 0 && manque && nbCaisses() < MAX_CAISSES) placerCaisse(decor, lave, j);
   for (auto& c : caisses_) {
     if (!c.actif) continue;

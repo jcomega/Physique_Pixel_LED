@@ -7,12 +7,15 @@
 //             reste réveillée dans la zone jusque-là : y retourner est dangereux. Près de la base : pas d'ennemi,
 //             tank intouchable, vies et munitions rechargées au point de dépôt.
 //             Dans la lave : un point de vie tout de suite, puis un
-//             toutes les BRULURE_S, et le tank avance moins vite. Plus de vie = fini.
+//             de temps en temps, et le tank avance moins vite. Plus de vie = fini.
 //             Armes, ennemis, cœurs à ramasser : combat.h ; un obus ou une mine ennemis = une vie,
 //             puis intouchable INTOUCHABLE_S (pas contre la lave).
 //   FINI    : plus de vie ; repartir() ramène à la base, vies pleines. Un cristal porté est tombé là où le tank a été
 //             détruit (à aller rechercher) ; dans la zone de lave, il est revenu à sa place.
-//   GAGNEE  : cristal déposé à la base.
+//   GAGNEE  : cristal déposé à la base : le tank est amélioré (aventure_quete.h). continuer() repart chercher les autres.
+// Un seul lieu est actif à la fois (murs, lave et gardiens) : celui du cristal manquant le plus proche du tank. Les lieux
+// sont trop éloignés pour en voir deux ensemble. On ne porte qu'un cristal ; en prendre un autre quand le premier est
+// tombé renvoie celui-ci à sa place. Gardiens détruits : partis jusqu'à la prochaine défaite.
 // Le tank pivote sur place et sa collision est un disque : tourner ne le bloque jamais. Il glisse le
 // long de l'eau et du décor. Hors route, il ralentit peu. Un objet pris par la lave a brûlé : on passe.
 // Les tanks (joueur et ennemis) roulent sur les cactus et les écrasent : un obus passe alors dessus.
@@ -21,11 +24,11 @@
 #include "aventure_decor.h"
 #include "aventure_lave.h"
 #include "aventure_lieux.h"
+#include "aventure_quete.h"
 #include "voiture.h"
 
 namespace aventure {
 
-constexpr float BRULURE_S = 0.9f;
 constexpr float INTOUCHABLE_S = 2.5f;
 constexpr float PREMIER_ENNEMI_S = 12;        // tranquille après chaque départ de la base
 constexpr float RAYON_GARDE = 125;            // px autour du cristal : seulement ses gardiens
@@ -57,7 +60,11 @@ enum Evenement : uint8_t {
 class Partie {
  public:
   // Le monde doit rester valable pendant toute la partie
+  // lieux : un par région (nb au plus NB_CRISTAUX), à garder valables aussi ; gagnes : un bit par région
+  void commencer(const pixelroad::Monde& monde, uint32_t graine, const Lieu* lieux, int nb, uint8_t gagnes, const Base& base);
+  // Un seul cristal, avec ce nombre de gardiens (tests)
   void commencer(const pixelroad::Monde& monde, uint32_t graine, const Lieu& cristal, const Base& base, int nbGardiens = 0);
+  void continuer();  // après GAGNEE
   void repartir();  // de la base
   void actualiser(float dt, const pixelroad::Commande& commande);
 
@@ -65,9 +72,15 @@ class Partie {
   const pixelroad::Voiture& tank() const { return tank_; }
   const Lave& lave() const { return lave_; }
   int vies() const { return vies_; }
+  uint8_t gagnes() const { return gagnes_; }
+  int nbLieux() const { return nb_; }
+  const Lieu& lieu(int k) const { return lieux_[k]; }
+  // Le cristal k est à sa place, à prendre
+  bool enPlace(int k) const { return !(gagnes_ >> (int)lieux_[k].region & 1) && k != sorti_; }
   float duree() const { return duree_; }  // s de jeu, retours compris
   const Base& base() const { return base_; }
-  const Lieu& cristal() const { return cristal_; }  // là où il est (porté : sa place d'origine)
+  // Le but : cristal porté (sa place d'origine) ou tombé (là où il est), sinon le plus proche
+  const Lieu& cristal() const { return cristal_; }
   EtatCristal etatCristal() const { return etatCristal_; }
   bool cristalPorte() const { return etatCristal_ == EtatCristal::PORTE; }
   float distanceCristal() const;            // px, du tank à cristal()
@@ -82,7 +95,7 @@ class Partie {
   bool clignote() const {  // vient de perdre une vie ou d'être remis sur la route
     return depuisCoup_ < INTOUCHABLE_S || depuisBrulure_ < 0.5f || depuisDepannage_ < 1;
   }
-  bool enFuite() const { return cristalPorte() && dansZone(); }  // avec le cristal, dans la zone de la lave
+  bool enFuite() const { return cristalPorte() && actif_ == sorti_ && dansZone(); }  // avec le cristal, dans la zone de la lave
   bool dansLaLave() const { return dansLaLave_; }
   pixelroad::Sol sol() const { return sol_; }
   uint8_t evenements() const { return evenements_; }
@@ -101,7 +114,9 @@ class Partie {
  private:
   void perdreVie();
   void ecraser(float x, float y);
-  bool dansZone() const;  // du cristal, à son lieu d'origine
+  bool dansZone() const;  // du lieu actif
+  void choisirLieu();      // le plus proche
+  void activer(int k);
   bool memeCote(float x, float y) const;  // pas de lave entre le tank et ce point
   bool sur(float x, float y, int marge);  // libre, à plus de marge cases de la lave, loin des ennemis
   void pas(const pixelroad::Commande& c);
@@ -122,12 +137,20 @@ class Partie {
   bool contactConnu_ = false;
   bool dansLaLave_ = false;
   uint8_t evenements_ = 0;
-  Lieu cristal_, place_;  // place_ : son lieu d'origine
+  const Lieu* lieux_ = nullptr;
+  int nb_ = 0;
+  Lieu unique_;             // tests
+  uint8_t gagnes_ = 0;
+  int actif_ = -1;          // lieu actif
+  int sorti_ = -1;          // celui du cristal porté ou tombé
+  bool horsZone_ = false;   // de la lave, avec le cristal
+  uint8_t gardiens_[NB_CRISTAUX] = {};  // encore là, un bit chacun
+  Ameliorations ameliorations_;
+  Lieu cristal_;
   Base base_;
   EtatCristal etatCristal_ = EtatCristal::EN_PLACE;
   uint32_t graine_ = 0;
-  int nbGardiens_ = 0;
-  bool sorti_ = false;  // de la zone, avec le cristal
+  int nbGardiens_ = -1;  // tests ; -1 : selon les cristaux gagnés
   int retours_ = 0;
   float depuisDepart_ = 0;  // de la base
   static constexpr int MAX_ECRASES_IMAGE = 8;

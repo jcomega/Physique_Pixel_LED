@@ -20,7 +20,7 @@ struct Point {
 struct Parcours {
   int32_t i0 = 0, j0 = 0;           // case de lave du coin
   uint32_t murs[PARCOURS_N] = {};   // un bit par case, une ligne par entier ; tout à 0 : pas de parcours
-  int longueur = 0;                 // cases, du cristal à la sortie
+  int longueur = 0;                 // px, du cristal à la sortie
   Point postes[MAX_GARDIENS][2];    // ronde de chaque gardien, entre deux points du chemin ; les plus importants d'abord
   bool mur(int32_t i, int32_t j) const {
     i -= i0;
@@ -29,7 +29,15 @@ struct Parcours {
   }
 };
 
-// Autour du cristal en (x, y). ~200 ms sur l'ESP32. false : aucune forme ne convient ici
-bool preparerParcours(const pixelroad::Monde& monde, float x, float y, Parcours& parcours);
+// Mémoire de travail (~13 Ko : trop pour la pile)
+struct Atelier {
+  static constexpr int M = 2 * PARCOURS_N + 1;  // points tous les 4 px
+  uint64_t eau[M], libre[M];
+  uint8_t cote[M][M];
+  uint16_t file[M * M];
+};
+
+// Autour du cristal en (x, y). Quelques centaines de ms sur l'ESP32. false : aucune forme ne convient ici
+bool preparerParcours(const pixelroad::Monde& monde, float x, float y, Parcours& parcours, Atelier& atelier);
 
 }  // namespace aventure

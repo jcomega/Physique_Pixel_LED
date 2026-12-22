@@ -1,17 +1,19 @@
 #pragma once
 // Jeu « AVENTURE » (étape 18 du PLAN) : explorer le monde de Pixel Road en tank et le sauver d'un volcan.
 // Copie de LAVE RUSH (src/jeux/laverush) à l'origine ; règles dans lib/aventure.
-// Étape B : un seul cristal, dans la campagne.
-//   1. Attente (nouveau monde en fond) : Valider = jouer ; celui qui valide conduit (pilote_).
-//   2. Course : on part de la base, un petit château. La flèche mène au cristal, gardé par la lave (les routes
-//      restent libres). Le prendre réveille la lave : s'enfuir, puis le ramener à la base (la flèche la montre).
+// Six cristaux, un par région, à ramener un par un ; chacun améliore le tank (lib/aventure/aventure_quete.h). La partie
+// est sauvegardée à chaque cristal gagné (memoire_aventure.h).
+//   1. Attente : continuer l'aventure sauvegardée ou en commencer une autre (▲ ▼, à confirmer), Valider = jouer ; celui
+//      qui valide conduit (pilote_). Préparation : fin de la recherche des six lieux (quelques secondes).
+//   2. Course : on part de la base, un petit château. La flèche mène au cristal manquant le plus proche, au bout
+//      d'un parcours entre des murs de lave. Le prendre réveille la lave : s'enfuir, puis le ramener à la base (la flèche la montre).
 //      La base recharge vies et munitions, et les ennemis n'y entrent pas.
 //      Télécommande : joystick gauche vertical = avancer et reculer, droit horizontal = tourner (le tank pivote
 //      sur place), levier vers le haut = obus, vers le bas = mine ; téléphone : flèches gardées enfoncées,
 //      Valider = obus, dé = mine. Coincé : bouton de la télécommande, tape sur le plateau ou BOOT.
 //      Caisses surprises et tanks ennemis comme dans LAVE RUSH.
 //   3. Plus de vies : 2,5 s puis retour à la base, 5 vies ; un cristal porté est tombé en route (voir partie.h).
-//   4. Cristal déposé : Valider = nouveau monde.
+//   4. Cristal déposé : Valider = repartir chercher les autres. Les six : fin (le volcan viendra à l'étape E).
 // Pilote déconnecté = pause ; il revient, ou un autre valide et prend sa place.
 // Sans téléphone ni télécommande (BOOT) : à l'inclinaison, le tank va vers le côté le plus bas.
 // Image entière préparée en mémoire puis envoyée (pleinEcran()). Mesures sur le port série toutes les 2 s.
@@ -20,6 +22,7 @@
 #include "effets.h"
 #include "jeu.h"
 #include "aventure_partie.h"
+#include "aventure_quete.h"
 #include "synthese.h"
 #include "telecommande.h"
 #include "toile.h"
@@ -37,11 +40,16 @@ class JeuAventure : public noyau::Jeu {
   bool pleinEcran() const override { return true; }
 
  private:
-  enum class Phase : uint8_t { Attente, Course, Pause, Perdu, Gagne };
+  enum class Phase : uint8_t { Attente, Confirmer, Preparation, Course, Pause, Perdu, Gagne, Fini };
   static constexpr uint8_t MAX_JOUEURS = noyau::Reseau::MAX_JOUEURS;
 
-  void nouveauMonde();
-  void chercherCristal(uint32_t budgetUs);  // un peu à chaque image pendant l'attente
+  void accueil();
+  void nouveauMonde(uint32_t graine, uint8_t cristaux);
+  void chercherLieux(uint32_t budgetUs);  // un peu à chaque image
+  void preparer(uint8_t pilote);          // finit la recherche, puis commence
+  void gagner();                          // cristal déposé : sauvegarde
+  void suivreRegion(float dt);            // nom de la région en y entrant
+  bool enTour() const { return phase_ >= Phase::Course; }
   void preparerDepart();
   void commencer(uint8_t pilote);
   void lancerSons();  // moteur et lave, en boucle
@@ -79,6 +87,11 @@ class JeuAventure : public noyau::Jeu {
   float temps_ = 0;        // secondes depuis le début (animations)
   float chenilles_ = 0;    // px parcourus (dessin des chenilles)
   uint32_t graine_ = 0;
+  uint8_t cristaux_ = 0;   // gagnés, un bit par région
+  aventure::Sauvegarde sauvegarde_;
+  bool nouvelle_ = false;  // choix de l'accueil
+  int region_ = -1, regionVue_ = -1;
+  float depuisRegion_ = 0, nomRegion_ = 0;  // s
 
   Phase phase_ = Phase::Attente;
   uint8_t pilote_ = 0;  // numéro du joueur (0 = sans téléphone)

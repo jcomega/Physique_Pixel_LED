@@ -26,6 +26,11 @@ namespace aventure {
 constexpr int OBUS_MAX = arenecombat::OBUS_PAR_MANCHE, MINES_MAX = arenecombat::MINES_PAR_MANCHE;
 constexpr float RETOUR_OBUS_S = 3, RETOUR_MINE_S = 12;  // une munition de plus toutes les...
 constexpr int VIES = 5;  // du joueur
+constexpr int OBUS_MAX_AMELIORE = OBUS_MAX + 2, MINES_MAX_AMELIORE = MINES_MAX + 2;
+struct Limites {  // du joueur ; augmentées par les cristaux gagnés (aventure_quete.h)
+  int vies = VIES, obus = OBUS_MAX, mines = MINES_MAX;
+  float retourObus = RETOUR_OBUS_S;
+};
 constexpr int MAX_ENNEMIS = 8;  // gardiens (MAX_GARDIENS au plus) et ennemis qui arrivent
 constexpr int VIES_ENNEMI = 2;
 constexpr uint32_t CHANCE_CHASSEUR = 40;  // % des ennemis
@@ -62,6 +67,7 @@ struct Ennemi {
   bool chasseur = false;       // va chercher les caisses (sans tirer) jusqu'à en avoir une
   bool gardien = false;        // fait sa ronde autour du cristal
   bool alerte = false;         // gardien qui a repéré le joueur
+  uint8_t numero = 0;          // du gardien, dans son parcours
   uint8_t versRonde = 0;       // prochain bout de sa ronde
   float rx[2] = {}, ry[2] = {};
 };
@@ -82,13 +88,19 @@ class Combat {
     yZone_ = y;
     rZone_ = rayon;
   }
-  void poursuite() { poursuite_ = true; }
-  void ajouterGardien(float x0, float y0, float x1, float y1);  // et sa ronde, de (x0, y0) à (x1, y1)
+  void poursuite(bool active) { poursuite_ = active; }
+  void ajouterGardien(int numero, float x0, float y0, float x1, float y1);  // et sa ronde, de (x0, y0) à (x1, y1)
+  uint8_t retirerGardiens();  // un bit par gardien encore là
+  void limites(const Limites& l) {  // munitions pleines. Après commencer()
+    limites_ = l;
+    recharger();
+  }
+  const Limites& limites() const { return limites_; }
   int nbGardiens() const;
-  bool manque() const { return obus_ < OBUS_MAX || mines_ < MINES_MAX; }
+  bool manque() const { return obus_ < limites_.obus || mines_ < limites_.mines; }
   void recharger() {
-    obus_ = OBUS_MAX;
-    mines_ = MINES_MAX;
+    obus_ = limites_.obus;
+    mines_ = limites_.mines;
   }
 
   bool tirer(const pixelroad::Voiture& joueur);  // false : plus de munitions ou trop tôt
@@ -167,7 +179,8 @@ class Combat {
   void conduire(Ennemi& e, float dt, const pixelroad::Monde& monde, Decor& decor, const Lave& lave,
                 const pixelroad::Voiture& j, float difficulte);
 
-  static constexpr int MAX_OBUS = 28, MAX_MINES = MINES_MAX + 3, MAX_EXPLOSIONS = 14, MAX_COEURS = 3;
+  static constexpr int MAX_OBUS = 28, MAX_MINES = MINES_MAX_AMELIORE + 3, MAX_EXPLOSIONS = 14, MAX_COEURS = 3;
+  Limites limites_;
   Ennemi ennemis_[MAX_ENNEMIS];
   Obus tirs_[MAX_OBUS] = {};
   Mine posees_[MAX_MINES] = {};

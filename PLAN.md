@@ -943,7 +943,7 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
       2000 px du départ dans tous les mondes ; plus de 99 % de la terre ferme est reliée au départ
       (20 mondes, sans compter le décor). Mais la zone la plus proche de chaque type est souvent
       à 260-540 px, soit 5 à 10 s de route : trop court pour une aventure. Les cristaux seront donc placés
-      à 500 px au moins du départ et à 400 px au moins les uns des autres (à vérifier en simulation).
+      à 500 px au moins du départ et à 500 px au moins les uns des autres (vérifié en simulation).
     - **Technique** :
       - `src/jeux/laverush/` copié en `src/jeux/aventure/`, `lib/laverush/` en `lib/aventure/` (namespace aventure),
         sans le record. Fichiers renommés `aventure_….h/.cpp` : deux `lave.h` dans deux bibliothèques se
@@ -967,16 +967,23 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
       - B2. Le château et le retour du cristal à la base. ✅ 2026-12-22, essayé sur la table : cristal pris à 32 s, sorti de
         la lave à 40 s avec 2 vies, déposé à 80 s ; 28 à 49 images/s. Château placé par le programme près du départ (208 px
         en médiane, 624 au plus, toujours une place sur 200 mondes, parvis agrandi à l'étape B3).
-      - B3. La zone de 200 px, le parcours de lave et les gardiens (2 pour ce premier cristal). Codé le 2026-12-22, pas
-        encore essayé sur la table. Zone : 6 points sur 48 d'un autre biome tolérés (sans tolérance, pas de forêt dans
+      - B3. La zone de 200 px, le parcours de lave et les gardiens (2 pour ce premier cristal). ✅ 2026-12-22, essayé
+        sur la table : 1er essai perdu dans la lave (cristal pris à 71 s, 4 brûlures de suite), 2e réussi (pris à 109 s,
+        sorti à 117 s avec 2 vies, déposé à 190 s) ; 36 images/s en médiane. Zone : 6 points sur 48 d'un autre biome tolérés (sans tolérance, pas de forêt dans
         53 mondes sur 200). Parcours (aventure_parcours.h) : deux murs ronds ou carrés à 38 et 88 px du cristal, une
         ouverture chacun presque à l'opposé, une cloison qui oblige à faire le tour ; environ 400 px à rouler. Gardiens
         couleur acier : ronde, attaque à 72 px, retour à leur poste. Demandé en plus par l'utilisateur : la lave reste
         réveillée dans la zone jusqu'au dépôt du cristal (elle s'éteignait dès la sortie).
         Simulé sur 200 mondes : base et cristal toujours reliés. Fuite d'un robot parfait parti avec 5 vies, sans
-        tirer : 188 réussites avec 2 gardiens (6,5 s, 1 à 2 vies perdues), 169 avec 6. À mesurer sur la table : vitesse
-        et durée de la recherche du cristal.
-      - C. Les six cristaux, les améliorations, la sauvegarde, l'accueil. Test : couper le courant et reprendre.
+        tirer : 188 réussites avec 2 gardiens (6,5 s, 1 à 2 vies perdues), 169 avec 6. Une recherche
+        de cristal a pris 1,2 s d'un coup au lancement.
+      - C. Les six cristaux, les améliorations, la sauvegarde, l'accueil. Codé le 2026-12-22, pas encore essayé sur la
+        table. Test : couper le courant et reprendre. Cristaux à 500 px au moins de la base et les uns des autres, à
+        2300 px au plus dans chaque axe ; un monde sur six n'a pas les six régions à cette portée : le jeu en tire un
+        autre. Recherche étalée derrière un écran « EXPLORATION... » (estimée à 2 à 5 s sur la carte, plus si le monde
+        est écarté). Un seul lieu actif à la fois (murs, lave, gardiens). Chemin cherché de 4 en 4 px (forêt dense).
+        Gardiens : 2, 3, 3, 4, 5, 6. Après 3 cristaux, un ennemi de plus. Sauvegarde écrite seulement quand un cristal est
+        gagné : une nouvelle aventure n'efface l'ancienne qu'à ce moment. Les six gagnés : « BRAVO ! » en attendant E.
       - D. Les dangers des zones, une ou deux zones par essai.
       - E. Le volcan et la fin.
       - F. Icône, sons, documentation.

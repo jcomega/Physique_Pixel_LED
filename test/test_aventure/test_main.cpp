@@ -25,6 +25,7 @@ void tearDown() {}
 namespace {
 Monde monde;
 Partie partie;
+Atelier atelier;
 constexpr float DT = 0.02f;
 Lieu lieuEn(float x, float y) {
   Lieu l;
@@ -51,7 +52,7 @@ void test_lave_eveillee() {
   monde.initialiser(7);
   lave.commencer(1, 0, 0);
   static Parcours parcours;
-  preparerParcours(monde, 0, 0, parcours);
+  preparerParcours(monde, 0, 0, parcours, atelier);
   lave.garder(0, 0, parcours);
   lave.actualiser(DT, monde, 0, 0, 0, 0);
   const int anneau = lave.nbBrulantes();
@@ -103,16 +104,16 @@ void test_depart_et_brulures() {
   c.volant = 1;
   partie.actualiser(DT, c);
   TEST_ASSERT_TRUE(partie.evenements() & EVT_DEPART);
-  // Dans la lave : une vie tout de suite, puis une toutes les BRULURE_S
+  // Dans la lave : une vie tout de suite, puis une toutes les ameliorations(0).brulure
   const int32_t i = Lave::caseDe(partie.tank().x), j = Lave::caseDe(partie.tank().y);
   for (int32_t dj = -1; dj <= 1; dj++)
     for (int32_t di = -1; di <= 1; di++) partie.laveModifiable().poser(i + di, j + dj, Lave::BRULANTE);
   partie.actualiser(DT, {});
   TEST_ASSERT_EQUAL(VIES - 1, partie.vies());
-  for (float t = 0; t < BRULURE_S - 0.1f; t += DT) partie.actualiser(DT, {});
+  for (float t = 0; t < ameliorations(0).brulure - 0.1f; t += DT) partie.actualiser(DT, {});
   TEST_ASSERT_EQUAL(VIES - 1, partie.vies());
   int fins = 0;
-  for (float t = 0; t < BRULURE_S * VIES; t += DT) {
+  for (float t = 0; t < ameliorations(0).brulure * VIES; t += DT) {
     partie.actualiser(DT, {});
     fins += (partie.evenements() & EVT_FIN) != 0;
   }
@@ -162,12 +163,12 @@ Base base;
 bool chercher(uint32_t graine) {
   monde.initialiser(graine);
   if (!placerBase(monde, base)) return false;
-  recherche.commencer(monde, pixelroad::Region::CAMPAGNE, base.dx, base.dy);
+  recherche.commencer(monde, base.dx, base.dy, 1);
   return recherche.terminer();
 }
 // Un tank peut aller du cristal à la base : recherche de proche en proche, tous les PAS px, décor et parcours compris
-bool atteignable(const Lieu& l) {
-  constexpr int PAS = 5, N = 500, COTE = 2 * N + 1;
+bool atteignableParPas(const Lieu& l, int PAS) {
+  const int N = 2500 / PAS, COTE = 2 * N + 1;
   static Lave lave;
   static Decor decor;
   static std::vector<uint8_t> vu;
@@ -197,6 +198,8 @@ bool atteignable(const Lieu& l) {
   }
   return false;
 }
+// Une maille de 5 px manque parfois un passage étroit : refait tous les 2 px
+bool atteignable(const Lieu& l) { return atteignableParPas(l, 5) || atteignableParPas(l, 2); }
 }  // namespace
 
 // Chaque monde a sa base (hors de l'eau, le tank y tient) et son cristal : dans la campagne, assez loin, toujours
@@ -211,7 +214,7 @@ void test_lieu_du_cristal() {
     TEST_ASSERT_TRUE(monde.region(l.x, l.y) == pixelroad::Region::CAMPAGNE);
     TEST_ASSERT_TRUE(pixelroad::estRoute(monde.sol(l.x, l.y)));
     TEST_ASSERT_TRUE_MESSAGE(atteignable(l), "cristal inaccessible");
-    TEST_ASSERT_GREATER_OR_EQUAL(18, l.parcours.longueur);
+    TEST_ASSERT_GREATER_OR_EQUAL(144, l.parcours.longueur);
     for (const auto& ronde : l.parcours.postes)
       for (const Point& p : ronde) {
         TEST_ASSERT_FALSE(l.parcours.mur(Lave::caseDe(p.x), Lave::caseDe(p.y)));
@@ -349,6 +352,139 @@ void test_gardiens() {
     TEST_ASSERT_EQUAL(MAX_GARDIENS, partie.combat().nbGardiens());
   }
   TEST_ASSERT_GREATER_THAN(20, touches);
+}
+
+// Six cristaux : un par région, assez éloignés les uns des autres, atteignables ; même graine = mêmes lieux. Quelques
+// mondes n'ont pas les six à portée : le jeu en tire un autre
+void test_six_cristaux() {
+  static RechercheLieu autre;
+  int incomplets = 0;
+  for (uint32_t g = 1; g <= 60; g++) {
+    monde.initialiser(g * 7919);
+    placerBase(monde, base);
+    recherche.commencer(monde, base.dx, base.dy);
+    if (!recherche.terminer()) {
+      incomplets++;
+      continue;
+    }
+    for (int k = 0; k < NB_CRISTAUX; k++) {
+      const Lieu& l = recherche.lieux()[k];
+      TEST_ASSERT_EQUAL(k, (int)l.region);
+      TEST_ASSERT_TRUE(monde.region(l.x, l.y) == l.region);
+      TEST_ASSERT_TRUE(hypotf(l.x - base.dx, l.y - base.dy) >= DISTANCE_MIN);
+      for (int m = 0; m < k; m++)
+        TEST_ASSERT_TRUE(hypotf(l.x - recherche.lieux()[m].x, l.y - recherche.lieux()[m].y) >= ENTRE_CRISTAUX);
+    }
+    if (g > 5) continue;
+    autre.commencer(monde, base.dx, base.dy);
+    TEST_ASSERT_TRUE(autre.terminer());
+    for (int k = 0; k < NB_CRISTAUX; k++) {
+      TEST_ASSERT_EQUAL_FLOAT(recherche.lieux()[k].x, autre.lieux()[k].x);
+      TEST_ASSERT_EQUAL_MEMORY(recherche.lieux()[k].parcours.murs, autre.lieux()[k].parcours.murs, sizeof(Parcours::murs));
+    }
+  }
+  printf("  %d mondes incomplets sur 60\n", incomplets);
+  TEST_ASSERT_LESS_THAN(20, incomplets);
+}
+
+// Toute l'aventure : le plus proche d'abord, chaque cristal ramené améliore le tank et ne revient pas
+void test_aventure_complete() {
+  for (uint32_t g = 1;; g++) {
+    TEST_ASSERT_LESS_THAN(20, g);
+    monde.initialiser(g * 7919);
+    placerBase(monde, base);
+    recherche.commencer(monde, base.dx, base.dy);
+    if (recherche.terminer()) break;
+  }
+  Commande c;
+  c.volant = 0.2f;
+  partie.commencer(monde, 3, recherche.lieux(), NB_CRISTAUX, 0, base);
+  partie.actualiser(DT, c);
+  for (int n = 0; n < NB_CRISTAUX; n++) {
+    TEST_ASSERT_EQUAL(n, nbCristaux(partie.gagnes()));
+    const Lieu l = partie.cristal();
+    float min = 1e9f;
+    for (int k = 0; k < NB_CRISTAUX; k++)
+      if (partie.enPlace(k)) min = fminf(min, hypotf(partie.lieu(k).x - base.dx, partie.lieu(k).y - base.dy));
+    TEST_ASSERT_FLOAT_WITHIN(1, min, hypotf(l.x - base.dx, l.y - base.dy));
+    TEST_ASSERT_EQUAL(gardiensPour(partie.gagnes()), partie.combat().nbGardiens());
+    partie.placer(l.x, l.y, 0);
+    partie.actualiser(DT, c);
+    TEST_ASSERT_TRUE(partie.cristalPorte());
+    partie.placer(base.dx, base.dy, 0);  // sorti, puis déposé à l'image suivante
+    for (int k = 0; k < 2 && partie.etat() == Etat::COURSE; k++) partie.actualiser(DT, c);
+    TEST_ASSERT_TRUE(partie.etat() == Etat::GAGNEE);
+    TEST_ASSERT_TRUE(partie.gagnes() >> (int)l.region & 1);
+    TEST_ASSERT_EQUAL(ameliorations(partie.gagnes()).limites.vies, partie.vies());
+    TEST_ASSERT_EQUAL(ameliorations(partie.gagnes()).limites.obus, partie.combat().obus());
+    partie.continuer();
+    partie.actualiser(DT, c);
+    TEST_ASSERT_TRUE(partie.etat() == Etat::COURSE);
+  }
+  TEST_ASSERT_EQUAL(TOUS_LES_CRISTAUX, partie.gagnes());
+  TEST_ASSERT_EQUAL(6, partie.vies());
+  for (int k = 0; k < 500; k++) partie.actualiser(DT, c);  // plus rien à chercher : ni lave ni gardien
+  TEST_ASSERT_EQUAL(0, partie.lave().nbBrulantes());
+  TEST_ASSERT_EQUAL(0, partie.combat().nbGardiens());
+}
+
+// Un gardien détruit ne revient pas quand on passe d'un lieu à l'autre, seulement après une défaite. Avec un cristal,
+// on n'en prend pas un deuxième
+void test_changement_de_lieu() {
+  Commande c;
+  c.volant = 0.2f;
+  partie.commencer(monde, 3, recherche.lieux(), NB_CRISTAUX, 0, base);  // le monde du test précédent
+  partie.actualiser(DT, c);
+  const Lieu a = partie.cristal();
+  const Lieu& b = partie.lieu(((int)a.region + 1) % NB_CRISTAUX);
+  auto aller = [&](const Lieu& l, float dx) {
+    partie.placer(l.x + dx, l.y, 0);
+    partie.actualiser(DT, c);
+  };
+  TEST_ASSERT_EQUAL(2, partie.combat().nbGardiens());
+  for (int k = 0; k < MAX_ENNEMIS && partie.combat().nbGardiens() == 2; k++) {
+    const Ennemi e = partie.combat().ennemi(k);
+    if (!e.actif) continue;
+    for (int n = 0; n < 400 && partie.combat().nbGardiens() == 2; n++) {
+      const Ennemi& m = partie.combat().ennemi(k);
+      partie.laveModifiable().poser(Lave::caseDe(m.tank.x), Lave::caseDe(m.tank.y), Lave::BRULANTE);
+      partie.placer(m.tank.x + 100, m.tank.y, 0);
+      partie.actualiser(DT, c);
+    }
+  }
+  TEST_ASSERT_EQUAL(1, partie.combat().nbGardiens());
+  aller(b, 150);
+  TEST_ASSERT_TRUE(partie.cristal().region == b.region);
+  TEST_ASSERT_EQUAL(2, partie.combat().nbGardiens());
+  aller(a, 150);
+  TEST_ASSERT_EQUAL(1, partie.combat().nbGardiens());
+  aller(a, 0);
+  TEST_ASSERT_TRUE(partie.cristalPorte());
+  aller(b, 0);
+  aller(b, 0);
+  TEST_ASSERT_TRUE(partie.cristalPorte());
+  TEST_ASSERT_TRUE(partie.cristal().region == a.region);
+  TEST_ASSERT_TRUE(partie.enPlace((int)b.region));
+  partie.repartir();  // tombé près de b
+  TEST_ASSERT_TRUE(partie.etatCristal() == EtatCristal::TOMBE);
+  TEST_ASSERT_TRUE(partie.cristal().region == a.region);
+}
+
+void test_ameliorations() {
+  TEST_ASSERT_EQUAL(VIES, ameliorations(0).limites.vies);
+  const Ameliorations a = ameliorations(TOUS_LES_CRISTAUX);
+  TEST_ASSERT_EQUAL(VIES + 1, a.limites.vies);
+  TEST_ASSERT_EQUAL(OBUS_MAX_AMELIORE, a.limites.obus);
+  TEST_ASSERT_EQUAL(MINES_MAX_AMELIORE, a.limites.mines);
+  TEST_ASSERT_TRUE(a.limites.retourObus < RETOUR_OBUS_S && a.brulure > 1 && a.vitesse > 1);
+  TEST_ASSERT_EQUAL(2, gardiensPour(0));
+  TEST_ASSERT_EQUAL(6, gardiensPour(0x1F));
+  Sauvegarde s;
+  TEST_ASSERT_FALSE(s.aContinuer());
+  s.cristaux = 5;
+  TEST_ASSERT_TRUE(s.aContinuer());
+  s.finie = 1;
+  TEST_ASSERT_FALSE(s.aContinuer());
 }
 
 // À la base : jamais d'ennemi dans la zone de paix, même s'il en arrive autour, et le joueur ne perd rien
@@ -645,7 +781,7 @@ void test_caisses() {
   for (int g = 0; g < 12; g++) {
     monde.initialiser(500 + g * 31);
     Lieu lieu = lieuEn(monde.depart().x + 70, monde.depart().y);
-    preparerParcours(monde, lieu.x, lieu.y, lieu.parcours);
+    preparerParcours(monde, lieu.x, lieu.y, lieu.parcours, atelier);
     debuter(g + 3, lieu);
     Commande cmd;
     cmd.gaz = 0.5f;
@@ -978,6 +1114,10 @@ int main() {
   RUN_TEST(test_lieu_du_cristal);
   RUN_TEST(test_murs);
   RUN_TEST(test_gardiens);
+  RUN_TEST(test_six_cristaux);
+  RUN_TEST(test_aventure_complete);
+  RUN_TEST(test_changement_de_lieu);
+  RUN_TEST(test_ameliorations);
   RUN_TEST(test_mission);
   RUN_TEST(test_base_en_paix);
   RUN_TEST(test_lave_eveillee);

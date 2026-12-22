@@ -131,7 +131,7 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   et après ; destructeur appelé à la main). Registre src/jeux/registre.cpp, un dossier par jeu src/jeux/<id>/. Le
   programme principal lit les événements et les passe au jeu (Menu = retour au menu, intercepté). Menu (lib/noyau/menu.h) :
   un jeu à la fois, nom/icône lus dans /jeux/<id>/jeu.ini et icone.raw, dernier jeu en NVS ; tous les joueurs commandent.
-  Jeux actuels : Labyrinthe, Plateau, Evasion, Pixel Road (en cours), Arene Combat, COURT-CIRCUIT, LAVE RUSH, Balles, Test (ancienne démo), Reglages (écran de réglages rangé comme un jeu). Modèle de la SD dans sdcard/, icônes PNG -> .raw avec tools/png2raw.py
+  Jeux actuels : Labyrinthe, Plateau, Evasion, Pixel Road (en cours), Arene Combat, COURT-CIRCUIT, LAVE RUSH, ASSISTANT, QUIZ, Balles, Test (ancienne démo), Reglages (écran de réglages rangé comme un jeu). Modèle de la SD dans sdcard/, icônes PNG -> .raw avec tools/png2raw.py
 - Télécommande CyberBrick (telecommande/NOTES.md, étapes 1 à 5 faites, 2 télécommandes validées) : télécommande « bête » (telecommande/pixelled.py,
   MicroPython, état brut en ESP-NOW 50 fois/s, canal 1), interprétée dans lib/telecommande (namespace telecommande,
   testée en native : flèches du joystick gauche avec hystérésis 1200/600 et X retourné, bouton = Valider au relâchement,
@@ -328,6 +328,16 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   (Melangeur::position de la voix 0, recopiée après chaque bloc) - 40 ms (tampons I2S), calculs::volumeAutour
   (40 ms) puis calculs::Bouche (0 à 3, seuils -35/-26/-19 dBFS, ouverte d'un coup, refermée d'un cran par image).
   Mesuré : ~50 images/s au repos, 44-48 pendant la voix ; une image de 64 à 152 ms à l'envoi de chaque question
+- QUIZ (assistant vocal, étape 17 de PLAN.md ; règles dans PLAN.md) : quiz parlé, 1 à 4 joueurs, questions de l'IA. Logique pure dans
+  lib/quiz (namespace quiz, testée en native : Partie = choix thème/niveau, tours chacun son tour, rienEntendu, rang ; consignes
+  de préparation, de vérification et de jugement ; lireProposees, lireVerdict). Jeu src/jeux/quiz/ : LED de l'assistant
+  (src/jeux/assistant/dessin_led.h), appels Mistral par noyau::mistral::Demande (consigne propre, texte ou voix, json, champDit,
+  repondre = false pour dire un texte tel quel, jetons, température ; tampons de texte en PSRAM, 429 réessayé 3 fois ; le mode
+  de l'assistant garde sa conversation, pas les autres). Une demande à la fois : préparation (10 questions, température 0,9), vérification
+  (température 0), question dite, jugement (voix -> JSON verdict + phrase dite, température 0,2). Rien entendu = silence du
+  détecteur OU transcription vide de Mistral (« RIEN ENTENDU ») : question redite une fois (par un appel normal) puis fausse.
+  Noms des joueurs = couleurs (ROUGE, BLEU, VERT, JAUNE), pas de prénoms. Champs JSON à rang : formats/texte.h (champTexte, champBooleen,
+  compterChamps). Les questions et verdicts sont dans le journal (« Quiz : … »). Icône dans sdcard/jeux/quiz/
 - Formats (lib/formats, namespace formats, C++ pur sans allocation, testé en native) : wav.h, melangeur.h, ini.h (LecteurIni,
   clé=valeur), niveau.h (Niveau : commentaires, en-tête largeur=… hauteur=…, puis grille texte), raw.h (images RGB565
   avec en-tête de 4 octets largeur/hauteur). Les textes sont découpés sur place : les lire avec un '\0' final

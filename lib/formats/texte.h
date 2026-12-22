@@ -31,11 +31,9 @@ inline void ajouterUtf8(char* sortie, size_t taille, size_t& n, unsigned code) {
 }
 }  // namespace detail
 
-// Valeur texte du premier champ « "nom": "…" » (échappements décodés, \uXXXX en UTF-8), coupée à
-// taille - 1 octets. false si le champ est absent ou n'est pas un texte.
-inline bool champTexte(const char* json, const char* nom, char* sortie, size_t taille) {
-  if (taille == 0) return false;
-  sortie[0] = '\0';
+namespace detail {
+// Début de la valeur du champ « "nom": … » numéro rang (0 = le premier), espaces sautés ; nullptr si absent
+inline const char* valeurChamp(const char* json, const char* nom, int rang) {
   const size_t longueur = strlen(nom);
   for (const char* p = json; (p = strchr(p, '"')) != nullptr; p++) {
     if (strncmp(p + 1, nom, longueur) != 0 || p[1 + longueur] != '"') continue;
@@ -44,28 +42,55 @@ inline bool champTexte(const char* json, const char* nom, char* sortie, size_t t
     if (*v != ':') continue;  // « nom » était une valeur
     v++;
     while (*v == ' ' || *v == '\n' || *v == '\r' || *v == '\t') v++;
-    if (*v != '"') return false;
-    size_t n = 0;
-    for (v++; *v && *v != '"'; v++) {
-      if (*v != '\\') {
-        if (n + 1 < taille) sortie[n++] = *v;
-        continue;
-      }
-      v++;
-      if (!*v) break;
-      if (*v == 'u') {
-        unsigned code = 0;
-        int i = 0;
-        for (; i < 4 && detail::chiffreHexa(v[1]) >= 0; i++) code = code * 16 + detail::chiffreHexa(*++v);
-        if (i == 4 && (code < 0xD800 || code > 0xDFFF)) detail::ajouterUtf8(sortie, taille, n, code);
-      } else if (n + 1 < taille) {
-        sortie[n++] = (*v == 'n' || *v == 't' || *v == 'r') ? ' ' : *v;
-      }
-    }
-    sortie[n] = '\0';
-    return true;
+    if (rang-- == 0) return v;
   }
-  return false;
+  return nullptr;
+}
+}  // namespace detail
+
+// Valeur texte du champ « "nom": "…" » numéro rang (0 = le premier ; listes du quiz), échappements
+// décodés, \uXXXX en UTF-8, coupée à taille - 1 octets. false si le champ est absent ou n'est pas un texte.
+inline bool champTexte(const char* json, const char* nom, char* sortie, size_t taille, int rang = 0) {
+  if (taille == 0) return false;
+  sortie[0] = '\0';
+  const char* v = detail::valeurChamp(json, nom, rang);
+  if (!v || *v != '"') return false;
+  size_t n = 0;
+  for (v++; *v && *v != '"'; v++) {
+    if (*v != '\\') {
+      if (n + 1 < taille) sortie[n++] = *v;
+      continue;
+    }
+    v++;
+    if (!*v) break;
+    if (*v == 'u') {
+      unsigned code = 0;
+      int i = 0;
+      for (; i < 4 && detail::chiffreHexa(v[1]) >= 0; i++) code = code * 16 + detail::chiffreHexa(*++v);
+      if (i == 4 && (code < 0xD800 || code > 0xDFFF)) detail::ajouterUtf8(sortie, taille, n, code);
+    } else if (n + 1 < taille) {
+      sortie[n++] = (*v == 'n' || *v == 't' || *v == 'r') ? ' ' : *v;
+    }
+  }
+  sortie[n] = '\0';
+  return true;
+}
+
+// Champ « "nom": true / false » numéro rang. false si absent ou si ce n'est pas un booléen.
+inline bool champBooleen(const char* json, const char* nom, bool& valeur, int rang = 0) {
+  const char* v = detail::valeurChamp(json, nom, rang);
+  if (!v) return false;
+  if (strncmp(v, "true", 4) == 0) valeur = true;
+  else if (strncmp(v, "false", 5) == 0) valeur = false;
+  else return false;
+  return true;
+}
+
+// Nombre de champs « "nom": … » (éléments d'une liste)
+inline int compterChamps(const char* json, const char* nom) {
+  int n = 0;
+  while (detail::valeurChamp(json, nom, n)) n++;
+  return n;
 }
 
 // UTF-8 -> ASCII : lettres accentuées sans accent, guillemets et apostrophes simples, le reste retiré

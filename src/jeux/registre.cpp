@@ -12,6 +12,7 @@
 #include "menu.h"
 #include "pixelroad/jeu_pixelroad.h"
 #include "plateau/jeu_plateau.h"
+#include "quiz/jeu_quiz.h"
 #include "reglages/jeu_reglages.h"
 #include "test/jeu_test.h"
 
@@ -24,6 +25,7 @@ const noyau::DescriptionJeu JEUX[] = {
     {"laverush", "LAVE RUSH", noyau::fabriquer<JeuLaveRush>},
     {"courtcircuit", "COURT-CIRCUIT", noyau::fabriquer<JeuCourtCircuit>},
     {"assistant", "ASSISTANT", noyau::fabriquer<JeuAssistant>},
+    {"quiz", "QUIZ", noyau::fabriquer<JeuQuiz>},
     {"balles", "Balles", noyau::fabriquer<JeuBalles>},
     {"test", "Test", noyau::fabriquer<JeuTest>},
     {"reglages", "Reglages", noyau::fabriquer<JeuReglages>},

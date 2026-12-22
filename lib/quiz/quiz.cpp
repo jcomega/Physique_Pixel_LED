@@ -273,8 +273,8 @@ void Partie::consignePreparation(int j, char* sortie, size_t taille, const Histo
   e.ajouter("%sThème : %s. Le joueur est %s. ", MAITRE, THEMES[p.theme], NIVEAUX[p.niveau]);
   if (p.theme == MATHS && p.niveau != CINQ_ANS)
     e.ajouter(
-        "Inclus quelques multiplications difficiles à un seul chiffre, jusqu'à 9 fois 9 (par exemple 7 fois 8 ou "
-        "9 fois 6), jamais avec 1, 2 ou 10, ni avec deux fois le même petit nombre. ");
+        "Inclus au moins deux multiplications difficiles à un seul chiffre, avec les deux nombres entre 6 et 9 "
+        "(par exemple 6 fois 7, 7 fois 8, 8 fois 9, 9 fois 6), jusqu'à 9 fois 9. ");
   if (p.theme == FRANCAIS && p.niveau != CINQ_ANS)
     e.ajouter(
         "Inclus quelques questions de grammaire : trouver le sujet, le verbe ou le complément dans une phrase "

@@ -343,7 +343,7 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   git), lu avant chaque préparation et écrit après chaque préparation réussie ; ecarterDejaPosees() retire les questions déjà vues
   (forme comparée : sans accent, minuscules, lettres et chiffres). Fin de partie : Valider = retour à l'accueil (plus de rejouer ;
   Partie::rejouer existe encore dans la logique, non utilisée par le jeu). Contenu (consignePreparation) : 9 ans et adulte =
-  multiplications difficiles jusqu'à 9 fois 9 (maths) et grammaire sujet/verbe/complément avec la phrase dans la question (français) ;
+  au moins deux multiplications par série, les deux nombres entre 6 et 9 (maths) et grammaire sujet/verbe/complément avec la phrase dans la question (français) ;
   lireProposees écarte une proposition sans « ? ». Consigne du juge : verdict en premier (Bravo / Félicitations / Bonne réponse ou
   Faux), bienveillance, bêtises et « je ne sais pas » traités, répéter toute la phrase = faux. Noms de couleur des joueurs : ROUGE, BLEU,
   VERT, JAUNE. Champs JSON à rang : formats/texte.h (champTexte, champBooleen,

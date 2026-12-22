@@ -400,6 +400,8 @@ void test_multiplications_en_maths() {
   neuf.consignePreparation(0, c, sizeof(c));
   TEST_ASSERT_NOT_NULL(strstr(c, "multiplications"));
   TEST_ASSERT_NOT_NULL(strstr(c, "jusqu'à 9 fois 9"));  // difficiles : jusqu'au bout des tables
+  TEST_ASSERT_NOT_NULL(strstr(c, "deux nombres entre 6 et 9"));
+  TEST_ASSERT_NOT_NULL(strstr(c, "au moins deux multiplications"));
   Partie adulte;
   adulte.commencer(TROIS, 1);
   adulte.valider(2);

@@ -893,7 +893,7 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
       « Faux ! » avant la bonne réponse, aussi pour une bêtise ou « je ne sais pas »), toujours bienveillant ; une
       bêtise ou un mot grossier reçoit une remarque calme sans répéter le mot ; une réponse qui répète toute la phrase
       de la question est fausse. Tolérant aux mots proches par le son (la transcription se trompe sur les mots courts).
-    - Contenu : 9 ans et adulte reçoivent des multiplications difficiles à un chiffre (jusqu'à 9 fois 9) en maths et des
+    - Contenu : 9 ans et adulte reçoivent des au moins deux multiplications difficiles par série (les deux nombres entre 6 et 9, jusqu'à 9 fois 9) en maths et des
       questions de grammaire (sujet, verbe, complément ; la phrase et la question dans le même texte) en français.
       Une proposition sans « ? » est écartée par le programme ; la vérification rejette ce qui n'est pas une vraie
       question.

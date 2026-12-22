@@ -11,7 +11,7 @@
 //      Télécommande : joystick gauche vertical = avancer et reculer, droit horizontal = tourner (le tank pivote
 //      sur place), levier vers le haut = obus, vers le bas = mine ; téléphone : flèches gardées enfoncées,
 //      Valider = obus, dé = mine. Coincé : bouton de la télécommande, tape sur le plateau ou BOOT.
-//      Caisses surprises et tanks ennemis comme dans LAVE RUSH.
+//      Caisses surprises et tanks ennemis comme dans LAVE RUSH. Postes de contrôle : lib/aventure/aventure_postes.h.
 //   3. Plus de vies : 2,5 s puis retour à la base, 5 vies ; un cristal porté est tombé en route (voir partie.h).
 //   4. Cristal déposé : Valider = repartir chercher les autres. Les six : fin (le volcan viendra à l'étape E).
 // Pilote déconnecté = pause ; il revient, ou un autre valide et prend sa place.
@@ -47,6 +47,7 @@ class JeuAventure : public noyau::Jeu {
   void nouveauMonde(uint32_t graine, uint8_t cristaux);
   void chercherLieux(uint32_t budgetUs);  // un peu à chaque image
   void preparer(uint8_t pilote);          // finit la recherche, puis commence
+  bool chercherPostes();                  // false : finie
   void gagner();                          // cristal déposé : sauvegarde
   void suivreRegion(float dt);            // nom de la région en y entrant
   bool enTour() const { return phase_ >= Phase::Course; }
@@ -76,6 +77,7 @@ class JeuAventure : public noyau::Jeu {
   pixelroad::Monde monde_;
   aventure::Partie partie_;
   aventure::RechercheLieu recherche_;
+  aventure::Postes postes_;  // de contrôle, sur les grandes routes
   pixelroad::Tuiles tuiles_;
   pixelroad::Camera camera_;
   pixelroad::Annonces annonces_;  // contenu des caisses

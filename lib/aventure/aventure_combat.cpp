@@ -107,6 +107,31 @@ void Combat::ajouterGardien(int numero, float x0, float y0, float x1, float y1) 
   }
 }
 
+bool Combat::ajouterSentinelle(float x, float y, float angle) {
+  for (auto& e : ennemis_) {
+    if (e.actif) continue;
+    ajouterEnnemi(x, y, angle);  // prend cette place, la première libre
+    e.sentinelle = e.fixe = true;
+    return true;
+  }
+  return false;
+}
+
+void Combat::retirerSentinelle() {
+  for (auto& e : ennemis_)
+    if (e.fixe) e.actif = e.fixe = false;
+}
+
+void Combat::libererSentinelle() {
+  for (auto& e : ennemis_) e.fixe = false;
+}
+
+bool Combat::sentinelle() const {
+  for (const auto& e : ennemis_)
+    if (e.actif && e.fixe) return true;
+  return false;
+}
+
 void Combat::poserCoeur(float x, float y) {
   for (auto& c : coeurs_)
     if (!c.actif) {
@@ -349,6 +374,11 @@ void Combat::decider(Ennemi& e, const Monde& monde, const Decor& decor, const La
   bool vue = fabsf(dx) < LOIN && fabsf(dy) < LOIN;
   for (float d = 8; d < distance && vue; d += 4)
     vue = !decor.arreteObus(e.tank.x + dx * d / distance, e.tank.y + dy * d / distance, lave);
+  if (e.fixe) {
+    e.vise = vue && distance < LOIN;
+    if (e.vise) e.cap = capVers(dx, dy);
+    return;
+  }
   float bx = 0, by = 0;
   bool chasse = e.chasseur && caisseProche(e, bx, by);  // va en (bx, by) au lieu de s'occuper du joueur
   if (e.gardien) {
@@ -396,7 +426,7 @@ void Combat::conduire(Ennemi& e, float dt, const Monde& monde, Decor& decor, con
   e.tank.angle = ecartAngle(e.tank.angle + fmaxf(-tour, fminf(tour, ecart)));
   const float distance = hypotf(j.x - e.tank.x, j.y - e.tank.y);
   const bool brule = lave.brule(e.tank.x, e.tank.y);
-  bool arret = e.vise && distance <= PRES && distance > 24;
+  bool arret = e.fixe || (e.vise && distance <= PRES && distance > 24);
   if (e.gardien && e.vise && !poursuite_) {  // tire sans s'éloigner de sa ronde
     const float mx = (e.rx[0] + e.rx[1]) / 2, my = (e.ry[0] + e.ry[1]) / 2;
     arret |= hypotf(e.tank.x - mx, e.tank.y - my) > LAISSE;
@@ -443,6 +473,7 @@ void Combat::conduire(Ennemi& e, float dt, const Monde& monde, Decor& decor, con
     e.recharge = entre(RECHARGE_DEBUT, RECHARGE_FIN, t) + hasard(800) / 1000.0f;
   }
   // Mine sous lui, dès que le joueur est à l'écran sans être trop près (on la voit et on peut l'éviter)
+  if (e.fixe) return;
   e.mine -= dt;
   if (e.mine <= 0 && distance < LOIN && distance > 25) {
     e.mine = 6 + hasard(5);
@@ -462,6 +493,7 @@ void Combat::conduire(Ennemi& e, float dt, const Monde& monde, Decor& decor, con
 void Combat::actualiser(float dt, const Monde& monde, Decor& decor, const Lave& lave, const Voiture& j, int vies,
                         int voulus, float t, bool intouchable) {
   evenements_ = 0;
+  coupsBarriere_ = 0;
   if (dt > 0.1f) dt = 0.1f;
   recharge_ = fmaxf(0, recharge_ - dt);
   rechargeMine_ = fmaxf(0, rechargeMine_ - dt);
@@ -482,7 +514,7 @@ void Combat::actualiser(float dt, const Monde& monde, Decor& decor, const Lave& 
   }
 
   // Arrivées
-  const int gardiens = nbGardiens(), presents = nbEnnemis() - gardiens;
+  const int gardiens = nbGardiens() + sentinelle(), presents = nbEnnemis() - gardiens;
   if (presents < voulus && (avantEnnemi_ -= dt) <= 0) {
     apparaitre(monde, decor, lave, j);
     if (nbEnnemis() - gardiens > presents) avantEnnemi_ = ENTRE_ENNEMIS_S;
@@ -494,7 +526,7 @@ void Combat::actualiser(float dt, const Monde& monde, Decor& decor, const Lave& 
     Ennemi& e = ennemis_[k];
     if (!e.actif) continue;
     const bool sonTour = tourDeDecider_ == 3 * rang++;
-    if (e.gardien && hypotf(e.tank.x - j.x, e.tank.y - j.y) > SOMMEIL_GARDIEN) continue;
+    if ((e.gardien || e.fixe) && hypotf(e.tank.x - j.x, e.tank.y - j.y) > SOMMEIL_GARDIEN) continue;
     if (sonTour) decider(e, monde, decor, lave, j);
     conduire(e, dt, monde, decor, lave, j, t);
     e.touche = fmaxf(0, e.touche - dt);
@@ -502,7 +534,7 @@ void Combat::actualiser(float dt, const Monde& monde, Decor& decor, const Lave& 
     if (lave.brule(e.tank.x, e.tank.y) && e.brulure <= 0) {
       e.brulure = 1.2f;
       blesser(e, vies);
-    } else if (!e.gardien && hypotf(e.tank.x - j.x, e.tank.y - j.y) > DISPARITION) {
+    } else if (!e.gardien && !e.fixe && hypotf(e.tank.x - j.x, e.tank.y - j.y) > DISPARITION) {
       e.actif = false;
       avantEnnemi_ = ENTRE_ENNEMIS_S;
     }
@@ -523,6 +555,7 @@ void Combat::actualiser(float dt, const Monde& monde, Decor& decor, const Lave& 
       if (decor.arreteObus(o.x, o.y, lave)) {
         o.actif = false;
         evenements_ |= EVT_IMPACT;
+        if (!o.ennemi && decor.surBarriere(o.x, o.y)) coupsBarriere_ += o.mega ? 10 : 1;
       } else if (o.ennemi) {
         if (hypotf(o.x - j.x, o.y - j.y) < TOUCHE_PX) {
           o.actif = false;
@@ -622,7 +655,7 @@ void Combat::dessinerSol(uint16_t* image, int L, int H, int32_t ox, int32_t oy) 
   for (const auto& e : ennemis_)
     if (e.actif)
       dessinerTank(image, L, H, e.tank.x - ox, e.tank.y - oy, e.tank.angle, e.distance,
-                   (int)(e.touche * 12) % 2 ? TOUCHE : e.voleur ? VOLEUR : e.gardien ? GARDIEN : COULEUR);
+                   (int)(e.touche * 12) % 2 ? TOUCHE : e.voleur ? VOLEUR : e.gardien || e.sentinelle ? GARDIEN : COULEUR);
   for (const auto& e : ennemis_)
     if (e.actif && e.voleur) dessinerPointInterrogation(image, L, H, px(e.tank.x), py(e.tank.y) - 13);
 }

@@ -31,4 +31,9 @@ const char* nomAmelioration(int region) {
   return region >= 0 && region < NB_CRISTAUX ? NOMS[region] : "";
 }
 
+const char* nomDanger(int region) {
+  static const char* const NOMS[] = {"", "", "", "", "la lave jaillit !", "ca glisse !"};
+  return region >= 0 && region < NB_CRISTAUX ? NOMS[region] : "";
+}
+
 }  // namespace aventure

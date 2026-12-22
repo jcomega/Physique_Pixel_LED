@@ -15,7 +15,7 @@ using namespace pixelroad;
 
 namespace {
 constexpr float PARVIS = 34, PARVIS_DEMI_L = 24;  // px libres devant l'entrée : le tank en sort sans passage étroit
-constexpr float RECHERCHE = 640;  // px autour du départ
+constexpr float RECHERCHE = 1100;  // px autour du départ : une ville ou une forêt entière peut n'avoir aucune place
 
 // Rectangle [x0, x1] x [y0, y1] sans eau. Murs : ni route ni bâtiment (le château recouvre les petits objets) ;
 // parvis : aucun objet bloquant, les routes sont bienvenues

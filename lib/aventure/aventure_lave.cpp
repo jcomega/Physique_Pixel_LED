@@ -39,6 +39,8 @@ void Lave::commencer(uint32_t graine, float x, float y) {
   j0_ = caseDe(y) - N / 2;
   reste_ = 0;
   mode_ = ModeLave::CALME;
+  for (auto& jet : jets_) jet.actif = false;
+  avantJet_ = ENTRE_JETS_S;
 }
 
 Lave::Etat Lave::etat(int32_t i, int32_t j) const { return dedans(i, j) ? (Etat)cases_[place(i, j)] : RIEN; }
@@ -108,6 +110,7 @@ bool Lave::dansZone(int32_t i, int32_t j) const {
 void Lave::garder(float sx, float sy, const Parcours& parcours) {
   memset(cases_, RIEN, sizeof(cases_));
   mode_ = ModeLave::GARDE;
+  for (auto& jet : jets_) jet.actif = false;
   sx_ = sx;
   sy_ = sy;
   parcours_ = &parcours;
@@ -148,6 +151,49 @@ void Lave::foyer(const pixelroad::Monde& monde, float x, float y, float vx, floa
   }
 }
 
+namespace {
+constexpr int CROIX[5][2] = {{0, 0}, {1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+}
+
+void Lave::jaillir(float dt, const pixelroad::Monde& monde, float x, float y, float vx, float vy) {
+  if ((avantJet_ -= dt) > 0) return;
+  Jet* jet = nullptr;
+  for (auto& j : jets_)
+    if (!j.actif) jet = &j;
+  if (!jet) return;
+  // Une fois sur deux à moins de 60° de la route du tank, comme les foyers
+  float a = hasard(6283) / 1000.0f;
+  if (hasard(2) && vx * vx + vy * vy > 100) a = atan2f(vy, vx) + ((int)hasard(2001) - 1000) / 1000.0f;
+  const float d = JET_MIN + hasard((uint32_t)(JET_MAX - JET_MIN)), jx = x + d * cosf(a), jy = y + d * sinf(a);
+  if (monde.region(jx, jy) != pixelroad::Region::DESERT) return;
+  if (mode_ != ModeLave::CALME && hypotf(jx - sx_, jy - sy_) < RAYON_ZONE + 2 * TAILLE_LAVE) return;
+  *jet = {caseDe(jx), caseDe(jy), 0, 0, true, false};
+  for (int k = 0; k < 5; k++) {
+    const int32_t i = jet->i + CROIX[k][0], j = jet->j + CROIX[k][1];
+    if (!dedans(i, j) || cases_[place(i, j)] != RIEN || !terreFerme(monde, i, j)) continue;
+    cases_[place(i, j)] = ANNONCEE;
+    delais_[place(i, j)] = 255;  // c'est vieillirJets() qui l'allume
+    jet->siennes |= 1 << k;
+  }
+  avantJet_ = ENTRE_JETS_S;
+}
+
+void Lave::vieillirJets(float dt) {
+  for (auto& jet : jets_) {
+    if (!jet.actif) continue;
+    jet.age += dt;
+    const bool allume = !jet.brule && jet.age >= ANNONCE_JET_S, eteint = jet.age >= ANNONCE_JET_S + DUREE_JET_S;
+    if (!allume && !eteint) continue;
+    for (int k = 0; k < 5; k++)
+      if (jet.siennes >> k & 1) {
+        const int32_t i = jet.i + CROIX[k][0], j = jet.j + CROIX[k][1];
+        if (etat(i, j) == (eteint ? BRULANTE : ANNONCEE)) poser(i, j, eteint ? RIEN : BRULANTE);
+      }
+    jet.brule = true;
+    jet.actif = !eteint;
+  }
+}
+
 void Lave::pas(const pixelroad::Monde& monde, float t) {
   const uint32_t chance = (uint32_t)entre(AVANCE0, AVANCE1, t);
   const int annonce = (int)(entre(ANNONCE_S0, ANNONCE_S1, t) / PAS_LAVE_S + 0.5f);
@@ -168,6 +214,7 @@ void Lave::pas(const pixelroad::Monde& monde, float t) {
 void Lave::actualiser(float dt, const pixelroad::Monde& monde, float x, float y, float vx, float vy) {
   const int32_t i0 = i0_, j0 = j0_;
   deplacer(caseDe(x) - N / 2, caseDe(y) - N / 2);
+  vieillirJets(dt);
   if (mode_ == ModeLave::CALME) return;
   if (mode_ == ModeLave::GARDE) {
     if (i0 != i0_ || j0 != j0_) poserMurs();

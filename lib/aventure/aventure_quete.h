@@ -22,6 +22,7 @@ Ameliorations ameliorations(uint8_t cristaux);
 int gardiensPour(uint8_t cristaux);        // 2 au premier cristal, 6 au dernier, dans n'importe quel ordre
 const char* nomRegion(int region);         // sans accent, pour l'écran
 const char* nomAmelioration(int region);
+const char* nomDanger(int region);         // "" : aucun
 
 // Le monde et les lieux sont recalculés à partir de la graine
 struct Sauvegarde {

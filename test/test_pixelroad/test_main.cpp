@@ -1376,8 +1376,8 @@ void test_zone_identique_a_sol() {
   static Monde m;
   static ZoneSol z;
   static uint8_t sols[ZoneSol::LARGEUR_MAX * ZoneSol::LARGEUR_MAX];
-  for (uint32_t graine : {GRAINE, 777u, 4242u}) {
-    m.initialiser(graine);
+  for (uint32_t graine : {GRAINE, 777u, 4242u, 7919u}) {
+    m.initialiser(graine, false, graine == 7919u);  // le dernier : grandes régions (AVENTURE)
     int differences = 0, points = 0;
     for (int32_t j = -12; j <= 12; j += 3)
       for (int32_t i = -12; i <= 12; i += 3) {

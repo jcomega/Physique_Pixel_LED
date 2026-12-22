@@ -31,6 +31,7 @@ float vitesseTank(Sol sol) {
 void Partie::commencer(const Monde& monde, uint32_t graine, const Lieu* lieux, int nb, uint8_t gagnes, const Base& base) {
   monde_ = &monde;
   lieux_ = lieux;
+  postes_ = nullptr;
   nb_ = nb;
   gagnes_ = gagnes;
   nbGardiens_ = -1;
@@ -96,9 +97,46 @@ void Partie::repartir() {
   combat_.commencer(graine_ + retours_);
   combat_.paix(base_.dx, base_.dy, RAYON_PAIX);
   combat_.limites(ameliorations_.limites);
+  quitterPoste();
   for (auto& g : gardiens_) g = 0xFF;
   actif_ = -1;
   choisirLieu();
+}
+
+void Partie::quitterPoste() {
+  poste_ = -1;
+  coupsBarriere_ = 0;
+  decor_.barriere(0, 0, 0, 0);
+  combat_.retirerSentinelle();
+}
+
+// Le poste fermé le plus proche : sa barrière et sa sentinelle n'existent que quand le tank approche. Sentinelle
+// détruite : la barrière s'ouvre. Barrière détruite : la sentinelle quitte son poste et poursuit le joueur
+void Partie::suivrePoste() {
+  if (!postes_) return;
+  if (poste_ < 0) {
+    const int k = postes_->proche(tank_.x, tank_.y, POSTE_ACTIF);
+    if (k < 0) return;
+    const Poste& p = postes_->poste(k);
+    if (!combat_.ajouterSentinelle(p.tx, p.ty, atan2f(p.x - p.tx, p.ty - p.y))) return;
+    decor_.barriere(p.x, p.y, p.demiL(), p.demiH());
+    poste_ = k;
+    return;
+  }
+  const Poste& p = postes_->poste(poste_);
+  coupsBarriere_ += combat_.coupsBarriere();
+  const bool cassee = coupsBarriere_ >= VIES_BARRIERE;
+  if (cassee || !combat_.sentinelle()) {
+    if (cassee) {
+      combat_.libererSentinelle();
+      combat_.eclater(p.x, p.y);
+    }
+    postes_->ouvrir(poste_);
+    evenements_ |= EVT_POSTE;
+    quitterPoste();
+  } else if (hypotf(tank_.x - p.x, tank_.y - p.y) > POSTE_OUBLIE) {
+    quitterPoste();
+  }
 }
 
 bool Partie::dansZone() const {
@@ -165,6 +203,7 @@ bool Partie::sur(float x, float y, int marge) {
   // Dans un parcours : ne fait pas passer un mur
   if (lave_.mode() == ModeLave::GARDE && dansZone() && !memeCote(x, y)) return false;
   if (enFuite() && hypotf(x - lieux_[actif_].x, y - lieux_[actif_].y) > RAYON_ZONE - 16) return false;  // pas pour s'enfuir
+  if (poste_ >= 0 && !postes_->poste(poste_).memeCote(tank_.x, tank_.y, x, y)) return false;  // ne fait pas passer la barrière
   const int32_t ci = Lave::caseDe(x), cj = Lave::caseDe(y);
   for (int32_t j = -marge; j <= marge; j++)
     for (int32_t i = -marge; i <= marge; i++)
@@ -260,9 +299,10 @@ void Partie::pas(const Commande& c) {
   const float voulue = c.gaz * vitesseTank(sol_) * ameliorations_.vitesse * (dansLaLave_ ? LAVE_RALENTIT : 1) * (c.gaz < 0 ? RECUL_TANK : 1);
   const float dv = ACCELERATION_TANK * PAS_S;
   vitesse_ += fmaxf(-dv, fminf(dv, voulue - vitesse_));
-  tank_.vx = vitesse_ * sinf(tank_.angle);
-  tank_.vy = -vitesse_ * cosf(tank_.angle);
-  if (fabsf(vitesse_) < 0.5f) return;
+  const float suit = !glisse_ ? 1 : fminf(1, PAS_S * (estRoute(sol_) ? ADHERENCE_VERGLAS : ADHERENCE_NEIGE));
+  tank_.vx += (vitesse_ * sinf(tank_.angle) - tank_.vx) * suit;
+  tank_.vy += (-vitesse_ * cosf(tank_.angle) - tank_.vy) * suit;
+  if (tank_.vx * tank_.vx + tank_.vy * tank_.vy < 0.25f) return;
   float nx = tank_.x + tank_.vx * PAS_S, ny = tank_.y + tank_.vy * PAS_S;
   auto passe = [this](float x, float y) { return !combat_.gene(tank_.x, tank_.y, x, y) && decor_.libre(x, y, lave_, true); };
   if (!passe(nx, ny)) {  // glisse le long de l'obstacle, en x ou en y
@@ -299,6 +339,8 @@ void Partie::actualiser(float dt, const Commande& commande) {
   nbEcrases_ = 0;
   if (!monde_) return;
   if (dt > 0.1f) dt = 0.1f;
+  region_ = monde_->region(tank_.x, tank_.y);
+  glisse_ = region_ == Region::NEIGE && !dansZone();
   reste_ += dt;
   while (reste_ >= PAS_S) {
     pas(commande);
@@ -311,6 +353,8 @@ void Partie::actualiser(float dt, const Commande& commande) {
   lave_.actualiser(dt, *monde_, tank_.x, tank_.y, tank_.vx, tank_.vy);
   choisirLieu();
   const float dBase = distanceBase();
+  if (region_ == Region::DESERT && dBase > RAYON_PAIX + JET_MAX)
+    lave_.jaillir(dt, *monde_, tank_.x, tank_.y, tank_.vx, tank_.vy);
   const auto touche = [this](const Lieu& l) { return hypotf(tank_.x - l.x, tank_.y - l.y) < RAYON_TANK + TOUCHE_CRISTAL; };
   if (etatCristal_ == EtatCristal::TOMBE && touche(cristal_)) {
     etatCristal_ = EtatCristal::PORTE;
@@ -353,6 +397,7 @@ void Partie::actualiser(float dt, const Commande& commande) {
   const int ennemis = paix || dansZone() || depuisDepart_ < PREMIER_ENNEMI_S ? 0
                       : 1 + cristalPorte() + (nbCristaux(gagnes_) >= 3);  // porté : on veut le lui reprendre
   combat_.actualiser(dt, *monde_, decor_, lave_, tank_, vies_, ennemis, 0, paix || depuisCoup_ < INTOUCHABLE_S);
+  suivrePoste();
   for (int k = 0; k < MAX_ENNEMIS; k++)
     if (combat_.ennemi(k).actif) ecraser(combat_.ennemi(k).tank.x, combat_.ennemi(k).tank.y);
   if ((combat_.evenements() & EVT_COEUR) && vies_ < ameliorations_.limites.vies) vies_++;

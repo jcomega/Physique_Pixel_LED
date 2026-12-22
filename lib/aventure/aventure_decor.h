@@ -2,6 +2,8 @@
 // AVENTURE : obstacles du monde autour du joueur, pour les tanks et les obus (C++ pur, sans
 // allocation). Le décor d'une case du monde est long à calculer (~5 ms sur l'ESP32) : on garde les
 // 5 x 5 cases autour du joueur, complétées d'une case au plus par image.
+#include <cmath>
+
 #include "aventure_lave.h"
 
 namespace aventure {
@@ -22,6 +24,14 @@ class Decor {
     lMur_ = demiL;
     hMur_ = demiH;
   }
+  // Barrière du poste de contrôle proche (aventure_postes.h), une au plus : arrête les tanks et les obus
+  void barriere(float x, float y, float demiL, float demiH) {
+    xBar_ = x;
+    yBar_ = y;
+    lBar_ = demiL;
+    hBar_ = demiH;
+  }
+  bool surBarriere(float x, float y) const { return fabsf(x - xBar_) < lBar_ && fabsf(y - yBar_) < hBar_; }
   bool connu(float x, float y) const;  // décor de cet endroit déjà calculé (avec la place d'un tank)
   // Un tank tient en (x, y) : ni eau, ni objet (sauf ceux que la lave a brûlés). roule : un tank qui roule
   // là écrase les cactus (ils ne le gênent pas) ; sinon (place d'une caisse, d'un ennemi...) un cactus
@@ -70,6 +80,7 @@ class Decor {
   CaseDecor cases_[NB];
   float ecrasesX_[MAX_ECRASES] = {}, ecrasesY_[MAX_ECRASES] = {};
   int nbEcrases_ = 0, prochainEcrase_ = 0;
+  float xBar_ = 0, yBar_ = 0, lBar_ = 0, hBar_ = 0;  // lBar_ = 0 : pas de barrière
   float xMur_ = 0, yMur_ = 0, lMur_ = 0, hMur_ = 0;  // lMur_ = 0 : pas de bâtiment
 };
 

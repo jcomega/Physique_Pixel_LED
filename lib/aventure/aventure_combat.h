@@ -8,6 +8,8 @@
 // Gardiens : sur le parcours du cristal, couleur acier. Ils font leur ronde, attaquent un joueur à VUE_GARDIEN px
 // sans s'éloigner de plus de LAISSE px de leur ronde, y retournent quand il part, et le poursuivent quand le cristal est
 // pris. Un gardien ne vole pas de caisse et ne disparaît pas quand le joueur s'éloigne.
+// Sentinelle : le tank d'un poste de contrôle (aventure_postes.h), couleur acier. Il ne bouge pas, se tourne vers le
+// joueur et tire ; libéré (sa barrière est détruite), il le poursuit comme les autres.
 // Caisses surprises : toutes pareilles, posées autour du joueur, parfois près de la lave (elle les
 // brûle). On roule dessus pour découvrir le contenu : obus, mines, cœur ou recharge complète, au hasard
 // mais surtout ce qui manque (2 vies ou moins : un cœur une fois sur deux). Un ennemi qui roule sur une
@@ -31,7 +33,7 @@ struct Limites {  // du joueur ; augmentées par les cristaux gagnés (aventure_
   int vies = VIES, obus = OBUS_MAX, mines = MINES_MAX;
   float retourObus = RETOUR_OBUS_S;
 };
-constexpr int MAX_ENNEMIS = 8;  // gardiens (MAX_GARDIENS au plus) et ennemis qui arrivent
+constexpr int MAX_ENNEMIS = 10;  // gardiens (MAX_GARDIENS au plus), sentinelle et ennemis qui arrivent
 constexpr int VIES_ENNEMI = 2;
 constexpr uint32_t CHANCE_CHASSEUR = 40;  // % des ennemis
 constexpr float ENTRE_ENNEMIS_S = 8;  // répit après une arrivée ou un ennemi semé (exploration : plus long que LAVE RUSH)
@@ -67,6 +69,7 @@ struct Ennemi {
   bool chasseur = false;       // va chercher les caisses (sans tirer) jusqu'à en avoir une
   bool gardien = false;        // fait sa ronde autour du cristal
   bool alerte = false;         // gardien qui a repéré le joueur
+  bool sentinelle = false, fixe = false;  // d'un poste ; fixe : à son poste
   uint8_t numero = 0;          // du gardien, dans son parcours
   uint8_t versRonde = 0;       // prochain bout de sa ronde
   float rx[2] = {}, ry[2] = {};
@@ -91,6 +94,12 @@ class Combat {
   void poursuite(bool active) { poursuite_ = active; }
   void ajouterGardien(int numero, float x0, float y0, float x1, float y1);  // et sa ronde, de (x0, y0) à (x1, y1)
   uint8_t retirerGardiens();  // un bit par gardien encore là
+  bool ajouterSentinelle(float x, float y, float angle);  // false : plus de place
+  void retirerSentinelle();        // celle qui est à son poste
+  void libererSentinelle();        // elle peut bouger
+  bool sentinelle() const;         // une est à son poste
+  int coupsBarriere() const { return coupsBarriere_; }  // obus du joueur, pendant le dernier actualiser()
+  void eclater(float x, float y) { exploser(x, y, TRACE_MINE); }
   void limites(const Limites& l) {  // munitions pleines. Après commencer()
     limites_ = l;
     recharger();
@@ -200,6 +209,7 @@ class Combat {
   bool poursuite_ = false;
   bool interdit(const Ennemi& e, float x, float y) const;
   bool enPaix(float x, float y) const;
+  int coupsBarriere_ = 0;
   int tourDeDecider_ = 0;  // un ennemi réfléchit par image
   uint16_t evenements_ = 0;
   uint32_t etat_ = 1;

@@ -138,7 +138,8 @@ void JeuAventure::accueil() {
 void JeuAventure::nouveauMonde(uint32_t graine, uint8_t cristaux) {
   graine_ = graine;
   cristaux_ = cristaux;
-  monde_.initialiser(graine_);
+  monde_.initialiser(graine_, false, true);  // grandes régions
+  postes_.vider();
   tuiles_.vider();
   const uint32_t t0 = millis();
   aventure::Base base;
@@ -160,6 +161,15 @@ void JeuAventure::chercherLieux(uint32_t budgetUs) {
   const uint32_t t0 = micros();
   while (micros() - t0 < budgetUs && recherche_.avancer()) {
   }
+}
+
+bool JeuAventure::chercherPostes() {
+  if (!postes_.commence())
+    postes_.commencer(monde_, partie_.base().dx, partie_.base().dy, recherche_.lieux(), aventure::NB_CRISTAUX);
+  const uint32_t t0 = micros();
+  while (postes_.avancer())
+    if (micros() - t0 >= BUDGET_PREPARATION_US) return true;
+  return false;
 }
 
 void JeuAventure::preparer(uint8_t pilote) {
@@ -193,6 +203,8 @@ void JeuAventure::commencer(uint8_t pilote) {
                           aventure::nomRegion(k), l.x, l.y, hypotf(l.x - partie_.base().dx, l.y - partie_.base().dy),
                           l.parcours.longueur, partie_.enPlace(k) ? "" : ", gagne");
   }
+  partie_.surveiller(&postes_);
+  noyau::journal.printf("[aventure] %d postes de controle\n", postes_.nb());
   phase_ = Phase::Course;
   lancerSons();
   prendre(pilote);
@@ -211,7 +223,7 @@ void JeuAventure::gagner() {
 
 // Changement de région : son nom s'affiche quand on y reste un peu
 void JeuAventure::suivreRegion(float dt) {
-  const int r = (int)monde_.region(partie_.tank().x, partie_.tank().y);
+  const int r = (int)partie_.region();
   nomRegion_ = fmaxf(0, nomRegion_ - dt);
   if (r != regionVue_) {
     regionVue_ = r;
@@ -432,6 +444,11 @@ void JeuAventure::actualiser(uint32_t dtMs) {
         jouerSon(sonCoeur_, VOIX_ARME, 1.0f);
         noyau::journal.printf("[aventure] cristal pris a %.1f s, %d vie(s)\n", partie_.duree(), partie_.vies());
       }
+      if (evt & aventure::EVT_POSTE) {
+        jouerSon(sonMine_, VOIX_EFFET, 0.9f);
+        noyau::journal.printf("[aventure] %.1f s : poste de controle ouvert, x %.0f y %.0f, %d vie(s)\n", partie_.duree(), v.x,
+                              v.y, partie_.vies());
+      }
       if (evt & aventure::EVT_SORTI) {
         annonces_.ajouter(v.x, v.y - 20, "A LA BASE !", BLANC);
         noyau::journal.printf("[aventure] sorti de la lave a %.1f s, %d vie(s), base a %.0f px\n", partie_.duree(), partie_.vies(),
@@ -461,7 +478,7 @@ void JeuAventure::actualiser(uint32_t dtMs) {
     chercherLieux(BUDGET_RECHERCHE_US);
   } else if (phase_ == Phase::Preparation) {
     if (recherche_.avancer()) chercherLieux(BUDGET_PREPARATION_US);
-    else commencer(pilote_);
+    else if (!recherche_.trouve() || !chercherPostes()) commencer(pilote_);
   } else if (phase_ == Phase::Pause) {
     if (c_->reseau->connecte(pilote_)) {
       phase_ = Phase::Course;
@@ -542,6 +559,7 @@ void JeuAventure::dessiner() {
     if (cristaux_ >> k & 1) deposes[k] = COULEURS_REGION[k];
   aventure::dessinerBase(image_, L, H, ox, oy, partie_.base(), rgbJoueur(enTour() ? pilote_ : 0), deposes,
                          temps_, partie_.cristalPorte());
+  postes_.dessiner(image_, L, H, ox, oy);
   partie_.combat().dessinerSol(image_, L, H, ox, oy);
   const uint32_t us = micros() - t0;
   if (us > usLaveMax_) usLaveMax_ = us;
@@ -627,7 +645,8 @@ void JeuAventure::dessiner() {
     texteCentre(22, "FUIS !", ORANGE);
     toile_.setTextSize(1);
   } else if (phase_ == Phase::Course && nomRegion_ > 0 && !partie_.enFuite()) {
-    texteCentre(H - 22, aventure::nomRegion(region_), COULEURS_REGION[region_]);
+    texteCentre(H - 33, aventure::nomRegion(region_), COULEURS_REGION[region_]);
+    texteCentre(H - 22, aventure::nomDanger(region_), BLANC);
   }
   c_->ecran->envoyerImage(image_);
 }

@@ -9,6 +9,8 @@
 //              sans jamais dépasser RAYON_ZONE px autour du lieu. Chaque case est annoncée (elle clignote).
 //              Elle le reste jusqu'à ce que le cristal soit déposé à la base.
 //   ETEINTE  : le cristal est gagné. Elle disparaît peu à peu, puis CALME.
+// Désert : des jets de lave autour du tank (jaillir()), annoncés plus longtemps, qui s'éteignent seuls après
+// DUREE_JET_S. Jamais tout près du tank ni dans la zone du lieu : son parcours suffit.
 // Elle recouvre tout, ponts compris, sauf l'eau (une case au bord de l'eau peut brûler).
 #include <cstdint>
 
@@ -23,6 +25,9 @@ constexpr float PAS_LAVE_S = 0.1f;
 constexpr float DUREE_MONTEE_S = 15;  // force maximale après ce temps de réveil
 constexpr float FOYER_MIN = 48, FOYER_MAX = 88;  // px : distance d'un nouveau foyer au tank
 constexpr float RAYON_ZONE = 200;                     // px : la lave réveillée ne va pas plus loin
+
+constexpr float ANNONCE_JET_S = 1.2f, DUREE_JET_S = 3, ENTRE_JETS_S = 1.3f;
+constexpr float JET_MIN = 34, JET_MAX = 80;  // px : distance au tank
 
 enum class ModeLave : uint8_t { CALME, GARDE, EVEILLEE, ETEINTE };
 
@@ -39,6 +44,8 @@ class Lave {
   // (x, y) : tank, (vx, vy) : sa vitesse (les foyers naissent plutôt devant)
   void actualiser(float dt, const pixelroad::Monde& monde, float x, float y, float vx, float vy);
 
+  // À chaque image tant que le tank est dans le désert : un jet de temps en temps
+  void jaillir(float dt, const pixelroad::Monde& monde, float x, float y, float vx, float vy);
   static int32_t caseDe(float v);         // case de lave contenant la coordonnée v
   Etat etat(int32_t i, int32_t j) const;  // RIEN hors de la fenêtre
   bool brule(float x, float y) const { return etat(caseDe(x), caseDe(y)) == BRULANTE; }
@@ -60,6 +67,7 @@ class Lave {
   void poserMurs();
   bool dansZone(int32_t i, int32_t j) const;
   void refroidir();
+  void vieillirJets(float dt);
   void pas(const pixelroad::Monde& monde, float difficulte);
 
   uint8_t cases_[N * N] = {};
@@ -69,6 +77,15 @@ class Lave {
   float sx_ = 0, sy_ = 0;       // le lieu gardé
   const Parcours* parcours_ = nullptr;
   float reste_ = 0, avantFoyer_ = 0, eveil_ = 0;  // eveil_ : secondes depuis le réveil
+  struct Jet {  // une croix de 5 cases
+    int32_t i, j;
+    float age;
+    uint8_t siennes;  // un bit par case prise
+    bool actif, brule;
+  };
+  static constexpr int MAX_JETS = 5;
+  Jet jets_[MAX_JETS] = {};
+  float avantJet_ = ENTRE_JETS_S;
   uint32_t etat_ = 1;
 };
 

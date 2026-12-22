@@ -24,6 +24,7 @@
 #include "aventure_decor.h"
 #include "aventure_lave.h"
 #include "aventure_lieux.h"
+#include "aventure_postes.h"
 #include "aventure_quete.h"
 #include "voiture.h"
 
@@ -37,6 +38,10 @@ constexpr float ROTATION_TANK = 2.8f;      // rad/s
 constexpr float ACCELERATION_TANK = 110;   // px/s²
 constexpr float RECUL_TANK = 0.6f;         // vitesse en marche arrière
 constexpr float LAVE_RALENTIT = 0.6f;
+// Dangers des régions, hors de la zone du lieu actif (son parcours suffit). Neige : le tank glisse, sa vitesse ne suit
+// son avant que peu à peu (par seconde : plus c'est petit, plus il glisse ; moins sur les routes). Désert : la lave
+// jaillit (Lave::jaillir)
+constexpr float ADHERENCE_NEIGE = 4, ADHERENCE_VERGLAS = 8;
 // Dépannage (tank coincé) : remis ailleurs, sur une route proche
 constexpr float DEPANNAGE_APRES_CONTACT_S = 3, DEPANNAGE_PRES_DU_CHOC = 12;  // accepté comme dans Pixel Road
 constexpr float DELAI_DEPANNAGE_S = 3;                      // entre deux
@@ -54,7 +59,8 @@ enum class EtatCristal : uint8_t { EN_PLACE, PORTE, TOMBE, DEPOSE };
 enum Evenement : uint8_t {
   EVT_DEPART = 1, EVT_BRULE = 2, EVT_FIN = 4, EVT_CRISTAL_PRIS = 8,  // aussi : ramassé après être tombé
   EVT_CRISTAL_GAGNE = 16, EVT_SORTI = 32,                            // sorti de la zone de lave avec le cristal
-  EVT_RECHARGE = 64                                                  // vies et munitions, à la base
+  EVT_RECHARGE = 64,                                                 // vies et munitions, à la base
+  EVT_POSTE = 128                                                    // un poste de contrôle vient de s'ouvrir
 };
 
 class Partie {
@@ -64,6 +70,8 @@ class Partie {
   void commencer(const pixelroad::Monde& monde, uint32_t graine, const Lieu* lieux, int nb, uint8_t gagnes, const Base& base);
   // Un seul cristal, avec ce nombre de gardiens (tests)
   void commencer(const pixelroad::Monde& monde, uint32_t graine, const Lieu& cristal, const Base& base, int nbGardiens = 0);
+  // Postes de contrôle, à garder valables aussi (nullptr : aucun). Après commencer()
+  void surveiller(Postes* postes) { postes_ = postes; }
   void continuer();  // après GAGNEE
   void repartir();  // de la base
   void actualiser(float dt, const pixelroad::Commande& commande);
@@ -98,6 +106,7 @@ class Partie {
   bool enFuite() const { return cristalPorte() && actif_ == sorti_ && dansZone(); }  // avec le cristal, dans la zone de la lave
   bool dansLaLave() const { return dansLaLave_; }
   pixelroad::Sol sol() const { return sol_; }
+  pixelroad::Region region() const { return region_; }  // où est le tank
   uint8_t evenements() const { return evenements_; }
 
   bool libre(float x, float y) { return decor_.libre(x, y, lave_); }  // le tank tient en (x, y)
@@ -116,6 +125,8 @@ class Partie {
   void ecraser(float x, float y);
   bool dansZone() const;  // du lieu actif
   void choisirLieu();      // le plus proche
+  void suivrePoste();
+  void quitterPoste();
   void activer(int k);
   bool memeCote(float x, float y) const;  // pas de lave entre le tank et ce point
   bool sur(float x, float y, int marge);  // libre, à plus de marge cases de la lave, loin des ennemis
@@ -126,6 +137,7 @@ class Partie {
   pixelroad::Voiture tank_;
   float vitesse_ = 0;  // dans la direction du tank
   pixelroad::Sol sol_ = pixelroad::Sol::ROUTE;
+  pixelroad::Region region_ = pixelroad::Region::CAMPAGNE;
   Lave lave_;
   Decor decor_;
   Combat combat_;
@@ -136,6 +148,7 @@ class Partie {
   int depannages_ = 0;  // de suite
   bool contactConnu_ = false;
   bool dansLaLave_ = false;
+  bool glisse_ = false;
   uint8_t evenements_ = 0;
   const Lieu* lieux_ = nullptr;
   int nb_ = 0;
@@ -153,6 +166,9 @@ class Partie {
   int nbGardiens_ = -1;  // tests ; -1 : selon les cristaux gagnés
   int retours_ = 0;
   float depuisDepart_ = 0;  // de la base
+  Postes* postes_ = nullptr;
+  int poste_ = -1;          // le poste proche, fermé
+  int coupsBarriere_ = 0;
   static constexpr int MAX_ECRASES_IMAGE = 8;
   float ecrasesX_[MAX_ECRASES_IMAGE] = {}, ecrasesY_[MAX_ECRASES_IMAGE] = {};
   int nbEcrases_ = 0;

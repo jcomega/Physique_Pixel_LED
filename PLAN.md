@@ -977,14 +977,27 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
         Simulé sur 200 mondes : base et cristal toujours reliés. Fuite d'un robot parfait parti avec 5 vies, sans
         tirer : 188 réussites avec 2 gardiens (6,5 s, 1 à 2 vies perdues), 169 avec 6. Une recherche
         de cristal a pris 1,2 s d'un coup au lancement.
-      - C. Les six cristaux, les améliorations, la sauvegarde, l'accueil. Codé le 2026-12-22, pas encore essayé sur la
-        table. Test : couper le courant et reprendre. Cristaux à 500 px au moins de la base et les uns des autres, à
+      - C. Les six cristaux, les améliorations, la sauvegarde, l'accueil. Essayé sur la table le 2026-12-22 : six
+        cristaux placés à 520-1395 px, un cristal gagné (ville, déposé en 32 s, sauvegarde écrite) pour trois défaites,
+        toutes dans les secondes qui suivent la prise du cristal ; 35 images/s en médiane. Reste à vérifier : couper le
+        courant et reprendre. Cristaux à 500 px au moins de la base et les uns des autres, à
         2300 px au plus dans chaque axe ; un monde sur six n'a pas les six régions à cette portée : le jeu en tire un
         autre. Recherche étalée derrière un écran « EXPLORATION... » (estimée à 2 à 5 s sur la carte, plus si le monde
         est écarté). Un seul lieu actif à la fois (murs, lave, gardiens). Chemin cherché de 4 en 4 px (forêt dense).
         Gardiens : 2, 3, 3, 4, 5, 6. Après 3 cristaux, un ennemi de plus. Sauvegarde écrite seulement quand un cristal est
         gagné : une nouvelle aventure n'efface l'ancienne qu'à ce moment. Les six gagnés : « BRAVO ! » en attendant E.
-      - D. Les dangers des zones, une ou deux zones par essai.
+      - D. Les dangers des zones, une ou deux zones par essai. Neige et désert codés le 2026-12-22, pas encore essayés sur
+        la table. Neige : le tank glisse (moins sur les routes), sauf dans la zone du cristal (en glissant aussi dans le
+        parcours, le robot perdait 52 fuites sur 200 au lieu de 4). Désert : croix de 5 cases de lave à 34-80 px du
+        tank, annoncées 1,2 s, brûlantes 3 s, une au plus toutes les 1,3 s, jamais dans la zone du cristal ni près de la
+        base. Danger écrit sous le nom de la région. Reste : forêt, ville, lacs.
+      - D bis (demandé par l'utilisateur le 2026-12-22, codé, pas encore essayé sur la table). Grandes régions : environ
+        700 px chacune, d'un seul tenant (Monde::initialiser(graine, false, true), AVENTURE seulement ; les autres jeux
+        gardent leur monde), le sable reste au bord de l'eau ; l'ancienne sauvegarde ne sert plus. Postes de contrôle
+        (aventure_postes.h) : sur les grandes routes, à la frontière de deux régions, à 400 px au moins les uns des
+        autres (47 par monde en moyenne, 5 à 6 à moins de 1000 px de la base), une barrière rouge et blanche et un tank
+        immobile qui tire. Tank détruit : la barrière s'ouvre. Barrière détruite (2 obus) : le tank quitte son poste et
+        poursuit le joueur. Contourner reste possible. Simulé sur 400 mondes : base et six cristaux toujours placés.
       - E. Le volcan et la fin.
       - F. Icône, sons, documentation.
     - **Pas prévu** : jouer à deux, personnages, magasins, plusieurs sauvegardes, énigmes du quiz.

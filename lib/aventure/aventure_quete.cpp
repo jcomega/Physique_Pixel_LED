@@ -32,7 +32,7 @@ const char* nomAmelioration(int region) {
 }
 
 const char* nomDanger(int region) {
-  static const char* const NOMS[] = {"", "", "", "", "la lave jaillit !", "ca glisse !"};
+  static const char* const NOMS[] = {"", "embuscades !", "police !", "ponts mines !", "la lave jaillit !", "ca glisse !"};
   return region >= 0 && region < NB_CRISTAUX ? NOMS[region] : "";
 }
 

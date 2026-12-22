@@ -86,6 +86,7 @@ void Partie::repartir() {
   etat_ = Etat::ATTENTE;
   vies_ = ameliorations_.limites.vies;
   reste_ = depuisDepart_ = 0;
+  avantEmbuscade_ = PREMIERE_EMBUSCADE_S;
   depuisBrulure_ = depuisCoup_ = 100;
   depuisDepannage_ = 100;
   depannages_ = 0;
@@ -97,6 +98,10 @@ void Partie::repartir() {
   combat_.commencer(graine_ + retours_);
   combat_.paix(base_.dx, base_.dy, RAYON_PAIX);
   combat_.limites(ameliorations_.limites);
+  police_.commencer(*monde_);
+  combat_.surveiller(&police_);
+  enVille_ = 0;
+  for (auto& x : pontsX_) x = 1e9f;
   quitterPoste();
   for (auto& g : gardiens_) g = 0xFF;
   actif_ = -1;
@@ -108,6 +113,58 @@ void Partie::quitterPoste() {
   coupsBarriere_ = 0;
   decor_.barriere(0, 0, 0, 0);
   combat_.retirerSentinelle();
+}
+
+void Partie::minerPonts() {
+  constexpr int COTE = 5, PAS = 16;  // cases autour du tank ; points le long d'une route
+  caseMinee_ = (caseMinee_ + 1) % (COTE * COTE);
+  const int32_t i = (int32_t)floorf(tank_.x / CASE) - COTE / 2 + caseMinee_ % COTE;
+  const int32_t j = (int32_t)floorf(tank_.y / CASE) - COTE / 2 + caseMinee_ / COTE;
+  for (Axe axe : {HORIZONTALE, VERTICALE}) {
+    Route r;
+    if (!monde_->route(i, j, axe, r)) continue;
+    bool avant = false;
+    float ax = 0, ay = 0;
+    for (int n = 0; n <= PAS; n++) {
+      float x, y;
+      Monde::point(r, (float)n / PAS, x, y);
+      const bool pont = monde_->sol(x, y) == Sol::PONT;
+      if (n && pont != avant) {  // une entrée, entre les deux points
+        const float ex = (x + ax) / 2, ey = (y + ay) / 2, d = hypotf(x - ax, y - ay) * (pont ? -1 : 1);
+        const float ux = (x - ax) / d, uy = (y - ay) / d;  // en s'éloignant du pont
+        const float cote = ((n ^ i ^ j) & 1) ? MINE_COTE : -MINE_COTE;
+        const float mx = ex + ux * MINE_AVANT_PONT - uy * cote, my = ey + uy * MINE_AVANT_PONT + ux * cote;
+        const float loin = hypotf(mx - tank_.x, my - tank_.y);
+        bool connu = false;
+        for (int k = 0; k < PONTS_CONNUS; k++) connu |= hypotf(ex - pontsX_[k], ey - pontsY_[k]) < 12;
+        const Sol s = monde_->sol(mx, my);
+        if (!connu && loin > MINE_PONT_MIN && loin < MINE_PONT_MAX && s != Sol::EAU && s != Sol::PONT && combat_.miner(mx, my)) {
+          pontsX_[prochainPont_] = ex;
+          pontsY_[prochainPont_] = ey;
+          prochainPont_ = (prochainPont_ + 1) % PONTS_CONNUS;
+        }
+      }
+      avant = pont;
+      ax = x;
+      ay = y;
+    }
+  }
+}
+
+// En ville, sauf dans la zone du cristal et près de la base ; ailleurs, les patrouilles s'en vont
+void Partie::suivrePolice(float dt, bool calme) {
+  if (region_ == Region::VILLE && !calme) {
+    enVille_ += dt;
+  } else {
+    enVille_ = 0;
+    if (police_.nombre() == 0) return;
+    police_.abandonner();
+  }
+  police_.actualiser(dt, tank_, enVille_ > 0 ? enVille_ + PREMIERE_PATROUILLE_S - POLICE_ARRIVE_S : 0);
+  if (depuisCoup_ < INTOUCHABLE_S || etat_ != Etat::COURSE || !police_.capture(tank_)) return;
+  depuisCoup_ = 0;
+  evenements_ |= EVT_ARRETE;
+  perdreVie();
 }
 
 // Le poste fermé le plus proche : sa barrière et sa sentinelle n'existent que quand le tank approche. Sentinelle
@@ -325,10 +382,11 @@ void Partie::pas(const Commande& c) {
   tank_.y = ny;
 }
 
-// Cactus sous le tank (x, y) : écrasés, gardés pour le dessin (ecrases())
+// Cactus et buissons sous le tank (x, y) : écrasés, gardés pour le dessin (ecrases())
 void Partie::ecraser(float x, float y) {
-  decor_.ecraser(x, y, [this](float cx, float cy) {
+  decor_.ecraser(x, y, [this](float cx, float cy, bool buisson) {
     if (nbEcrases_ == MAX_ECRASES_IMAGE) return;
+    ecrasesBuisson_[nbEcrases_] = buisson;
     ecrasesX_[nbEcrases_] = cx;
     ecrasesY_[nbEcrases_++] = cy;
   });
@@ -394,10 +452,17 @@ void Partie::actualiser(float dt, const Commande& commande) {
     if (etat_ == Etat::GAGNEE) return;
   }
   const bool paix = dBase < RAYON_PAIX;
-  const int ennemis = paix || dansZone() || depuisDepart_ < PREMIER_ENNEMI_S ? 0
-                      : 1 + cristalPorte() + (nbCristaux(gagnes_) >= 3);  // porté : on veut le lui reprendre
+  const bool calme = paix || dansZone() || depuisDepart_ < PREMIER_ENNEMI_S;
+  const int ennemis = calme ? 0 : 1 + cristalPorte() + (nbCristaux(gagnes_) >= 3);  // porté : on veut le lui reprendre
+  if (region_ == Region::FORET && !calme && (avantEmbuscade_ -= dt) <= 0 && combat_.nbArrives() <= 1) {
+    avantEmbuscade_ = ENTRE_EMBUSCADES_S;
+    combat_.embuscade();
+    evenements_ |= EVT_EMBUSCADE;
+  }
   combat_.actualiser(dt, *monde_, decor_, lave_, tank_, vies_, ennemis, 0, paix || depuisCoup_ < INTOUCHABLE_S);
   suivrePoste();
+  suivrePolice(dt, calme);
+  if (region_ == Region::LACS && !calme) minerPonts();
   for (int k = 0; k < MAX_ENNEMIS; k++)
     if (combat_.ennemi(k).actif) ecraser(combat_.ennemi(k).tank.x, combat_.ennemi(k).tank.y);
   if ((combat_.evenements() & EVT_COEUR) && vies_ < ameliorations_.limites.vies) vies_++;

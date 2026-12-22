@@ -18,11 +18,6 @@ const char* const SON_DEPANNAGE = "/sons/test.wav";
 const char* const SON_SIRENE = "/sons/sirene.wav";        // en boucle tant qu'une patrouille est là
 // Voix du mélangeur (la voix 0 garde les sons d'avant : pièce, applaudissements, laser)
 constexpr uint8_t VOIX_MOTEUR = 1, VOIX_EFFET = 2, VOIX_SIRENE = 3;
-// Police : couleurs (carrosserie bleu nuit, toit blanc), volume de la sirène selon la distance
-const uint8_t COULEUR_POLICE[3] = {30, 46, 120}, TOIT_POLICE[3] = {235, 235, 240};
-// (au carré : presque rien au loin, le quart du maximum vers 120 px, fort tout près)
-constexpr float SIRENE_LOIN = 200, SIRENE_PRES = 30;  // px : presque muette, la plus forte
-constexpr float SIRENE_MIN = 0.03f, SIRENE_MAX = 0.5f;
 constexpr float REGIME_PX_S = 70;  // vitesse du moteur à fond (comme Pixel Road 192)
 // Inclinaison : angle (degrés) pour les gaz à fond, zone morte autour de la position à plat
 constexpr float ANGLE_MAX = 15.0f, ZONE_MORTE = 2.0f;
@@ -577,51 +572,17 @@ void JeuPixelRoad::actualiserPolice(float dt) {
     return;
   }
   const float d = police_.plusProche(v.x, v.y);
-  const float proche = fmaxf(0, fminf(1, (SIRENE_LOIN - d) / (SIRENE_LOIN - SIRENE_PRES)));
-  const float volume = SIRENE_MIN + (SIRENE_MAX - SIRENE_MIN) * proche * proche;
+  const float volume = volumeSirene(d);
   if (!sirene_) sirene_ = c_->audio->jouer(sonSirene_, VOIX_SIRENE, volume, true);
   else c_->audio->regler(VOIX_SIRENE, volume, 1.0f);
 }
 
-// Patrouilles : halo rouge ou bleu au sol (la nuit), voiture bleu nuit à toit blanc, gyrophare de
-// 2 pixels sur le toit qui alterne rouge et bleu 4 fois par seconde
 void JeuPixelRoad::dessinerPolice(int32_t ox, int32_t oy) {
-  const bool rougeAGauche = (int)(temps_ * 8) & 1;
   for (int k = 0; k < MAX_POLICE; k++) {
     const Patrouille& p = police_.patrouille(k);
     if (!p.active || p.x < ox - 10 || p.y < oy - 10 || p.x > ox + L + 10 || p.y > oy + H + 10) continue;
     const float cx = p.x - ox, cy = p.y - oy;
-    if (tuiles_.nuit()) {
-      // Halo : la couleur allumée ajoutée au sol, plus forte près de la voiture (en entiers)
-      constexpr int R = 5;
-      const int px = (int)floorf(cx), py = (int)floorf(cy);
-      for (int y = py - R; y <= py + R; y++)
-        for (int x = px - R; x <= px + R; x++) {
-          if (x < 0 || y < 0 || x >= L || y >= H) continue;
-          const int d2 = (x - px) * (x - px) + (y - py) * (y - py);
-          if (d2 >= R * R) continue;
-          const uint32_t f = (uint32_t)(16 * (R * R - d2) / (R * R));  // jusqu'à +16 (sur 31)
-          uint16_t& c = image_[y * L + x];
-          uint32_t r = (c >> 11) & 31, b = c & 31;
-          if (rougeAGauche) r = r + f > 31 ? 31 : r + f;
-          else b = b + f > 31 ? 31 : b + f;
-          c = (uint16_t)((r << 11) | (c & 0x07E0) | b);
-        }
-    }
-    dessinerVoiture(ox, oy, p.x, p.y, p.angle, 1, COULEUR_POLICE, TOIT_POLICE);
-    // Gyrophare : au milieu du toit, un feu de 2 pixels (dans la longueur) de chaque côté, rouge à
-    // gauche et bleu à droite ; le feu allumé très vif, l'autre sombre (il clignote)
-    const float fx = sinf(p.angle), fy = -cosf(p.angle), rx = cosf(p.angle), ry = sinf(p.angle);
-    const uint16_t rougeVif = rgb565(255, 90, 80), rougeEteint = rgb565(120, 0, 0);
-    const uint16_t bleuVif = rgb565(110, 170, 255), bleuEteint = rgb565(0, 20, 120);
-    for (int cote = -1; cote <= 1; cote += 2)
-      for (float u : {-1.0f, 0.0f}) {
-        const int x = (int)floorf(cx + cote * rx + u * fx), y = (int)floorf(cy + cote * ry + u * fy);
-        if (x < 0 || y < 0 || x >= L || y >= H) continue;
-        const bool rouge = cote < 0;
-        const bool allume = rouge == rougeAGauche;
-        image_[y * L + x] = rouge ? (allume ? rougeVif : rougeEteint) : (allume ? bleuVif : bleuEteint);
-      }
+    dessinerPatrouille(image_, L, H, cx, cy, p.angle, temps_, tuiles_.nuit());
   }
 }
 

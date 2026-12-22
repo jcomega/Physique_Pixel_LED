@@ -18,7 +18,7 @@
 // tombé renvoie celui-ci à sa place. Gardiens détruits : partis jusqu'à la prochaine défaite.
 // Le tank pivote sur place et sa collision est un disque : tourner ne le bloque jamais. Il glisse le
 // long de l'eau et du décor. Hors route, il ralentit peu. Un objet pris par la lave a brûlé : on passe.
-// Les tanks (joueur et ennemis) roulent sur les cactus et les écrasent : un obus passe alors dessus.
+// Les tanks (joueur et ennemis) roulent sur les cactus et les buissons et les écrasent : un obus passe alors dessus.
 #include "aventure_base.h"
 #include "aventure_combat.h"
 #include "aventure_decor.h"
@@ -26,6 +26,7 @@
 #include "aventure_lieux.h"
 #include "aventure_postes.h"
 #include "aventure_quete.h"
+#include "police.h"
 #include "voiture.h"
 
 namespace aventure {
@@ -40,7 +41,13 @@ constexpr float RECUL_TANK = 0.6f;         // vitesse en marche arrière
 constexpr float LAVE_RALENTIT = 0.6f;
 // Dangers des régions, hors de la zone du lieu actif (son parcours suffit). Neige : le tank glisse, sa vitesse ne suit
 // son avant que peu à peu (par seconde : plus c'est petit, plus il glisse ; moins sur les routes). Désert : la lave
-// jaillit (Lave::jaillir)
+// jaillit (Lave::jaillir). Forêt : trois tanks arrivent ensemble. Ville : la police de Pixel
+// Road (police.h) arrive par les rues ; la toucher coûte une vie, puis elle s'en va ; un obus ou une mine la détruit
+// Lacs : des mines aux entrées des ponts, sur un côté de la route (il reste la place de passer de l'autre)
+constexpr float MINE_AVANT_PONT = 10, MINE_COTE = 7;       // px : de l'entrée du pont, du milieu de la route
+constexpr float MINE_PONT_MIN = 72, MINE_PONT_MAX = 125;  // px : distance au tank, hors de l'écran
+constexpr float PREMIERE_EMBUSCADE_S = 5, ENTRE_EMBUSCADES_S = 30;  // de forêt ; pas avec d'autres ennemis autour
+constexpr float POLICE_ARRIVE_S = 5;  // en ville depuis ce temps : 1re patrouille ; la 2e 25 s plus tard
 constexpr float ADHERENCE_NEIGE = 4, ADHERENCE_VERGLAS = 8;
 // Dépannage (tank coincé) : remis ailleurs, sur une route proche
 constexpr float DEPANNAGE_APRES_CONTACT_S = 3, DEPANNAGE_PRES_DU_CHOC = 12;  // accepté comme dans Pixel Road
@@ -56,11 +63,13 @@ float vitesseTank(pixelroad::Sol sol);  // px/s au plus
 
 enum class Etat : uint8_t { ATTENTE, COURSE, FINI, GAGNEE };
 enum class EtatCristal : uint8_t { EN_PLACE, PORTE, TOMBE, DEPOSE };
-enum Evenement : uint8_t {
+enum Evenement : uint16_t {
   EVT_DEPART = 1, EVT_BRULE = 2, EVT_FIN = 4, EVT_CRISTAL_PRIS = 8,  // aussi : ramassé après être tombé
   EVT_CRISTAL_GAGNE = 16, EVT_SORTI = 32,                            // sorti de la zone de lave avec le cristal
   EVT_RECHARGE = 64,                                                 // vies et munitions, à la base
-  EVT_POSTE = 128                                                    // un poste de contrôle vient de s'ouvrir
+  EVT_POSTE = 128,                                                   // un poste de contrôle vient de s'ouvrir
+  EVT_EMBUSCADE = 256,
+  EVT_ARRETE = 512                                                   // touché par la police : une vie de moins
 };
 
 class Partie {
@@ -95,6 +104,7 @@ class Partie {
   float distanceBase() const;               // px, du tank au point de dépôt
   int retours() const { return retours_; }  // à la base, sans vie
   const Combat& combat() const { return combat_; }
+  const pixelroad::Police& police() const { return police_; }
   bool tirer();  // false : pas en course, plus d'obus ou trop tôt
   bool poserMine();
   // Coincé (arrêté par le décor, l'eau ou un ennemi il y a peu, ou resté à cet endroit) : remet le tank sur la
@@ -107,13 +117,13 @@ class Partie {
   bool dansLaLave() const { return dansLaLave_; }
   pixelroad::Sol sol() const { return sol_; }
   pixelroad::Region region() const { return region_; }  // où est le tank
-  uint8_t evenements() const { return evenements_; }
+  uint16_t evenements() const { return evenements_; }
 
   bool libre(float x, float y) { return decor_.libre(x, y, lave_); }  // le tank tient en (x, y)
-  // Cactus écrasés pendant le dernier actualiser() : ecrase(x, y) pour chacun (centre du cactus)
+  // Cactus et buissons écrasés pendant le dernier actualiser() : ecrase(x, y, buisson) pour chacun (son centre)
   template <class Ecrase>
   void ecrases(Ecrase ecrase) const {
-    for (int k = 0; k < nbEcrases_; k++) ecrase(ecrasesX_[k], ecrasesY_[k]);
+    for (int k = 0; k < nbEcrases_; k++) ecrase(ecrasesX_[k], ecrasesY_[k], ecrasesBuisson_[k]);
   }
   // Tests
   void placer(float x, float y, float angle);
@@ -126,6 +136,8 @@ class Partie {
   bool dansZone() const;  // du lieu actif
   void choisirLieu();      // le plus proche
   void suivrePoste();
+  void suivrePolice(float dt, bool calme);
+  void minerPonts();  // une case du monde par image
   void quitterPoste();
   void activer(int k);
   bool memeCote(float x, float y) const;  // pas de lave entre le tank et ce point
@@ -141,6 +153,11 @@ class Partie {
   Lave lave_;
   Decor decor_;
   Combat combat_;
+  pixelroad::Police police_;
+  float enVille_ = 0;  // s
+  static constexpr int PONTS_CONNUS = 8;
+  float pontsX_[PONTS_CONNUS] = {}, pontsY_[PONTS_CONNUS] = {};  // les dernières entrées minées : pas deux fois de suite
+  int prochainPont_ = 0, caseMinee_ = 0;
   int vies_ = VIES;
   float duree_ = 0, reste_ = 0, depuisBrulure_ = 100, depuisCoup_ = 100;
   float xContact_ = 0, yContact_ = 0, depuisContact_ = 0, depuisDepannage_ = 100;
@@ -149,7 +166,7 @@ class Partie {
   bool contactConnu_ = false;
   bool dansLaLave_ = false;
   bool glisse_ = false;
-  uint8_t evenements_ = 0;
+  uint16_t evenements_ = 0;
   const Lieu* lieux_ = nullptr;
   int nb_ = 0;
   Lieu unique_;             // tests
@@ -166,11 +183,13 @@ class Partie {
   int nbGardiens_ = -1;  // tests ; -1 : selon les cristaux gagnés
   int retours_ = 0;
   float depuisDepart_ = 0;  // de la base
+  float avantEmbuscade_ = PREMIERE_EMBUSCADE_S;
   Postes* postes_ = nullptr;
   int poste_ = -1;          // le poste proche, fermé
   int coupsBarriere_ = 0;
   static constexpr int MAX_ECRASES_IMAGE = 8;
   float ecrasesX_[MAX_ECRASES_IMAGE] = {}, ecrasesY_[MAX_ECRASES_IMAGE] = {};
+  bool ecrasesBuisson_[MAX_ECRASES_IMAGE] = {};
   int nbEcrases_ = 0;
 };
 

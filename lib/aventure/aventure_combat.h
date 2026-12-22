@@ -22,6 +22,7 @@
 // Les mines ne touchent que l'autre camp ; se heurter ne fait rien perdre.
 #include "armes.h"
 #include "aventure_decor.h"
+#include "police.h"
 
 namespace aventure {
 
@@ -33,9 +34,11 @@ struct Limites {  // du joueur ; augmentées par les cristaux gagnés (aventure_
   int vies = VIES, obus = OBUS_MAX, mines = MINES_MAX;
   float retourObus = RETOUR_OBUS_S;
 };
-constexpr int MAX_ENNEMIS = 10;  // gardiens (MAX_GARDIENS au plus), sentinelle et ennemis qui arrivent
+constexpr int MAX_ENNEMIS = 12;  // gardiens (MAX_GARDIENS au plus), sentinelle et ennemis qui arrivent
 constexpr int VIES_ENNEMI = 2;
 constexpr uint32_t CHANCE_CHASSEUR = 40;  // % des ennemis
+constexpr int TANKS_EMBUSCADE = 3, VIES_EMBUSCADE = 1;  // arrivent ensemble, détruits d'un seul obus
+constexpr int MINES_PONTS = 4;  // posées près des ponts (miner()), en même temps
 constexpr float ENTRE_ENNEMIS_S = 8;  // répit après une arrivée ou un ennemi semé (exploration : plus long que LAVE RUSH)
 constexpr float VITESSE_OBUS_ENNEMI = 85;  // px/s : on peut l'éviter
 constexpr float DUREE_COEUR_S = 12;
@@ -106,6 +109,7 @@ class Combat {
   }
   const Limites& limites() const { return limites_; }
   int nbGardiens() const;
+  int nbArrives() const { return nbEnnemis() - nbGardiens() - sentinelle(); }  // ni gardiens ni sentinelle à son poste
   bool manque() const { return obus_ < limites_.obus || mines_ < limites_.mines; }
   void recharger() {
     obus_ = limites_.obus;
@@ -120,6 +124,15 @@ class Combat {
                   const pixelroad::Voiture& joueur, int vies, int voulus, float difficulte, bool intouchable);
   // Un ennemi empêche-t-il le joueur d'aller de (x, y) en (nx, ny) ? (seulement en s'en approchant)
   bool gene(float x, float y, float nx, float ny) const;
+
+  // TANKS_EMBUSCADE tanks arrivent d'un coup (moins s'ils n'ont pas de place en 1 s)
+  void embuscade() {
+    embuscade_ = TANKS_EMBUSCADE;
+    finEmbuscade_ = 1;
+  }
+  bool miner(float x, float y);  // une mine ennemie là ; false : MINES_PONTS mines ennemies ou plus déjà posées
+  // Patrouilles que les obus et les mines du joueur détruisent (nullptr : aucune). Après commencer()
+  void surveiller(pixelroad::Police* police) { police_ = police; }
 
   bool degage(float x, float y) const;  // ni ennemi ni mine ennemie tout près (dépannage)
 
@@ -180,7 +193,7 @@ class Combat {
   void exploser(float x, float y, int rayonTrace);
   void exploserMega(float x, float y, int joueurVies);
   void blesser(Ennemi& e, int joueurVies);
-  void apparaitre(const pixelroad::Monde& monde, Decor& decor, const Lave& lave, const pixelroad::Voiture& j);
+  int apparaitre(const pixelroad::Monde& monde, Decor& decor, const Lave& lave, const pixelroad::Voiture& j);
   Contenu tirerContenu(int vies);
   bool caisseProche(const Ennemi& e, float& x, float& y) const;  // la plus proche, à PORTEE_CHASSEUR px
   void placerCaisse(Decor& decor, const Lave& lave, const pixelroad::Voiture& j);
@@ -188,7 +201,7 @@ class Combat {
   void conduire(Ennemi& e, float dt, const pixelroad::Monde& monde, Decor& decor, const Lave& lave,
                 const pixelroad::Voiture& j, float difficulte);
 
-  static constexpr int MAX_OBUS = 28, MAX_MINES = MINES_MAX_AMELIORE + 3, MAX_EXPLOSIONS = 14, MAX_COEURS = 3;
+  static constexpr int MAX_OBUS = 28, MAX_MINES = MINES_MAX_AMELIORE + 3 + MINES_PONTS, MAX_EXPLOSIONS = 14, MAX_COEURS = 3;
   Limites limites_;
   Ennemi ennemis_[MAX_ENNEMIS];
   Obus tirs_[MAX_OBUS] = {};
@@ -203,13 +216,16 @@ class Combat {
   Contenu contenu_ = Contenu::OBUS;
   int obus_ = OBUS_MAX, mines_ = MINES_MAX, detruits_ = 0, minesEnnemies_ = 0, vols_ = 0;
   float recharge_ = 0, rechargeMine_ = 0, retourObus_ = 0, retourMine_ = 0;
-  float avantEnnemi_ = 0;
+  float avantEnnemi_ = 0, finEmbuscade_ = 0;
+  int embuscade_ = 0;  // tanks encore attendus
   float xPaix_ = 0, yPaix_ = 0, rPaix_ = 0;
   float xZone_ = 0, yZone_ = 0, rZone_ = 0;
   bool poursuite_ = false;
   bool interdit(const Ennemi& e, float x, float y) const;
   bool enPaix(float x, float y) const;
   int coupsBarriere_ = 0;
+  pixelroad::Police* police_ = nullptr;
+  bool toucherPolice(float x, float y, float rayon);  // détruit celles à rayon px
   int tourDeDecider_ = 0;  // un ennemi réfléchit par image
   uint16_t evenements_ = 0;
   uint32_t etat_ = 1;

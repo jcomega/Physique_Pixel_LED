@@ -19,6 +19,7 @@
 // Image entière préparée en mémoire puis envoyée (pleinEcran()). Mesures sur le port série toutes les 2 s.
 #include "camera.h"
 #include "aventure_chenilles.h"
+#include "aventure_jour.h"
 #include "effets.h"
 #include "jeu.h"
 #include "aventure_partie.h"
@@ -64,6 +65,8 @@ class JeuAventure : public noyau::Jeu {
   void creerSonVide();
   void sonsDuCombat(uint16_t evenements, bool effetPris);
   void sonsDeLaLave(float dt);
+  void nuit(int32_t ox, int32_t oy);  // assombrit le sol, puis phares et lumières des postes
+  void sirene();  // de la police, à la place du grondement de la lave (même voix)
   void dessinerMunitions();
   void dessinerCristaux(int32_t ox, int32_t oy);  // à sa place ou porté, et la flèche vers lui
 
@@ -82,6 +85,7 @@ class JeuAventure : public noyau::Jeu {
   pixelroad::Camera camera_;
   pixelroad::Annonces annonces_;  // contenu des caisses
   pixelroad::Poussiere poussiere_;
+  aventure::Obscurite obscurite_;  // cycle jour / nuit, selon la durée de jeu
   aventure::TracesChenilles traces_;  // peintes dans les tuiles du sol
   noyau::Toile toile_;
   uint16_t* image_ = nullptr;
@@ -101,10 +105,11 @@ class JeuAventure : public noyau::Jeu {
   telecommande::Poussees levier_;  // une action par poussée du levier
 
   noyau::Son sonMoteur_, sonBrulure_, sonMort_, sonVictoire_, sonCanon_, sonTirEnnemi_, sonImpact_, sonMur_, sonMine_,
-      sonPosee_, sonCoeur_, sonVide_, sonDepannage_, sonCaisse_, sonLave_, sonVapeur_, sonPerdu_;
+      sonPosee_, sonCoeur_, sonVide_, sonDepannage_, sonCaisse_, sonLave_, sonVapeur_, sonPerdu_, sonSirene_;
+  bool sirene_ = false;
   float volumeLave_ = 0;
 
   // Mesures (remises à zéro toutes les 2 s)
   uint32_t debutMesure_ = 0, nbUrgences_ = 0;
-  uint32_t usLogiqueMax_ = 0, usLaveMax_ = 0, usTuilesMax_ = 0;
+  uint32_t usLogiqueMax_ = 0, usLaveMax_ = 0, usTuilesMax_ = 0, usNuitMax_ = 0;
 };

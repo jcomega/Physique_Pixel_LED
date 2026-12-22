@@ -5,6 +5,7 @@
 #include "dessin_voiture.h"
 
 #include <cmath>
+#include <initializer_list>
 
 #include "tuiles.h"
 
@@ -56,6 +57,42 @@ void dessinerVoiture(uint16_t* image, int L, int H, float cx, float cy, float an
       else if (u >= -2.6f * e && u <= 1.0f * e) c = fabsf(s) > 2.0f * e ? cote : toit;
       else c = fabsf(s) > 2.2f * e ? cote : carrosserie;
       image[py * L + px] = c;
+    }
+}
+
+void dessinerPatrouille(uint16_t* image, int L, int H, float cx, float cy, float angle, float temps, bool nuit) {
+  static const uint8_t COULEUR_POLICE[3] = {30, 46, 120}, TOIT_POLICE[3] = {235, 235, 240};
+  const bool rougeAGauche = (int)(temps * 8) & 1;
+  if (nuit) {
+    // Halo : la couleur allumée ajoutée au sol, plus forte près de la voiture (en entiers)
+    constexpr int R = 5;
+    const int px = (int)floorf(cx), py = (int)floorf(cy);
+    for (int y = py - R; y <= py + R; y++)
+      for (int x = px - R; x <= px + R; x++) {
+        if (x < 0 || y < 0 || x >= L || y >= H) continue;
+        const int d2 = (x - px) * (x - px) + (y - py) * (y - py);
+        if (d2 >= R * R) continue;
+        const uint32_t f = (uint32_t)(16 * (R * R - d2) / (R * R));  // jusqu'à +16 (sur 31)
+        uint16_t& c = image[y * L + x];
+        uint32_t r = (c >> 11) & 31, b = c & 31;
+        if (rougeAGauche) r = r + f > 31 ? 31 : r + f;
+        else b = b + f > 31 ? 31 : b + f;
+        c = (uint16_t)((r << 11) | (c & 0x07E0) | b);
+      }
+  }
+  dessinerVoiture(image, L, H, cx, cy, angle, 1, COULEUR_POLICE, TOIT_POLICE, nuit);
+  // Gyrophare : au milieu du toit, un feu de 2 pixels (dans la longueur) de chaque côté, rouge à
+  // gauche et bleu à droite ; le feu allumé très vif, l'autre sombre (il clignote)
+  const float fx = sinf(angle), fy = -cosf(angle), rx = cosf(angle), ry = sinf(angle);
+  const uint16_t rougeVif = rgb565(255, 90, 80), rougeEteint = rgb565(120, 0, 0);
+  const uint16_t bleuVif = rgb565(110, 170, 255), bleuEteint = rgb565(0, 20, 120);
+  for (int cote = -1; cote <= 1; cote += 2)
+    for (float u : {-1.0f, 0.0f}) {
+      const int x = (int)floorf(cx + cote * rx + u * fx), y = (int)floorf(cy + cote * ry + u * fy);
+      if (x < 0 || y < 0 || x >= L || y >= H) continue;
+      const bool rouge = cote < 0;
+      const bool allume = rouge == rougeAGauche;
+      image[y * L + x] = rouge ? (allume ? rougeVif : rougeEteint) : (allume ? bleuVif : bleuEteint);
     }
 }
 

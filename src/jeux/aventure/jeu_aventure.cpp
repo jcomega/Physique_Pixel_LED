@@ -7,6 +7,7 @@
 
 #include "dessin_armes.h"
 #include "aventure_dessin_lave.h"
+#include "nuit.h"
 #include "dessin_voiture.h"
 #include "sons.h"
 #include "journal.h"
@@ -29,6 +30,7 @@ const char* const SON_DEPANNAGE = "/sons/test.wav";  // comme Pixel Road
 const char* const SON_CAISSE = "/sons/coin01.wav";
 const char* const SON_LAVE = "/sons/lave_grondement.wav";  // en boucle, plus fort près de la lave
 const char* const SON_VAPEUR = "/sons/vapeur.wav";          // un cœur perdu dans la lave (avec la brûlure)
+const char* const SON_SIRENE = "/sons/sirene.wav";          // police, en ville (comme Pixel Road)
 const char* const SON_PERDU = "/sons/perdu.wav";            // dernière vie perdue
 constexpr uint8_t VOIX_ARME = 0, VOIX_MOTEUR = 1, VOIX_EFFET = 2, VOIX_LAVE = 3;  // tirs ennemis : VOIX_EFFET
 constexpr float LAVE_AUDIBLE = 64;  // px : grondement de la lave à partir de cette distance
@@ -40,6 +42,7 @@ constexpr float AVANCE_S = 0.8f;
 constexpr uint32_t PERIODE_JOURNAL_MS = 2000;
 constexpr uint32_t DUREE_PERDU_MS = 2500;
 constexpr uint32_t BUDGET_RECHERCHE_US = 5000, BUDGET_PREPARATION_US = 60000;  // par image : accueil, préparation
+constexpr int RAYON_LUMIERE_POSTE = 30;  // px, la nuit
 constexpr float REGION_STABLE_S = 0.6f, DUREE_NOM_REGION_S = 2.5f;
 
 constexpr int16_t L = noyau::Ecran::LARGEUR, H = noyau::Ecran::HAUTEUR;
@@ -91,6 +94,7 @@ void JeuAventure::init(noyau::Contexte& contexte) {
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_LAVE, sonLave_);
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_VAPEUR, sonVapeur_);
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_PERDU, sonPerdu_);
+  noyau::sons::charger(*c_->stockage, *c_->arene, SON_SIRENE, sonSirene_);
   creerSonVide();
   accueil();
   c_->reseau->texteTous("AVENTURE : trouve les six cristaux et ramène-les à ta base. Valider = jouer");
@@ -117,6 +121,8 @@ void JeuAventure::fin() { c_->audio->arreter(); }  // les sons viennent de l'ar�
 
 // Grondement de plus en plus fort près de la lave (au carré de la proximité, lissé)
 void JeuAventure::sonsDeLaLave(float dt) {
+  sirene();
+  if (sirene_) return;
   const Voiture& v = partie_.tank();
   const aventure::Lave& lave = partie_.lave();
   const float d = lave.distance(v.x, v.y, aventure::Lave::BRULANTE, (int)(LAVE_AUDIBLE / aventure::TAILLE_LAVE) + 1);
@@ -124,6 +130,20 @@ void JeuAventure::sonsDeLaLave(float dt) {
   const float voulu = proche > 0 ? 0.08f + 0.82f * proche * proche : 0;  // 0,9 au plus près
   volumeLave_ += (voulu - volumeLave_) * fminf(1, dt * 4);
   c_->audio->regler(VOIX_LAVE, volumeLave_, 1);
+}
+
+void JeuAventure::sirene() {
+  const Police& police = partie_.police();
+  const bool voulue = police.nombre() > 0 && sonSirene_.donnees;
+  const float volume = voulue ? volumeSirene(police.plusProche(partie_.tank().x, partie_.tank().y)) : 0;
+  if (voulue && sirene_) c_->audio->regler(VOIX_LAVE, volume, 1);
+  else if (voulue) sirene_ = c_->audio->jouer(sonSirene_, VOIX_LAVE, volume, true);
+  else if (sirene_) {  // la lave reprend sa voix
+    sirene_ = false;
+    volumeLave_ = 0;
+    c_->audio->arreterVoix(VOIX_LAVE);
+    if (sonLave_.donnees) c_->audio->jouer(sonLave_, VOIX_LAVE, 0, true);
+  }
 }
 
 // ---------- Déroulement ----------
@@ -249,6 +269,7 @@ void JeuAventure::lancerSons() {
   if (sonMoteur_.donnees) c_->audio->jouer(sonMoteur_, VOIX_MOTEUR, 0.3f, true);
   if (sonLave_.donnees) c_->audio->jouer(sonLave_, VOIX_LAVE, 0, true);
   volumeLave_ = 0;
+  sirene_ = false;
 }
 
 void JeuAventure::repartir() {
@@ -424,8 +445,8 @@ void JeuAventure::actualiser(uint32_t dtMs) {
       traces_.avancer(v, partie_.sol(), dt,
                       [this](float x, float y, pixelroad::GenreTrace g) { tuiles_.marquer(x, y, g); });
       partie_.combatModifiable().traces([this](float x, float y, int r) { tuiles_.noircir(x, y, r); });
-      partie_.ecrases([this](float x, float y) { tuiles_.ecraser(x, y); });
-      const uint8_t evt = partie_.evenements();
+      partie_.ecrases([this](float x, float y, bool buisson) { tuiles_.ecraser(x, y, buisson); });
+      const uint16_t evt = partie_.evenements();
       if (evt & aventure::EVT_BRULE) {
         camera_.secouer();
         jouerSon(sonBrulure_, VOIX_EFFET, 1.0f);
@@ -443,6 +464,16 @@ void JeuAventure::actualiser(uint32_t dtMs) {
         camera_.secouer();
         jouerSon(sonCoeur_, VOIX_ARME, 1.0f);
         noyau::journal.printf("[aventure] cristal pris a %.1f s, %d vie(s)\n", partie_.duree(), partie_.vies());
+      }
+      if (evt & aventure::EVT_ARRETE) {
+        camera_.secouer();
+        annonces_.ajouter(v.x, v.y - 12, "POLICE !", rgb565(110, 170, 255));
+        jouerSon(sonImpact_, VOIX_EFFET, 1.0f);
+        noyau::journal.printf("[aventure] %.1f s : touche par la police, %d vie(s)\n", partie_.duree(), partie_.vies());
+      }
+      if (evt & aventure::EVT_EMBUSCADE) {
+        annonces_.ajouter(v.x, v.y - 12, "EMBUSCADE !", ORANGE);
+        noyau::journal.printf("[aventure] %.1f s : embuscade, %d vie(s)\n", partie_.duree(), partie_.vies());
       }
       if (evt & aventure::EVT_POSTE) {
         jouerSon(sonMine_, VOIX_EFFET, 0.9f);
@@ -539,6 +570,40 @@ void JeuAventure::assembler(int32_t ox, int32_t oy) {
   }
 }
 
+// Les tanks, la lave, les cristaux et les textes sont dessinés après : ils gardent leurs couleurs
+void JeuAventure::nuit(int32_t ox, int32_t oy) {
+  const float n = aventure::partDeNuit(partie_.duree());
+  obscurite_.regler(n);
+  if (obscurite_.jour()) return;
+  const uint32_t t0 = micros();
+  obscurite_.appliquer(image_, L * H);
+  for (auto& e : eau_) e = obscurite_.vu(e);  // reconnue par dessinerLave()
+  const float force = n * n;  // les lumières s'allument peu à peu
+  auto phares = [&](const Voiture& v, float portee) {
+    const float x = v.x - ox, y = v.y - oy;
+    if (x < -portee || y < -portee || x > L + portee || y > H + portee) return;
+    eclairerPhares(image_, L, H, x + sinf(v.angle) * 5.5f, y - cosf(v.angle) * 5.5f, v.angle, portee, force);
+  };
+  for (int k = 0; k < postes_.nb(); k++) {
+    const aventure::Poste& p = postes_.poste(k);
+    const int x = (int)floorf(p.x) - ox, y = (int)floorf(p.y) - oy, r = RAYON_LUMIERE_POSTE;
+    if (x > -r && y > -r && x < L + r && y < H + r) aventure::eclairerHalo(image_, L, H, x, y, r, 0.65f * force);
+  }
+  for (int k = 0; k < aventure::MAX_ENNEMIS; k++)
+    if (partie_.combat().ennemi(k).actif) phares(partie_.combat().ennemi(k).tank, PORTEE_PHARES_TRAFIC);
+  for (int k = 0; k < MAX_POLICE; k++) {
+    const Patrouille& p = partie_.police().patrouille(k);
+    Voiture v;
+    v.x = p.x;
+    v.y = p.y;
+    v.angle = p.angle;
+    if (p.active) phares(v, PORTEE_PHARES_POLICE);
+  }
+  phares(partie_.tank(), PORTEE_PHARES);
+  const uint32_t us = micros() - t0;
+  if (us > usNuitMax_) usNuitMax_ = us;
+}
+
 void JeuAventure::cadre(int16_t y, int16_t hauteur) {
   toile_.fillRect(6, y, L - 12, hauteur, FOND_CADRE);
   toile_.drawRect(6, y, L - 12, hauteur, GRIS);
@@ -553,17 +618,23 @@ void JeuAventure::dessiner() {
   const int32_t ox = (int32_t)floorf(camera_.x()) - L / 2, oy = (int32_t)floorf(camera_.y()) - H / 2;
   assembler(ox, oy);
   const uint32_t t0 = micros();
-  aventure::dessinerLave(image_, L, H, ox, oy, partie_.lave(), eau_, millis());
   uint16_t deposes[6] = {};  // un emplacement par région
   for (int k = 0; k < aventure::NB_CRISTAUX; k++)
     if (cristaux_ >> k & 1) deposes[k] = COULEURS_REGION[k];
   aventure::dessinerBase(image_, L, H, ox, oy, partie_.base(), rgbJoueur(enTour() ? pilote_ : 0), deposes,
                          temps_, partie_.cristalPorte());
   postes_.dessiner(image_, L, H, ox, oy);
+  poussiere_.dessiner(image_, L, H, ox, oy);
+  nuit(ox, oy);
+  aventure::dessinerLave(image_, L, H, ox, oy, partie_.lave(), eau_, millis());  // elle brille dans la nuit
   partie_.combat().dessinerSol(image_, L, H, ox, oy);
+  for (int k = 0; k < MAX_POLICE; k++) {
+    const Patrouille& p = partie_.police().patrouille(k);
+    if (p.active && fabsf(p.x - ox - L / 2) < L / 2 + 10 && fabsf(p.y - oy - H / 2) < H / 2 + 10)
+      dessinerPatrouille(image_, L, H, p.x - ox, p.y - oy, p.angle, temps_, aventure::partDeNuit(partie_.duree()) > 0.5f);
+  }
   const uint32_t us = micros() - t0;
   if (us > usLaveMax_) usLaveMax_ = us;
-  poussiere_.dessiner(image_, L, H, ox, oy);
   const uint8_t j = enTour() ? pilote_ : 0;
   const Voiture& v = partie_.tank();
   // Clignote juste après avoir perdu une vie
@@ -700,11 +771,11 @@ void JeuAventure::journal() {
   if (phase_ == Phase::Course) {
     const Voiture& v = partie_.tank();
     noyau::journal.printf("[aventure] %.1f s, %d vie(s), lave %d cases, %d ennemi(s) | logique max %.1f ms, dessin lave max %.1f, tuiles max %.1f "
-                  "dont urgences %lu | x %.0f y %.0f, %.0f px/s, cristal a %.0f px%s\n",
+                  "dont urgences %lu, nuit %d %% %.1f ms | x %.0f y %.0f, %.0f px/s, cristal a %.0f px%s\n",
                   partie_.duree(), partie_.vies(), partie_.lave().nbBrulantes(), partie_.combat().nbEnnemis(), usLogiqueMax_ / 1000.0f,
-                  usLaveMax_ / 1000.0f, usTuilesMax_ / 1000.0f, (unsigned long)nbUrgences_, v.x, v.y, v.vitesseAvant(),
+                  usLaveMax_ / 1000.0f, usTuilesMax_ / 1000.0f, (unsigned long)nbUrgences_, (int)(100 * aventure::partDeNuit(partie_.duree())), usNuitMax_ / 1000.0f, v.x, v.y, v.vitesseAvant(),
                   partie_.distanceCristal(), partie_.cristalPorte() ? " (porte)" : "");
   }
   debutMesure_ = millis();
-  nbUrgences_ = usLogiqueMax_ = usLaveMax_ = usTuilesMax_ = 0;
+  nbUrgences_ = usLogiqueMax_ = usLaveMax_ = usTuilesMax_ = usNuitMax_ = 0;
 }

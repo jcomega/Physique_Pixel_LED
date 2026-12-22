@@ -986,18 +986,31 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
         est écarté). Un seul lieu actif à la fois (murs, lave, gardiens). Chemin cherché de 4 en 4 px (forêt dense).
         Gardiens : 2, 3, 3, 4, 5, 6. Après 3 cristaux, un ennemi de plus. Sauvegarde écrite seulement quand un cristal est
         gagné : une nouvelle aventure n'efface l'ancienne qu'à ce moment. Les six gagnés : « BRAVO ! » en attendant E.
-      - D. Les dangers des zones, une ou deux zones par essai. Neige et désert codés le 2026-12-22, pas encore essayés sur
-        la table. Neige : le tank glisse (moins sur les routes), sauf dans la zone du cristal (en glissant aussi dans le
+      - D. Les dangers des zones, une ou deux zones par essai. Neige et désert ✅ 2026-12-22, essayés sur la table
+        (partie finie, voir D bis). Neige : le tank glisse (moins sur les routes), sauf dans la zone du cristal (en glissant aussi dans le
         parcours, le robot perdait 52 fuites sur 200 au lieu de 4). Désert : croix de 5 cases de lave à 34-80 px du
         tank, annoncées 1,2 s, brûlantes 3 s, une au plus toutes les 1,3 s, jamais dans la zone du cristal ni près de la
-        base. Danger écrit sous le nom de la région. Reste : forêt, ville, lacs.
-      - D bis (demandé par l'utilisateur le 2026-12-22, codé, pas encore essayé sur la table). Grandes régions : environ
+        base. Danger écrit sous le nom de la région. Forêt, ville et lacs codés
+        ensuite, pas encore essayés sur la table. Forêt : trois tanks arrivent ensemble (détruits d'un seul obus), 5 s
+        après l'entrée puis toutes les 30 s au plus tôt. Ville : la police de Pixel Road
+        (demandée par l'utilisateur) arrive par les rues après 5 s, une 2e patrouille 25 s plus tard ; la toucher coûte
+        une vie, puis elle s'en va ; un obus ou une mine la détruit ; la suivante attend 15 s ; elle abandonne hors de la
+        ville. Les buissons s'écrasent comme les cactus (AVENTURE seulement). Lacs : mines ennemies aux entrées des ponts,
+        hors de l'écran quand elles sont posées, 4 au plus, d'un seul côté de la route. Les six zones sont faites.
+      - D bis (demandé par l'utilisateur). ✅ 2026-12-22, essayé sur la table avec la neige et le désert : les six
+        cristaux gagnés en 698 s de jeu, avec 4 retours forcés à la base ; 30 à 45 images/s, logique 14 ms au plus. Grandes régions : environ
         700 px chacune, d'un seul tenant (Monde::initialiser(graine, false, true), AVENTURE seulement ; les autres jeux
         gardent leur monde), le sable reste au bord de l'eau ; l'ancienne sauvegarde ne sert plus. Postes de contrôle
         (aventure_postes.h) : sur les grandes routes, à la frontière de deux régions, à 400 px au moins les uns des
         autres (47 par monde en moyenne, 5 à 6 à moins de 1000 px de la base), une barrière rouge et blanche et un tank
         immobile qui tire. Tank détruit : la barrière s'ouvre. Barrière détruite (2 obus) : le tank quitte son poste et
         poursuit le joueur. Contourner reste possible. Simulé sur 400 mondes : base et six cristaux toujours placés.
+      - D ter (demandé par l'utilisateur). Codé le 2026-12-22, pas encore essayé sur la table. Cycle jour / nuit
+        (aventure_jour.h) : 2 min de jour, 30 s de dégradé, 2 min de nuit, 30 s de dégradé (cycle de 5 min), selon la
+        durée de jeu. L'image assemblée est assombrie à chaque image par trois petites tables (couleurs de enNuit()), rien
+        n'est repeint dans les tuiles. Phares du joueur, des ennemis, des gardiens et de la police, lumière aux postes de contrôle,
+        allumés peu à peu ; tanks, lave, cristaux et textes gardent leurs couleurs. Coût estimé à 3 ou 4 ms par image, à
+        mesurer (journal : « nuit … % … ms »). Pas de fenêtres allumées en ville.
       - E. Le volcan et la fin.
       - F. Icône, sons, documentation.
     - **Pas prévu** : jouer à deux, personnages, magasins, plusieurs sauvegardes, énigmes du quiz.

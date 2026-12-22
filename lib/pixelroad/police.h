@@ -40,6 +40,9 @@ constexpr float PERIODE_CHEMINS_S = 0.5f;
 constexpr int RAYON_RECHERCHE_POLICE = 3;    // cases autour du joueur où chercher une route d'apparition
 constexpr int BUDGET_ROUTES_POLICE = 8;      // routes ajoutées à la carte de la police par image
 
+// Volume de la sirène à d px (au carré de la proximité : presque rien au loin, le quart du maximum vers 120 px)
+float volumeSirene(float d);
+
 struct Patrouille : SurRoute {
   bool active = false;
   float x = 0, y = 0, angle = 0;
@@ -58,6 +61,13 @@ class Police {
   // Une patrouille (hors répit) touche le joueur : elle le capture, fait demi-tour et part en
   // répit ; true une fois par capture
   bool capture(const Voiture& joueur);
+
+  // AVENTURE : toutes s'en vont comme après une capture ; la patrouille k est détruite (la suivante attend de même)
+  void abandonner();
+  void detruire(int k) {
+    patrouilles_[k].active = false;
+    attente_ = DELAI_RETOUR_POLICE_S;
+  }
 
   const Patrouille& patrouille(int k) const { return patrouilles_[k]; }
   int nombre() const;

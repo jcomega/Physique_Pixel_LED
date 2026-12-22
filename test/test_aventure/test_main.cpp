@@ -8,6 +8,8 @@
 #include <initializer_list>
 #include <queue>
 
+#include "aventure_jour.h"
+#include "nuit.h"
 #include "aventure_chenilles.h"
 #include "aventure_dessin_lave.h"
 #include "aventure_partie.h"
@@ -489,7 +491,7 @@ void test_ameliorations() {
 
 namespace {
 // Un endroit sans obstacle ni route sur 60 px, au milieu d'une région
-bool placeDans(pixelroad::Region region, float& x, float& y) {
+bool placeDans(pixelroad::Region region, float& x, float& y, int marge = 40) {
   static Lave vide;
   static Decor decor;
   for (uint32_t g = 1; g < 30; g++) {
@@ -501,8 +503,8 @@ bool placeDans(pixelroad::Region region, float& x, float& y) {
       decor.commencer(monde, x, y);
       vide.commencer(1, x, y);
       bool bon = true;
-      for (int d = -40; d <= 40 && bon; d += 5)
-        for (int e = -40; e <= 40 && bon; e += 5) {
+      for (int d = -marge; d <= marge && bon; d += 5)
+        for (int e = -marge; e <= marge && bon; e += 5) {
           decor.suivre(x + d, y + e);
           bon = monde.region(x + d, y + e) == region && !pixelroad::estRoute(monde.sol(x + d, y + e)) &&
                 decor.libre(x + d, y + e, vide, true);
@@ -732,6 +734,213 @@ void test_sentinelle_detruite() {
   partie.placer(x, y, 0);
   partie.actualiser(DT, {});
   TEST_ASSERT_EQUAL(0, sentinelles(true));
+}
+
+// Forêt : trois tanks d'un coup, puis un long répit. Ailleurs, un seul
+void test_embuscade() {
+  const struct {
+    pixelroad::Region region;
+    int embuscades, ennemis;
+  } CAS[] = {{pixelroad::Region::FORET, 1, TANKS_EMBUSCADE}, {pixelroad::Region::CAMPAGNE, 0, 1}};
+  for (const auto& cas : CAS) {
+    float x, y;
+    TEST_ASSERT_TRUE(placeDans(cas.region, x, y, 10));
+    debuter(3);
+    partie.placer(x, y, 0);
+    Commande c;
+    c.volant = 1;
+    int embuscades = 0, max = 0;
+    for (float t = 0; t < 26 && partie.etat() != Etat::FINI; t += DT) {
+      partie.actualiser(DT, c);
+      embuscades += (partie.evenements() & EVT_EMBUSCADE) != 0;
+      if (partie.combat().nbArrives() > max) max = partie.combat().nbArrives();
+      if (t < PREMIER_ENNEMI_S - 0.1f) TEST_ASSERT_EQUAL(0, max);
+    }
+    TEST_ASSERT_EQUAL(cas.embuscades, embuscades);
+    TEST_ASSERT_GREATER_OR_EQUAL(cas.ennemis, max);
+    TEST_ASSERT_LESS_OR_EQUAL(cas.ennemis + cas.embuscades, max);
+  }
+}
+
+// La police vient en ville seulement, toujours sur une route ; elle prend une vie puis s'en va ; un obus la détruit ;
+// hors de la ville, elle abandonne
+void test_police() {
+  float x, y;
+  Commande c;
+  c.volant = 1;
+  int essais = 0, arrets = 0, detruites = 0;
+  for (uint32_t g = 1; g < 60 && essais < 12; g++) {
+    monde.initialiser(g * 7919, false, true);
+    // Au milieu d'une rue
+    bool trouve = false;
+    pixelroad::Route r;
+    for (int32_t i = -25; i < 25 && !trouve; i++)
+      for (int32_t j = -25; j < 25 && !trouve; j++) {
+        if (!monde.route(i, j, pixelroad::HORIZONTALE, r)) continue;
+        Monde::point(r, 0.5f, x, y);
+        trouve = monde.region(x, y) == pixelroad::Region::VILLE && monde.region(x + 150, y) == pixelroad::Region::VILLE &&
+                 monde.region(x - 150, y) == pixelroad::Region::VILLE && monde.sol(x, y) != Sol::PONT;
+      }
+    if (!trouve) continue;
+    essais++;
+    debuter(g);
+    partie.placer(x, y, 0);
+    bool vue = false, arrete = false;
+    for (float t = 0; t < 60 && partie.etat() != Etat::FINI && !arrete; t += DT) {
+      const int vies = partie.vies();
+      partie.actualiser(DT, c);
+      if (t < POLICE_ARRIVE_S) TEST_ASSERT_EQUAL(0, partie.police().nombre());
+      for (int k = 0; k < pixelroad::MAX_POLICE; k++) {
+        const auto& p = partie.police().patrouille(k);
+        if (!p.active) continue;
+        vue = true;
+        TEST_ASSERT_TRUE(pixelroad::estRoute(monde.sol(p.x, p.y)));
+      }
+      if (partie.evenements() & EVT_ARRETE) {
+        arrete = true;
+        arrets++;
+        TEST_ASSERT_LESS_THAN(vies, partie.vies());
+      }
+    }
+    if (!vue) continue;
+    // Un obus tiré dessus de tout près
+    partie.repartir();
+    partie.placer(x, y, 0);
+    for (float t = 0; t < 40 && partie.etat() != Etat::FINI && partie.police().nombre() == 0; t += DT) partie.actualiser(DT, c);
+    for (int k = 0; k < pixelroad::MAX_POLICE && partie.etat() == Etat::COURSE; k++) {
+      const auto& p = partie.police().patrouille(k);
+      if (!p.active) continue;
+      const int n = partie.combat().detruits();
+      partie.placer(p.x, p.y + 14, 0);
+      if (!partie.tirer()) continue;
+      for (int l = 0; l < 10 && partie.combat().detruits() == n; l++) partie.actualiser(DT, {});
+      detruites += partie.combat().detruits() > n;
+      break;
+    }
+    // Loin de la ville : plus aucune
+    partie.placer(1e4f, 1e4f, 0);
+    for (int k = 0; k < 5; k++) partie.actualiser(DT, {});
+    TEST_ASSERT_EQUAL(0, partie.police().nombre());
+  }
+  printf("  %d villes : %d arrets, %d detruites\n", essais, arrets, detruites);
+  TEST_ASSERT_GREATER_THAN(6, essais);
+  TEST_ASSERT_GREATER_THAN(essais / 3, arrets);
+  TEST_ASSERT_GREATER_THAN(essais / 3, detruites);
+}
+
+// Un buisson s'écrase sous le tank (une seule fois) et se repeint aplati ; il n'a jamais gêné
+void test_buisson_ecrase() {
+  static Decor decor;
+  static Lave lave;
+  static std::vector<uint8_t> mem(pixelroad::Tuiles::tailleMemoire());
+  static pixelroad::Tuiles tuiles;
+  monde.initialiser(7919, false, true);
+  tuiles.initialiser(&monde, mem.data());
+  static pixelroad::Objet objets[pixelroad::MAX_OBJETS];
+  int essais = 0;
+  for (int32_t j = -10; j <= 10; j++)
+    for (int32_t i = -10; i <= 10; i++) {
+      const int n = monde.objets(i, j, objets);
+      for (int k = 0; k < n; k++) {
+        const pixelroad::Objet o = objets[k];
+        if (o.type != pixelroad::TypeObjet::BUISSON) continue;
+        const int lx = (int)floorf(o.x) - i * 64, ly = (int)floorf(o.y) - j * 64;
+        if (lx < 6 || ly < 6 || lx > 57 || ly > 57) continue;
+        essais++;
+        lave.commencer(1, o.x, o.y);
+        decor.commencer(monde, o.x, o.y);
+        int nb = 0;
+        auto compter = [&](float cx, float cy, bool buisson) { nb += buisson && cx == o.x && cy == o.y; };
+        decor.ecraser(o.x + 20, o.y, compter);
+        TEST_ASSERT_EQUAL(0, nb);
+        decor.ecraser(o.x + 5, o.y, compter);
+        decor.ecraser(o.x, o.y, compter);
+        TEST_ASSERT_EQUAL(1, nb);
+        TEST_ASSERT_FALSE(decor.arreteObus(o.x, o.y, lave));
+        tuiles.fenetre(i, j);
+        static uint16_t avant[4096], apres[4096];
+        std::copy_n(tuiles.exiger(i, j), 4096, avant);
+        tuiles.ecraser(o.x, o.y, true);
+        std::copy_n(tuiles.pixels(i, j), 4096, apres);
+        int changes = 0;
+        for (int p = 0; p < 4096; p++) {
+          if (avant[p] == apres[p]) continue;
+          changes++;
+          TEST_ASSERT_TRUE(abs(p % 64 - lx) <= 5 && abs(p / 64 - ly) <= 5);  // le reste ne bouge pas
+        }
+        TEST_ASSERT_GREATER_THAN(8, changes);
+        tuiles.ecraser(o.x, o.y, true);  // refaire ne change rien
+        TEST_ASSERT_EQUAL_HEX16_ARRAY(apres, tuiles.pixels(i, j), 4096);
+      }
+    }
+  TEST_ASSERT_GREATER_THAN(10, essais);
+}
+
+// Lacs : en suivant une route, des mines aux entrées des ponts, jamais sur le pont ni à l'écran quand elles sont posées,
+// et toujours la place de passer à côté ; ailleurs, aucune
+void test_ponts_mines() {
+  int posees = 0, essais = 0;
+  for (uint32_t g = 1; g < 40; g++) {
+    monde.initialiser(g * 7919, false, true);
+    for (int32_t j = -20; j < 20; j += 3)
+      for (int32_t i = -20; i < 20; i += 3) {
+        pixelroad::Route r;
+        float x, y;
+        if (!monde.route(i, j, pixelroad::HORIZONTALE, r)) continue;
+        Monde::point(r, 0.5f, x, y);
+        if (monde.region(x, y) != pixelroad::Region::LACS || monde.sol(x, y) == Sol::PONT) continue;
+        if (++essais > 150) continue;
+        debuter(g);
+        partie.placer(x, y, 0);
+        Commande c;
+        c.volant = 1;
+        for (float t = 0; t < PREMIER_ENNEMI_S - 0.5f; t += 0.1f) partie.actualiser(0.1f, c);
+        TEST_ASSERT_EQUAL(0, partie.combat().minesEnnemies());
+        for (int k = 0; k < 60 && partie.etat() == Etat::COURSE; k++) partie.actualiser(DT, c);
+        posees += partie.combat().minesEnnemies();
+        TEST_ASSERT_LESS_OR_EQUAL(MINES_PONTS, partie.combat().minesEnnemies());
+        TEST_ASSERT_FALSE(partie.combat().evenements() & EVT_MINE);
+      }
+  }
+  TEST_ASSERT_GREATER_THAN(50, essais);
+  TEST_ASSERT_GREATER_THAN(20, posees);
+  // Au milieu de la route, du côté libre : le tank passe sans la toucher
+  TEST_ASSERT_TRUE(MINE_COTE + 1 > RAYON_TANK + 2.5f);
+}
+
+// 2 min de jour, 30 s de dégradé, 2 min de nuit, 30 s de dégradé ; jamais de saut
+void test_jour_et_nuit() {
+  TEST_ASSERT_EQUAL_FLOAT(0, partDeNuit(0));
+  TEST_ASSERT_EQUAL_FLOAT(0, partDeNuit(119));
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 0.5f, partDeNuit(135));
+  TEST_ASSERT_EQUAL_FLOAT(1, partDeNuit(151));
+  TEST_ASSERT_EQUAL_FLOAT(1, partDeNuit(269));
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 0.5f, partDeNuit(285));
+  TEST_ASSERT_EQUAL_FLOAT(0, partDeNuit(301));
+  for (float t = 0; t < 900; t += DT) TEST_ASSERT_TRUE(fabsf(partDeNuit(t + DT) - partDeNuit(t)) < 0.002f);
+  Obscurite o;
+  TEST_ASSERT_TRUE(o.jour());
+  int avant[3] = {31, 63, 31};
+  for (int n = 1; n <= 64; n++) {
+    o.regler(n / 64.0f);
+    const uint16_t c = o.vu(0xFFFF);
+    const int v[3] = {c >> 11, (c >> 5) & 63, c & 31};
+    for (int k = 0; k < 3; k++) {
+      TEST_ASSERT_TRUE(v[k] <= avant[k] && avant[k] - v[k] <= 2);
+      avant[k] = v[k];
+    }
+  }
+  // Pleine nuit : les couleurs de Pixel Road, à une nuance près
+  for (uint32_t c = 0; c < 0x10000; c += 7) {
+    const uint16_t a = o.vu(c), b = pixelroad::enNuit(c);
+    TEST_ASSERT_TRUE(abs((a >> 11) - (b >> 11)) <= 1 && abs(((a >> 5) & 63) - ((b >> 5) & 63)) <= 1 && abs((a & 31) - (b & 31)) <= 1);
+  }
+  static uint16_t image[64 * 64];
+  std::fill_n(image, 64 * 64, o.vu(0x4C48));
+  const uint16_t sombre = image[0];
+  eclairerHalo(image, 64, 64, 60, 32, 20, 1);  // coupé par le bord
+  TEST_ASSERT_GREATER_THAN(sombre, image[32 * 64 + 60]);
+  TEST_ASSERT_EQUAL_HEX16(sombre, image[32 * 64 + 30]);
 }
 
 // À la base : jamais d'ennemi dans la zone de paix, même s'il en arrive autour, et le joueur ne perd rien
@@ -1299,7 +1508,7 @@ void test_cactus_ecrase() {
   TEST_ASSERT_TRUE(decor.arreteObus(c.x, c.y, lave));
   int n = 0;
   float ex = 0, ey = 0;
-  auto compter = [&](float x, float y) {
+  auto compter = [&](float x, float y, bool) {
     n++;
     ex = x;
     ey = y;
@@ -1370,6 +1579,11 @@ int main() {
   RUN_TEST(test_ameliorations);
   RUN_TEST(test_neige_glisse);
   RUN_TEST(test_desert_jaillit);
+  RUN_TEST(test_embuscade);
+  RUN_TEST(test_police);
+  RUN_TEST(test_buisson_ecrase);
+  RUN_TEST(test_ponts_mines);
+  RUN_TEST(test_jour_et_nuit);
   RUN_TEST(test_grandes_regions);
   RUN_TEST(test_postes_places);
   RUN_TEST(test_poste_ferme);

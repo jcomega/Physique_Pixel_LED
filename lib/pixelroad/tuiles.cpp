@@ -84,6 +84,9 @@ uint16_t ombrer(uint16_t c) {
   return (uint16_t)(((((c >> 11) & 31) * 35 / 64) << 11) | ((((c >> 5) & 63) * 35 / 64) << 5) | ((c & 31) * 35 / 64));
 }
 
+// Buisson debout : contour, feuillage
+constexpr uint16_t BUISSON_SOMBRE = rgb565(52, 104, 52), BUISSON_CLAIR = rgb565(84, 148, 70);
+
 // Cactus debout : pixel (dx, dy) par rapport à son coin (floor du centre) dans sa silhouette
 bool dansCactus(int dx, int dy) { return (dx >= -1 && dx < 2 && dy >= -2 && dy < 3) || (dx >= -2 && dx < 3 && dy >= -1 && dy < 1); }
 
@@ -147,8 +150,8 @@ void peindreObjet(const Pinceau& pin, const Objet& o, float x, float y, uint32_t
       pin.disque(x - 1.2f, y - 1.2f, 1.2f, rgb565(170, 170, 164));
       break;
     case TypeObjet::BUISSON:
-      pin.disque(x, y, 2.6f, rgb565(52, 104, 52));
-      pin.disque(x - 0.6f, y - 0.6f, 1.6f, rgb565(84, 148, 70));
+      pin.disque(x, y, 2.6f, BUISSON_SOMBRE);
+      pin.disque(x - 0.6f, y - 0.6f, 1.6f, BUISSON_CLAIR);
       break;
     case TypeObjet::MEULE:
       pin.disque(x, y, 3.6f, rgb565(160, 128, 56));
@@ -440,15 +443,15 @@ void Tuiles::noircir(float x, float y, int r) {
 
 // Cactus écrasé : silhouette et ombre du cactus debout remplacées par le sol (l'ombre seulement là où elle
 // assombrit le sol nu : pas celle d'un autre objet ni une trace), puis la galette aplatie. Refaire ne
-// change rien
-void Tuiles::peindreEcrase(float x, float y) {
+// change rien. Buisson : ses pixels sont reconnus à leur couleur
+void Tuiles::peindreEcrase(float x, float y, bool buisson) {
   const int32_t cx = (int32_t)floorf(x), cy = (int32_t)floorf(y);
   const uint32_t graine = monde_->graine();
   auto vu = [this](uint16_t c) { return nuit_ ? enNuit(c) : c; };
   // Galette : deux rangées vert sombre, quelques taches plus claires (pixels du monde)
   const uint16_t sombre = vu(rgb565(44, 84, 40)), clair = vu(rgb565(92, 132, 62));
-  for (int32_t wy = cy - 2; wy <= cy + 5; wy++)
-    for (int32_t wx = cx - 2; wx <= cx + 5; wx++) {
+  for (int32_t wy = cy - 3; wy <= cy + 5; wy++)
+    for (int32_t wx = cx - 3; wx <= cx + 5; wx++) {
       const int32_t i = wx >= 0 ? wx / CASE : -((-wx + CASE - 1) / CASE);
       const int32_t j = wy >= 0 ? wy / CASE : -((-wy + CASE - 1) / CASE);
       Tuile* t = trouver(i, j);
@@ -457,18 +460,20 @@ void Tuiles::peindreEcrase(float x, float y) {
       uint16_t& p = t->pixels[ly * CASE + lx];
       const uint16_t sol = couleurSol(graine, t->sols + (ly + 1) * COTE_SOL + 1, lx, wx, wy);
       const int dx = (int)(wx - cx), dy = (int)(wy - cy);
-      if (dansCactus(dx, dy) || p == vu(ombrer(sol))) p = vu(sol);
+      const bool debout = buisson ? p == vu(BUISSON_SOMBRE) || p == vu(BUISSON_CLAIR) : dansCactus(dx, dy);
+      if (debout || (p == vu(ombrer(sol)) && (buisson || (dx >= -2 && dy >= -2)))) p = vu(sol);
       if (dy == 0 && dx >= -2 && dx <= 2) p = (dx & 1) ? clair : sombre;
       else if (dy == 1 && dx >= -1 && dx <= 3) p = dx == 1 ? clair : sombre;
     }
 }
 
-void Tuiles::ecraser(float x, float y) {
+void Tuiles::ecraser(float x, float y, bool buisson) {
+  ecrasesBuisson_[prochainEcrase_] = buisson;
   ecrasesX_[prochainEcrase_] = x;
   ecrasesY_[prochainEcrase_] = y;
   prochainEcrase_ = (prochainEcrase_ + 1) % MAX_ECRASES;
   if (nbEcrases_ < MAX_ECRASES) nbEcrases_++;
-  peindreEcrase(x, y);
+  peindreEcrase(x, y, buisson);
 }
 
 // Tuile qui vient d'être (re)peinte : ses cactus écrasés le restent
@@ -476,7 +481,7 @@ void Tuiles::reprendreEcrases(const Tuile& t) {
   const float x0 = t.i * (float)CASE, y0 = t.j * (float)CASE;
   for (int k = 0; k < nbEcrases_; k++) {
     const float x = ecrasesX_[k], y = ecrasesY_[k];
-    if (x + 6 >= x0 && x - 3 < x0 + CASE && y + 6 >= y0 && y - 3 < y0 + CASE) peindreEcrase(x, y);
+    if (x + 6 >= x0 && x - 3 < x0 + CASE && y + 6 >= y0 && y - 3 < y0 + CASE) peindreEcrase(x, y, ecrasesBuisson_[k]);
   }
 }
 

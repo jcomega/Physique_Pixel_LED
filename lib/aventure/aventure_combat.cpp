@@ -260,6 +260,19 @@ bool Combat::poser(const Voiture& v, Decor& decor, const Lave& lave) {
   return false;
 }
 
+bool Combat::miner(float x, float y) {
+  int deja = 0;
+  Mine* place = nullptr;
+  for (auto& m : posees_) {
+    deja += m.active && m.ennemi;
+    if (!m.active) place = &m;
+  }
+  if (!place || deja >= MINES_PONTS) return false;
+  *place = {x, y, 0, true, true};
+  minesEnnemies_++;
+  return true;
+}
+
 void Combat::exploser(float x, float y, int rayonTrace) {
   Explosion* place = &explosions_[0];
   for (auto& e : explosions_) {
@@ -319,6 +332,20 @@ void Combat::blesser(Ennemi& e, int joueurVies) {
   else if (hasard(100) < (joueurVies <= 2 ? 60u : 30u)) poserCoeur(e.tank.x, e.tank.y);
 }
 
+bool Combat::toucherPolice(float x, float y, float rayon) {
+  bool touchee = false;
+  for (int k = 0; police_ && k < MAX_POLICE; k++) {
+    const Patrouille& p = police_->patrouille(k);
+    if (!p.active || hypotf(x - p.x, y - p.y) >= rayon) continue;
+    exploser(p.x, p.y, TRACE_DETRUIT);
+    police_->detruire(k);
+    detruits_++;
+    evenements_ |= EVT_DETRUIT;
+    touchee = true;
+  }
+  return touchee;
+}
+
 void Combat::exploserMega(float x, float y, int joueurVies) {
   evenements_ |= EVT_MEGA;
   for (auto& e : ennemis_)
@@ -326,6 +353,7 @@ void Combat::exploserMega(float x, float y, int joueurVies) {
       e.vies = 1;
       blesser(e, joueurVies);
     }
+  toucherPolice(x, y, RAYON_MEGA);
   exploser(x, y, TRACE_MINE);
   for (int k = 0; k < 6; k++) {
     const float a = k * PI_F / 3;
@@ -333,7 +361,8 @@ void Combat::exploserMega(float x, float y, int joueurVies) {
   }
 }
 
-void Combat::apparaitre(const Monde& monde, Decor& decor, const Lave& lave, const Voiture& j) {
+// Le numéro du nouvel ennemi, -1 : aucun
+int Combat::apparaitre(const Monde& monde, Decor& decor, const Lave& lave, const Voiture& j) {
   const bool roule = hypotf(j.vx, j.vy) > 20;
   for (int essais = 0; essais < 4; essais++) {
     float a = hasard(6283) / 1000.0f;
@@ -347,10 +376,12 @@ void Combat::apparaitre(const Monde& monde, Decor& decor, const Lave& lave, cons
     for (const auto& e : ennemis_) deja |= e.actif && e.chasseur;
     int place = 0;
     while (place < MAX_ENNEMIS && ennemis_[place].actif) place++;
+    if (place == MAX_ENNEMIS) return -1;
     ajouterEnnemi(x, y, capVers(j.x - x, j.y - y));
-    if (place < MAX_ENNEMIS) ennemis_[place].chasseur = !deja && hasard(100) < CHANCE_CHASSEUR;
-    return;
+    ennemis_[place].chasseur = !deja && hasard(100) < CHANCE_CHASSEUR;
+    return place;
   }
+  return -1;
 }
 
 bool Combat::caisseProche(const Ennemi& e, float& x, float& y) const {
@@ -516,8 +547,17 @@ void Combat::actualiser(float dt, const Monde& monde, Decor& decor, const Lave& 
   // Arrivées
   const int gardiens = nbGardiens() + sentinelle(), presents = nbEnnemis() - gardiens;
   if (presents < voulus && (avantEnnemi_ -= dt) <= 0) {
-    apparaitre(monde, decor, lave, j);
-    if (nbEnnemis() - gardiens > presents) avantEnnemi_ = ENTRE_ENNEMIS_S;
+    if (apparaitre(monde, decor, lave, j) >= 0) avantEnnemi_ = ENTRE_ENNEMIS_S;
+  }
+  if (embuscade_ > 0) {
+    const int k = apparaitre(monde, decor, lave, j);
+    if (k >= 0) {
+      ennemis_[k].vies = VIES_EMBUSCADE;
+      ennemis_[k].chasseur = false;
+      avantEnnemi_ = ENTRE_ENNEMIS_S;
+      embuscade_--;
+    }
+    if ((finEmbuscade_ -= dt) <= 0) embuscade_ = 0;
   }
   // Un seul réfléchit, une image sur 3, à tour de rôle parmi les présents (4 au moins : pas plus souvent)
   const int nb = nbEnnemis();
@@ -568,6 +608,7 @@ void Combat::actualiser(float dt, const Monde& monde, Decor& decor, const Lave& 
             if (!o.mega) blesser(e, vies);
             break;
           }
+        if (o.actif && toucherPolice(o.x, o.y, TOUCHE_PX)) o.actif = false;
       }
       if (!o.actif && o.mega) exploserMega(o.x, o.y, vies);
       else if (!o.actif) exploser(o.x, o.y, TRACE_OBUS);
@@ -594,6 +635,7 @@ void Combat::actualiser(float dt, const Monde& monde, Decor& decor, const Lave& 
           e.vies = 1;  // une mine détruit d'un coup
           blesser(e, vies);
         }
+      if (m.active && toucherPolice(m.x, m.y, RAYON_TANK + 2.5f)) m.active = false;
     }
     if (!m.active) {
       evenements_ |= EVT_MINE;

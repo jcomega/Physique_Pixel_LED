@@ -127,6 +127,16 @@ float Police::plusProche(float x, float y) const {
   return d;
 }
 
+float volumeSirene(float d) {
+  constexpr float LOIN = 200, PRES = 30, MIN = 0.03f, MAX = 0.5f;  // px : presque muette, la plus forte
+  const float proche = fmaxf(0, fminf(1, (LOIN - d) / (LOIN - PRES)));
+  return MIN + (MAX - MIN) * proche * proche;
+}
+
+void Police::abandonner() {
+  for (Patrouille& p : patrouilles_) p.partie = p.active;
+}
+
 void Police::commencer(const Monde& monde) {
   monde_ = &monde;
   versJoueur_.police = this;

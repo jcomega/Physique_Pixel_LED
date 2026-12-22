@@ -4,7 +4,7 @@
 // Accueil (Valider : les joueurs connectés jouent) -> chacun choisit sa thématique puis son âge
 // (flèches gauche / droite, Valider) -> questions préparées par l'IA pendant les choix des autres
 // (proposées puis vérifiées) -> chacun son tour : la question est dite, l'écoute démarre seule, la
-// réponse parlée est jugée et le verdict dit -> classement avec applaudissements, Valider = rejouer.
+// réponse parlée est jugée et le verdict dit -> classement avec applaudissements, Valider = retour à l'accueil.
 // Rien entendu : la question est redite une fois, puis elle compte comme fausse.
 #include "../assistant/dessin_led.h"
 #include "calculs.h"
@@ -36,6 +36,8 @@ class JeuQuiz : public noyau::Jeu {
   enum class Appel : uint8_t { Aucun, Preparation, Verification, Question, Jugement, Rate };
 
   void commencer();
+  void chargerHistorique(int j);
+  void enregistrerHistorique(int j);
   void preparer();
   void finirPreparation();
   void poser();
@@ -50,6 +52,9 @@ class JeuQuiz : public noyau::Jeu {
   bool parleMaintenant() const;
   assistant::Humeur humeur() const;
 
+  void appel(int j, char* sortie, size_t taille) const;       // « Alice » ou « Joueur bleu » (pour la voix)
+  void affiche(int j, char* sortie, size_t taille) const;     // pour l'écran : sans accent, en majuscules
+  void centrerAuto(int16_t y, const char* texte, uint16_t couleur);
   void dessinerChoix();
   void dessinerFin();
   void bande();
@@ -58,6 +63,9 @@ class JeuQuiz : public noyau::Jeu {
 
   noyau::Contexte* c_ = nullptr;
   quiz::Partie partie_;
+  quiz::Historique hist_;      // questions déjà posées pour le thème et l'âge du joueur en préparation
+  char fichier_[8192];         // texte de l'historique, lu et écrit sur la carte SD
+  quiz::Noms noms_;  // joueurs.txt de la carte SD (jamais dans git)
   Etape etape_ = Etape::Accueil;
   Etape reprise_ = Etape::Accueil;  // après une erreur, Valider reprend ici
   Appel appel_ = Appel::Aucun;

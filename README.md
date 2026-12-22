@@ -276,7 +276,12 @@ des questions partent chez Mistral : refuser l'entraînement dans les réglages 
 L'écran **QUIZ** du menu est un quiz parlé de 1 à 4 joueurs (les téléphones et télécommandes connectés) : chacun choisit
 sa thématique (français, maths, animaux) et son niveau (5 ans, 9 ans, adulte), puis chacun son tour répond
 à voix haute à 5 questions préparées par l'IA. La table dit la question, écoute, juge la réponse et dit le
-verdict ; le classement s'affiche à la fin. Mêmes exigences que l'assistant (Wi-Fi de la maison, clé Mistral dans
+verdict ; le classement s'affiche à la fin. À la fin, Valider ramène à l'accueil.
+
+Pour appeler les joueurs par leur prénom, copier `sdcard/jeux/quiz/joueurs.exemple.txt` en `joueurs.txt` (un prénom par
+ligne, hors de git) puis l'envoyer sur la carte (`python3 tools/envoi_fichiers.py --zone sd`) : chaque joueur choisit son
+prénom au début ; il part chez Mistral avec la voix des questions. La table garde aussi, sur la carte, les questions déjà
+posées (`historique_*.txt`, hors de git) pour ne pas les reposer. Mêmes exigences que l'assistant (Wi-Fi de la maison, clé Mistral dans
 `secrets.ini`, les questions et les voix des réponses partent chez Mistral).
 
 ## Ajouter un jeu

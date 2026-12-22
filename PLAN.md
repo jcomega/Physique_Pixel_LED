@@ -884,8 +884,24 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
     - Mesuré sur la table : verdict 1,5 à 2 s après la réponse, 40 à 44 images/s, 63 Ko de mémoire interne
       libre au plus bas. Pas corrigé : transcriptions fausses de mots courts (« fou » pour « faux »), deux
       enregistrements allés jusqu'aux 10 s sans que le silence soit détecté.
-    - Idée suivante : appeler le joueur par son prénom au lieu de « Joueur bleu » (saisi sur le téléphone ;
-      le prénom partirait chez Mistral avec la voix de la question).
+    - Prénoms (fait le 2026-12-22) : liste dans `joueurs.txt` du dossier du quiz sur la carte SD (un prénom par
+      ligne, 16 au plus, jamais dans git ; modèle `joueurs.exemple.txt`). Étape « QUI ES-TU ? » avant la thématique et
+      le niveau (flèches ; un prénom pris par un autre n'est plus proposé ; « INVITE » = « Joueur bleu »). La voix dit
+      « Alice, à toi ! », le juge reçoit le prénom (il part donc chez Mistral avec la voix). À l'écran : sans accent,
+      en majuscules.
+    - Juge (réglé à l'essai) : verdict dit en premier (« Bravo ! », « Félicitations ! » ou « Bonne réponse ! » ;
+      « Faux ! » avant la bonne réponse, aussi pour une bêtise ou « je ne sais pas »), toujours bienveillant ; une
+      bêtise ou un mot grossier reçoit une remarque calme sans répéter le mot ; une réponse qui répète toute la phrase
+      de la question est fausse. Tolérant aux mots proches par le son (la transcription se trompe sur les mots courts).
+    - Contenu : 9 ans et adulte reçoivent des multiplications difficiles à un chiffre (jusqu'à 9 fois 9) en maths et des
+      questions de grammaire (sujet, verbe, complément ; la phrase et la question dans le même texte) en français.
+      Une proposition sans « ? » est écartée par le programme ; la vérification rejette ce qui n'est pas une vraie
+      question.
+    - Mémoire des questions : un fichier `historique_<thème>_<âge>.txt` par choix sur la carte SD (60 questions les
+      plus récentes, hors git) ; donné à l'IA comme « à ne pas reposer », et le programme écarte lui-même les
+      questions déjà posées (casse, accents et ponctuation ignorés). Fin de partie : Valider = retour à l'accueil.
+    - Idées suivantes : sujets tirés au hasard par la table (les questions suivent toujours les mêmes modèles :
+      double de, moitié de, multiplié par) ; indice de transcription avec la réponse attendue (écarté pour l'instant).
 
 ### Configuration de l'écran (décidée le 2026-12-06)
 

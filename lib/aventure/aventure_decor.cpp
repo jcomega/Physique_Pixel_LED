@@ -1,0 +1,108 @@
+// Optimisé pour la vitesse sur l'ESP32 (le projet est compilé en -Os)
+#if defined(ESP_PLATFORM)
+#pragma GCC optimize("O2")
+#endif
+#include "aventure_decor.h"
+
+#include <cmath>
+
+namespace aventure {
+
+using namespace pixelroad;
+
+namespace {
+// 8 points du bord du disque
+constexpr float R = RAYON_TANK, D = RAYON_TANK * 0.7071f;
+const float POINTS[8][2] = {{R, 0}, {D, D}, {0, R}, {-D, D}, {-R, 0}, {-D, -D}, {0, -R}, {D, -D}};
+}  // namespace
+
+int32_t Decor::caseMonde(float v) { return (int32_t)floorf(v / CASE); }
+
+bool Decor::estEcrase(float x, float y) const {
+  for (int k = 0; k < nbEcrases_; k++)
+    if (ecrasesX_[k] == x && ecrasesY_[k] == y) return true;
+  return false;
+}
+
+void Decor::commencer(const Monde& monde, float x, float y) {
+  monde_ = &monde;
+  for (auto& c : cases_) c.valide = false;
+  nbEcrases_ = prochainEcrase_ = 0;
+  ci_ = caseMonde(x);
+  cj_ = caseMonde(y);
+  for (int32_t j = -1; j <= 1; j++)
+    for (int32_t i = -1; i <= 1; i++) exiger(ci_ + i, cj_ + j);
+}
+
+const Decor::CaseDecor* Decor::trouver(int32_t i, int32_t j) const {
+  for (const auto& c : cases_)
+    if (c.valide && c.i == i && c.j == j) return &c;
+  return nullptr;
+}
+
+const Decor::CaseDecor& Decor::exiger(int32_t i, int32_t j) {
+  if (const CaseDecor* c = trouver(i, j)) return *c;
+  CaseDecor* place = &cases_[0];
+  for (auto& c : cases_)
+    if (!c.valide || c.i < ci_ - RAYON || c.i > ci_ + RAYON || c.j < cj_ - RAYON || c.j > cj_ + RAYON) place = &c;
+  place->i = i;
+  place->j = j;
+  place->nb = monde_->objets(i, j, place->objets);
+  place->valide = true;
+  return *place;
+}
+
+void Decor::suivre(float x, float y) {
+  ci_ = caseMonde(x);
+  cj_ = caseMonde(y);
+  for (int32_t r = 0; r <= RAYON; r++)
+    for (int32_t j = -r; j <= r; j++)
+      for (int32_t i = -r; i <= r; i++)
+        if (!trouver(ci_ + i, cj_ + j)) {
+          exiger(ci_ + i, cj_ + j);
+          return;
+        }
+}
+
+bool Decor::connu(float x, float y) const {
+  for (int32_t j = caseMonde(y - R); j <= caseMonde(y + R); j++)
+    for (int32_t i = caseMonde(x - R); i <= caseMonde(x + R); i++)
+      if (!trouver(i, j)) return false;
+  return true;
+}
+
+bool Decor::libre(float x, float y, const Lave& lave, bool roule) {
+  for (const auto& p : POINTS)
+    if (monde_->sol(x + p[0], y + p[1]) == Sol::EAU) return false;
+  for (int32_t j = caseMonde(y - R); j <= caseMonde(y + R); j++)
+    for (int32_t i = caseMonde(x - R); i <= caseMonde(x + R); i++) {
+      const CaseDecor& c = exiger(i, j);
+      for (int k = 0; k < c.nb; k++) {
+        const Objet& o = c.objets[k];
+        if (!o.bloquant || (o.type == TypeObjet::CACTUS && (roule || estEcrase(o.x, o.y)))) continue;
+        float dx = fabsf(x - o.x), dy = fabsf(y - o.y), r = R;
+        if (o.rond) r += o.demiL;
+        else {
+          dx = fmaxf(0, dx - o.demiL);
+          dy = fmaxf(0, dy - o.demiH);
+        }
+        if (dx * dx + dy * dy < r * r && !lave.brule(o.x, o.y)) return false;
+      }
+    }
+  return true;
+}
+
+bool Decor::arreteObus(float x, float y, const Lave& lave) const {
+  const CaseDecor* c = trouver(caseMonde(x), caseMonde(y));  // un objet est toujours dans sa case
+  if (!c) return false;
+  for (int k = 0; k < c->nb; k++) {
+    const Objet& o = c->objets[k];
+    if (!o.bloquant || (o.type == TypeObjet::CACTUS && estEcrase(o.x, o.y))) continue;
+    const float dx = x - o.x, dy = y - o.y;
+    const bool dedans = o.rond ? dx * dx + dy * dy < o.demiL * o.demiL : fabsf(dx) < o.demiL && fabsf(dy) < o.demiH;
+    if (dedans && !lave.brule(o.x, o.y)) return true;
+  }
+  return false;
+}
+
+}  // namespace aventure

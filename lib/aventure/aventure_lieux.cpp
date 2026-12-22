@@ -1,0 +1,75 @@
+// Optimisé pour la vitesse sur l'ESP32 (le projet est compilé en -Os)
+#if defined(ESP_PLATFORM)
+#pragma GCC optimize("O2")
+#endif
+#include "aventure_lieux.h"
+
+#include <cmath>
+#include <initializer_list>
+
+namespace aventure {
+
+using namespace pixelroad;
+
+namespace {
+constexpr float MARGE_REGION = 48;  // px : même région tout autour
+constexpr int EAU_MAX = 3;          // points d'eau tolérés sur les 16 testés autour
+}  // namespace
+
+void RechercheLieu::commencer(const Monde& monde, Region region, float x0, float y0) {
+  monde_ = &monde;
+  lieu_ = Lieu();
+  lieu_.region = region;
+  x0_ = x0;
+  y0_ = y0;
+  anneau_ = (int32_t)(DISTANCE_MIN / CASE / 1.42f);  // coin de cet anneau : à DISTANCE_MIN
+  rang_ = 0;
+  trouve_ = false;
+}
+
+bool RechercheLieu::examiner(int32_t i, int32_t j, Axe axe) {
+  Route r;
+  if (!monde_->route(i, j, axe, r) || r.type == TypeRoute::GRANDE) return false;
+  float x, y;
+  Monde::point(r, 0.5f, x, y);
+  if (hypotf(x - x0_, y - y0_) < DISTANCE_MIN || monde_->region(x, y) != lieu_.region) return false;
+  int eau = 0;
+  for (int k = 0; k < 8; k++) {
+    const float ux = cosf(k * 0.7853982f), uy = sinf(k * 0.7853982f);
+    if (monde_->region(x + ux * MARGE_REGION, y + uy * MARGE_REGION) != lieu_.region) return false;
+    for (float d : {16.0f, 32.0f}) eau += monde_->sol(x + ux * d, y + uy * d) == Sol::EAU;
+  }
+  if (eau > EAU_MAX) return false;
+  float ax, ay, bx, by;
+  for (float u = 0; u <= 1; u += 0.125f) {  // pas de pont sur toute la longueur
+    Monde::point(r, u, ax, ay);
+    if (monde_->sol(ax, ay) == Sol::PONT) return false;
+  }
+  Monde::point(r, 0.47f, ax, ay);
+  Monde::point(r, 0.53f, bx, by);
+  lieu_.x = x;
+  lieu_.y = y;
+  lieu_.angle = atan2f(bx - ax, ay - by);
+  return true;
+}
+
+bool RechercheLieu::avancer() {
+  if (!monde_ || trouve_ || anneau_ > ANNEAU_MAX) return false;
+  const int32_t r = anneau_, cote = 2 * r, total = 8 * r;
+  // Première case de l'anneau tirée de la graine : pas toujours du même côté du départ
+  const int32_t k = (int32_t)((monde_->graine() * 2654435769u >> 8) % (uint32_t)total + rang_) % total;
+  const int32_t bord = k / cote, le = k % cote - r;
+  int32_t i = bord == 0 ? le : bord == 1 ? r : bord == 2 ? -le : -r;
+  int32_t j = bord == 0 ? -r : bord == 1 ? le : bord == 2 ? r : -le;
+  i += (int32_t)floorf(x0_ / CASE);
+  j += (int32_t)floorf(y0_ / CASE);
+  trouve_ = examiner(i, j, HORIZONTALE) || examiner(i, j, VERTICALE);
+  if (trouve_) return false;
+  if (++rang_ == total) {
+    rang_ = 0;
+    anneau_++;
+  }
+  return true;
+}
+
+}  // namespace aventure

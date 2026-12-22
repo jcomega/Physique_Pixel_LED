@@ -1,0 +1,199 @@
+// Optimisé pour la vitesse sur l'ESP32 (le projet est compilé en -Os)
+#if defined(ESP_PLATFORM)
+#pragma GCC optimize("O2")
+#endif
+#include "aventure_lave.h"
+
+#include <cmath>
+#include <cstring>
+
+namespace aventure {
+
+namespace {
+// Du réveil à la force maximale
+constexpr float FOYER_S0 = 0.5f, FOYER_S1 = 0.2f;        // secondes entre deux foyers
+constexpr float AVANCE0 = 20, AVANCE1 = 60;              // % de chance par pas de gagner une voisine
+constexpr float ANNONCE_S0 = 0.8f, ANNONCE_S1 = 0.4f;    // durée de l'annonce d'une case voisine
+constexpr float ANNONCE_FOYER_S = 0.9f;
+constexpr float REPIT_S = 0.5f;                          // après la prise du cristal, avant le premier foyer
+constexpr uint32_t REFROIDIT = 12;                       // % des cases qui s'éteignent à chaque pas
+constexpr float POSE_ANNEAU = 190, OUBLI_ANNEAU = 205;   // px : anneau entier dans la fenêtre, loin de l'écran
+float entre(float a, float b, float t) { return a + (b - a) * t; }
+}  // namespace
+
+uint32_t Lave::hasard(uint32_t n) {
+  etat_ ^= etat_ << 13;
+  etat_ ^= etat_ >> 17;
+  etat_ ^= etat_ << 5;
+  return etat_ % n;
+}
+
+int32_t Lave::caseDe(float v) { return (int32_t)floorf(v / TAILLE_LAVE); }
+
+void Lave::commencer(uint32_t graine, float x, float y) {
+  etat_ = graine * 2654435769u ^ 0x1b873593u;
+  if (etat_ == 0) etat_ = 1;
+  memset(cases_, RIEN, sizeof(cases_));
+  i0_ = caseDe(x) - N / 2;
+  j0_ = caseDe(y) - N / 2;
+  reste_ = 0;
+  mode_ = ModeLave::CALME;
+}
+
+Lave::Etat Lave::etat(int32_t i, int32_t j) const { return dedans(i, j) ? (Etat)cases_[place(i, j)] : RIEN; }
+
+void Lave::poser(int32_t i, int32_t j, Etat e) {
+  if (dedans(i, j)) cases_[place(i, j)] = e;
+}
+
+int Lave::nbBrulantes() const {
+  int n = 0;
+  for (uint8_t c : cases_) n += c == BRULANTE;
+  return n;
+}
+
+float Lave::distance(float x, float y, Etat e, int rayon) const {
+  const int32_t ci = caseDe(x), cj = caseDe(y);
+  float meilleure = -1;
+  for (int32_t j = cj - rayon; j <= cj + rayon; j++)
+    for (int32_t i = ci - rayon; i <= ci + rayon; i++) {
+      if (etat(i, j) != e) continue;
+      const float x0 = (float)(i * TAILLE_LAVE), y0 = (float)(j * TAILLE_LAVE);
+      const float dx = fmaxf(0, fmaxf(x0 - x, x - (x0 + TAILLE_LAVE)));
+      const float dy = fmaxf(0, fmaxf(y0 - y, y - (y0 + TAILLE_LAVE)));
+      const float d = sqrtf(dx * dx + dy * dy);
+      if (meilleure < 0 || d < meilleure) meilleure = d;
+    }
+  return meilleure;
+}
+
+// La fenêtre suit le tank : les colonnes et rangées qui y entrent sont vides
+void Lave::deplacer(int32_t i0, int32_t j0) {
+  const int32_t di = i0 - i0_, dj = j0 - j0_;
+  if (di >= N || di <= -N || dj >= N || dj <= -N) memset(cases_, RIEN, sizeof(cases_));
+  else {
+    for (int32_t k = 0; k < (di < 0 ? -di : di); k++) {
+      const int i = (di > 0 ? i0_ + N + k : i0_ - 1 - k) & (N - 1);
+      for (int j = 0; j < N; j++) cases_[j * N + i] = RIEN;
+    }
+    for (int32_t k = 0; k < (dj < 0 ? -dj : dj); k++)
+      memset(cases_ + ((dj > 0 ? j0_ + N + k : j0_ - 1 - k) & (N - 1)) * N, RIEN, N);
+  }
+  i0_ = i0;
+  j0_ = j0;
+}
+
+// La lave peut prendre la case (i, j) de la fenêtre, encore vide. Elle n'est arrêtée que par une case toute
+// en eau (centre et 4 quarts) : sinon un pont étroit, en travers des cases, restait un abri
+bool Lave::terreFerme(const pixelroad::Monde& monde, int32_t i, int32_t j) {
+  static const float POINTS[5][2] = {{0.5f, 0.5f}, {0.25f, 0.25f}, {0.75f, 0.25f}, {0.25f, 0.75f}, {0.75f, 0.75f}};
+  for (const auto& p : POINTS)
+    if (monde.sol((i + p[0]) * TAILLE_LAVE, (j + p[1]) * TAILLE_LAVE) != pixelroad::Sol::EAU) return true;
+  cases_[place(i, j)] = EAU;  // retenu : pas testée de nouveau
+  return false;
+}
+
+bool Lave::annoncer(const pixelroad::Monde& monde, int32_t i, int32_t j, int pas) {
+  if (!dedans(i, j) || cases_[place(i, j)] != RIEN || !dansZone(i, j) || !terreFerme(monde, i, j)) return false;
+  cases_[place(i, j)] = ANNONCEE;
+  delais_[place(i, j)] = pas < 1 ? 1 : pas;
+  return true;
+}
+
+bool Lave::dansZone(int32_t i, int32_t j) const {
+  return hypotf((i + 0.5f) * TAILLE_LAVE - sx_, (j + 0.5f) * TAILLE_LAVE - sy_) < RAYON_ZONE;
+}
+
+void Lave::garder(float sx, float sy) {
+  memset(cases_, RIEN, sizeof(cases_));
+  mode_ = ModeLave::GARDE;
+  sx_ = sx;
+  sy_ = sy;
+  anneauPose_ = false;
+}
+
+void Lave::eveiller() {
+  mode_ = ModeLave::EVEILLEE;
+  eveil_ = reste_ = 0;
+  avantFoyer_ = REPIT_S;
+}
+
+void Lave::eteindre() { mode_ = ModeLave::ETEINTE; }
+
+// Une case touchée par une route reste libre : c'est le passage
+void Lave::poserAnneau(const pixelroad::Monde& monde) {
+  const int32_t r = (int32_t)(ANNEAU_MAX_PX / TAILLE_LAVE) + 1, ci = caseDe(sx_), cj = caseDe(sy_);
+  for (int32_t j = cj - r; j <= cj + r; j++)
+    for (int32_t i = ci - r; i <= ci + r; i++) {
+      const float d = hypotf((i + 0.5f) * TAILLE_LAVE - sx_, (j + 0.5f) * TAILLE_LAVE - sy_);
+      if (d < ANNEAU_MIN || d > ANNEAU_MAX_PX || !dedans(i, j)) continue;
+      bool route = false;
+      for (int k = 0; k < 9 && !route; k++)
+        route = estRoute(monde.sol((i + 0.1f + 0.4f * (k % 3)) * TAILLE_LAVE, (j + 0.1f + 0.4f * (k / 3)) * TAILLE_LAVE));
+      if (!route && terreFerme(monde, i, j)) cases_[place(i, j)] = BRULANTE;
+    }
+  anneauPose_ = true;
+}
+
+void Lave::refroidir() {
+  int reste = 0;
+  for (uint8_t& c : cases_) {
+    if (c == ANNONCEE || (c == BRULANTE && hasard(100) < REFROIDIT)) c = RIEN;
+    reste += c == BRULANTE;
+  }
+  if (reste == 0) mode_ = ModeLave::CALME;
+}
+
+// Nouveau foyer : une direction sur deux à moins de 60° de la route du tank
+void Lave::foyer(const pixelroad::Monde& monde, float x, float y, float vx, float vy) {
+  for (int essais = 0; essais < 8; essais++) {
+    float a = hasard(6283) / 1000.0f;
+    if (hasard(2) && vx * vx + vy * vy > 100) a = atan2f(vy, vx) + ((int)hasard(2001) - 1000) / 1000.0f;
+    const float d = FOYER_MIN + hasard((uint32_t)(FOYER_MAX - FOYER_MIN));
+    if (annoncer(monde, caseDe(x + d * cosf(a)), caseDe(y + d * sinf(a)), (int)(ANNONCE_FOYER_S / PAS_LAVE_S))) return;
+  }
+}
+
+void Lave::pas(const pixelroad::Monde& monde, float t) {
+  const uint32_t chance = (uint32_t)entre(AVANCE0, AVANCE1, t);
+  const int annonce = (int)(entre(ANNONCE_S0, ANNONCE_S1, t) / PAS_LAVE_S + 0.5f);
+  for (int32_t j = j0_; j < j0_ + N; j++)
+    for (int32_t i = i0_; i < i0_ + N; i++) {
+      const int p = place(i, j);
+      if (cases_[p] == ANNONCEE) {
+        if (--delais_[p] == 0) cases_[p] = BRULANTE;
+      } else if (cases_[p] == BRULANTE) {
+        const uint32_t h = hasard(400);
+        if (h >= chance * 4) continue;
+        const int cote = h & 3;
+        annoncer(monde, i + (cote == 0) - (cote == 1), j + (cote == 2) - (cote == 3), annonce);
+      }
+    }
+}
+
+void Lave::actualiser(float dt, const pixelroad::Monde& monde, float x, float y, float vx, float vy) {
+  deplacer(caseDe(x) - N / 2, caseDe(y) - N / 2);
+  if (mode_ == ModeLave::CALME) return;
+  if (mode_ == ModeLave::GARDE) {
+    const float d = hypotf(x - sx_, y - sy_);
+    if (d > OUBLI_ANNEAU) anneauPose_ = false;
+    else if (d < POSE_ANNEAU && !anneauPose_) poserAnneau(monde);
+    return;
+  }
+  const float t = eveil_ < DUREE_MONTEE_S ? eveil_ / DUREE_MONTEE_S : 1;
+  if (mode_ == ModeLave::EVEILLEE) {
+    eveil_ += dt;
+    avantFoyer_ -= dt;
+    if (avantFoyer_ <= 0) {
+      foyer(monde, x, y, vx, vy);
+      avantFoyer_ = entre(FOYER_S0, FOYER_S1, t);
+    }
+  }
+  reste_ += dt;
+  if (reste_ < PAS_LAVE_S) return;
+  reste_ -= PAS_LAVE_S;  // un seul pas par image
+  if (reste_ > PAS_LAVE_S) reste_ = 0;
+  mode_ == ModeLave::EVEILLEE ? pas(monde, t) : refroidir();
+}
+
+}  // namespace aventure

@@ -1,0 +1,94 @@
+#pragma once
+// Jeu « AVENTURE » (étape 18 du PLAN) : explorer le monde de Pixel Road en tank et le sauver d'un volcan.
+// Copie de LAVE RUSH (src/jeux/laverush) à l'origine ; règles dans lib/aventure.
+// Étape B : un seul cristal, dans la campagne.
+//   1. Attente (nouveau monde en fond) : Valider = jouer ; celui qui valide conduit (pilote_).
+//   2. Course : la flèche mène au cristal, gardé par la lave (les routes restent libres). Le prendre réveille la
+//      lave : s'enfuir jusqu'à ce qu'il soit gagné.
+//      Télécommande : joystick gauche vertical = avancer et reculer, droit horizontal = tourner (le tank pivote
+//      sur place), levier vers le haut = obus, vers le bas = mine ; téléphone : flèches gardées enfoncées,
+//      Valider = obus, dé = mine. Coincé : bouton de la télécommande, tape sur le plateau ou BOOT.
+//      Caisses surprises et tanks ennemis comme dans LAVE RUSH.
+//   3. Plus de vies : 2,5 s puis retour au refuge (le départ), 5 vies.
+//   4. Cristal gagné : Valider = nouveau monde.
+// Pilote déconnecté = pause ; il revient, ou un autre valide et prend sa place.
+// Sans téléphone ni télécommande (BOOT) : à l'inclinaison, le tank va vers le côté le plus bas.
+// Image entière préparée en mémoire puis envoyée (pleinEcran()). Mesures sur le port série toutes les 2 s.
+#include "camera.h"
+#include "aventure_chenilles.h"
+#include "effets.h"
+#include "jeu.h"
+#include "aventure_partie.h"
+#include "synthese.h"
+#include "telecommande.h"
+#include "toile.h"
+#include "tuiles.h"
+
+class JeuAventure : public noyau::Jeu {
+ public:
+  JeuAventure() : toile_(noyau::Ecran::LARGEUR, noyau::Ecran::HAUTEUR) {}
+
+  void init(noyau::Contexte& contexte) override;
+  void evenement(const noyau::Evenement& evenement) override;
+  void actualiser(uint32_t dtMs) override;
+  void dessiner() override;
+  void fin() override;
+  bool pleinEcran() const override { return true; }
+
+ private:
+  enum class Phase : uint8_t { Attente, Course, Pause, Perdu, Gagne };
+  static constexpr uint8_t MAX_JOUEURS = noyau::Reseau::MAX_JOUEURS;
+
+  void nouveauMonde();
+  void chercherCristal(uint32_t budgetUs);  // un peu à chaque image pendant l'attente
+  void preparerDepart();
+  void commencer(uint8_t pilote);
+  void lancerSons();  // moteur et lave, en boucle
+  void repartir();
+  void prendre(uint8_t pilote);
+  pixelroad::Commande lireCommande() const;
+  void lireLevier();
+  void depanner();
+  void utiliser(bool canon);  // tire ou pose une mine
+  void jouerSon(const noyau::Son& son, uint8_t voix, float volume);
+  void creerSonVide();
+  void sonsDuCombat(uint16_t evenements, bool effetPris);
+  void sonsDeLaLave(float dt);
+  void dessinerMunitions();
+  void dessinerCristaux(int32_t ox, int32_t oy);  // à sa place ou porté, et la flèche vers lui
+
+  void preparerTuiles();
+  void assembler(int32_t ox, int32_t oy);
+  void cadre(int16_t y, int16_t hauteur);
+  void texteCentre(int16_t y, const char* texte, uint16_t couleur);
+  void journal();
+
+  noyau::Contexte* c_ = nullptr;
+  pixelroad::Monde monde_;
+  aventure::Partie partie_;
+  aventure::RechercheLieu recherche_;
+  pixelroad::Tuiles tuiles_;
+  pixelroad::Camera camera_;
+  pixelroad::Annonces annonces_;  // contenu des caisses
+  pixelroad::Poussiere poussiere_;
+  aventure::TracesChenilles traces_;  // peintes dans les tuiles du sol
+  noyau::Toile toile_;
+  uint16_t* image_ = nullptr;
+  uint16_t eau_[4] = {};   // nuances d'eau de l'image en cours
+  float temps_ = 0;        // secondes depuis le début (animations)
+  float chenilles_ = 0;    // px parcourus (dessin des chenilles)
+  uint32_t graine_ = 0;
+
+  Phase phase_ = Phase::Attente;
+  uint8_t pilote_ = 0;  // numéro du joueur (0 = sans téléphone)
+  uint32_t finPhase_ = 0;
+  telecommande::Poussees levier_;  // une action par poussée du levier
+
+  noyau::Son sonMoteur_, sonBrulure_, sonMort_, sonVictoire_, sonCanon_, sonTirEnnemi_, sonImpact_, sonMur_, sonMine_,
+      sonPosee_, sonCoeur_, sonVide_, sonDepannage_, sonCaisse_, sonLave_, sonVapeur_, sonPerdu_;
+  float volumeLave_ = 0;
+
+  // Mesures (remises à zéro toutes les 2 s)
+  uint32_t debutMesure_ = 0, nbUrgences_ = 0;
+  uint32_t usLogiqueMax_ = 0, usLaveMax_ = 0, usTuilesMax_ = 0;
+};

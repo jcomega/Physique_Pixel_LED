@@ -902,6 +902,65 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
       questions déjà posées (casse, accents et ponctuation ignorés). Fin de partie : Valider = retour à l'accueil.
     - Idées suivantes : sujets tirés au hasard par la table (les questions suivent toujours les mêmes modèles :
       double de, moitié de, multiplié par) ; indice de transcription avec la réponse attendue (écarté pour l'instant).
+18. **AVENTURE** (idée retenue et plan validé le 2026-12-22) : explorer un monde en tank et sauver ce monde
+    d'un volcan. Nouveau jeu fait à partir d'une copie de LAVE RUSH, qui reste tel quel (record et difficulté).
+    - **Histoire** : un volcan menace le monde. Un cristal est caché dans chacune des six zones (campagne,
+      forêt, ville, lacs, désert, neige). Les six réunis éteignent le volcan.
+    - **Règles** :
+      - Un seul tank, une seule aventure à la fois ; conduit par le joueur qui a appuyé sur Valider. Mêmes
+        commandes que LAVE RUSH, 5 vies. Pas de chrono ni de score.
+      - Zones dans l'ordre qu'on veut. Flèche au bord de l'écran vers le cristal manquant le plus proche, à la
+        couleur de sa zone ; nom de la zone affiché en y entrant ; six points en haut = cristaux trouvés.
+      - Un cristal est entouré de lave, avec toujours un passage. Le prendre réveille la lave, qui gagne du
+        terrain : il faut s'enfuir. Le cristal n'est gagné qu'une fois sorti de la zone de lave.
+      - Plus de vies : retour au dernier refuge (départ, puis lieu du dernier cristal gagné), 5 vies, cristaux
+        gagnés gardés. Un cristal pris mais pas encore gagné retourne à sa place.
+      - Ailleurs, pas de lave (sauf le désert). Tanks ennemis et caisses comme dans LAVE RUSH, mais le nombre
+        d'ennemis dépend de la zone et des cristaux gagnés (4 au plus), plus du temps qui passe.
+      - Les six cristaux gagnés, la flèche mène au volcan : traverser sa lave et atteindre le cratère = victoire.
+    - **Zones** (valeurs de départ, à régler en jouant) :
+
+      | Zone | Danger | Son cristal améliore le tank |
+      |---|---|---|
+      | Campagne | aucun en plus : on apprend | une vie de plus (6) |
+      | Forêt | embuscade : 3 tanks arrivent ensemble | 2 obus de plus |
+      | Ville | plus de tanks | obus qui reviennent plus vite |
+      | Lacs | mines ennemies près des ponts | 2 mines de plus |
+      | Désert | la lave jaillit au hasard, comme dans LAVE RUSH | la lave brûle moins vite |
+      | Neige | le tank glisse | tank plus rapide |
+
+    - **Sauvegarde** : une seule, dans la NVS (espace « aventure ») : graine du monde, cristaux gagnés, refuge,
+      aventure finie ou non. Écrite seulement quand un cristal est gagné et à la victoire. Accueil : CONTINUER (si une
+      aventure est en cours) ou NOUVELLE AVENTURE (demande confirmation, elle efface l'autre).
+    - **Mesuré avant d'écrire ce plan** (simulation sur le Mac, 200 mondes) : les six zones existent à moins de
+      2000 px du départ dans tous les mondes ; plus de 99 % de la terre ferme est reliée au départ
+      (20 mondes, sans compter le décor). Mais la zone la plus proche de chaque type est souvent
+      à 260-540 px, soit 5 à 10 s de route : trop court pour une aventure. Les cristaux seront donc placés
+      à 500 px au moins du départ et à 400 px au moins les uns des autres (à vérifier en simulation).
+    - **Technique** :
+      - `src/jeux/laverush/` copié en `src/jeux/aventure/`, `lib/laverush/` en `lib/aventure/` (namespace aventure),
+        sans le record. Fichiers renommés `aventure_….h/.cpp` : deux `lave.h` dans deux bibliothèques se
+        confondraient à la compilation. Le reste (monde, tuiles, armes) est partagé, pas copié, et pas modifié.
+      - Nouveau dans `lib/aventure`, testé en native : lieux des cristaux et du volcan calculés à partir de la
+        graine (rien d'autre à sauvegarder), lave autour d'un lieu au lieu du tank, quête (cristaux, refuge, fin).
+      - La lave oublie déjà ce qui sort de sa fenêtre de 512 px : le terrain est propre quand on revient.
+      - Calcul des lieux long (recherche dans le monde) : fait sur l'écran d'accueil, par petits morceaux.
+    - **Étapes** (une à la fois : tests, essai sur la table, accord, puis la suivante) :
+      - A. La copie : « AVENTURE » au menu, joue exactement comme LAVE RUSH ; icône provisoire. Vérifier que LAVE
+        RUSH n'a pas changé et que son record est intact. ✅ 2026-12-22, essayée sur la table : une partie de
+        ~40 s, 31 à 44 images/s, aucune erreur (record de LAVE RUSH pas encore revérifié à l'écran).
+      - B. Le premier cristal (campagne) : lieu, flèche, lave qui garde puis poursuit, fuite, retour au refuge.
+        Plus de chrono, de score, de tours ni de classement. **C'est l'étape qui dit si le jeu est amusant.** Test :
+        cristal toujours atteignable, décor compris, sur 200 mondes.
+        Codée le 2026-12-22, pas encore essayée sur la table. Cristal au milieu d'une petite route de la campagne (547 px
+        du départ en médiane, 1081 au plus) ; l'anneau de lave épargne les routes = le passage. Zone de lave de
+        200 px. Simulation de la fuite sur 200 mondes : un robot prudent réussit 183 fois (4,7 s), un robot qui fonce
+        tout droit 70 fois, immobile jamais. Pilote déconnecté = pause.
+      - C. Les six cristaux, les améliorations, la sauvegarde, l'accueil. Test : couper le courant et reprendre.
+      - D. Les dangers des zones, une ou deux zones par essai.
+      - E. Le volcan et la fin.
+      - F. Icône, sons, documentation.
+    - **Pas prévu** : jouer à deux, personnages, magasins, plusieurs sauvegardes, énigmes du quiz.
 
 ### Configuration de l'écran (décidée le 2026-12-06)
 

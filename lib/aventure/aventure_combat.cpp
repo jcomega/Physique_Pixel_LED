@@ -1,0 +1,575 @@
+// Optimisé pour la vitesse sur l'ESP32 (le projet est compilé en -Os)
+#if defined(ESP_PLATFORM)
+#pragma GCC optimize("O2")
+#endif
+#include "aventure_combat.h"
+
+#include <cmath>
+#include <cstdlib>
+
+#include "dessin_armes.h"
+#include "aventure_dessin_lave.h"
+
+namespace aventure {
+
+using namespace pixelroad;
+
+namespace {
+constexpr float PI_F = 3.14159265f;
+constexpr float APPARITION_MIN = 108, APPARITION_MAX = 125;  // px : hors de l'écran
+constexpr uint32_t DEVANT = 80;          // % des arrivées devant un joueur qui roule (à 45° près) : il le croise
+constexpr float DISPARITION = 145;       // px : semé, il abandonne et un autre arrive plus tard
+constexpr float VITESSE_DEBUT = 34, VITESSE_FIN = 46;  // px/s (le joueur : 54 sur une route)
+constexpr float AVANT_TIR_S = 1.5f;      // au moins, entre son entrée à l'écran et son premier tir
+constexpr float RECHARGE_DEBUT = 4.2f, RECHARGE_FIN = 3.5f;  // s entre deux tirs, plus 0 à 0,8 s au hasard
+constexpr int ERREUR_VISEE = 210;        // millièmes de radian au plus (12°)
+constexpr float PORTEE_CHASSEUR = 150;   // px : caisse qu'il repère
+constexpr float ANTICIPE_S = 1.2f;       // vise au plus où le joueur sera dans 1,2 s (pour rouler, pas pour tirer)
+constexpr float PRES = 42, LOIN = 62;     // px : distance de tir gardée ; à l'écran (64 px)
+constexpr float ECART_TANKS = 9.5f;       // px entre deux tanks
+constexpr float ROTATION_ENNEMI = 2.2f;   // rad/s
+constexpr float TOUCHE_PX = 6;            // obus sur un tank
+constexpr float DUREE_VOL_S = 1.1f;
+constexpr uint16_t CYAN = 0x5F3F;
+constexpr float CAISSE_MIN = 55, CAISSE_MAX = 110;  // px : distance au joueur
+constexpr uint32_t CAISSE_RISQUE = 40;              // % des essais qui veulent de la lave à côté
+
+float entre(float a, float b, float t) { return a + (b - a) * t; }
+float ecartAngle(float a) { return remainderf(a, 2 * PI_F); }
+float capVers(float dx, float dy) { return atan2f(dx, -dy); }
+}  // namespace
+
+uint32_t Combat::hasard(uint32_t n) {
+  etat_ ^= etat_ << 13;
+  etat_ ^= etat_ >> 17;
+  etat_ ^= etat_ << 5;
+  return etat_ % n;
+}
+
+void Combat::commencer(uint32_t graine) {
+  *this = Combat();
+  etat_ = graine * 2246822519u ^ 0x9E3779B9u;
+  if (etat_ == 0) etat_ = 1;
+}
+
+int Combat::nbEnnemis() const {
+  int n = 0;
+  for (const auto& e : ennemis_) n += e.actif;
+  return n;
+}
+
+void Combat::ajouterEnnemi(float x, float y, float angle) {
+  for (auto& e : ennemis_) {
+    if (e.actif) continue;
+    e = Ennemi();
+    e.actif = true;
+    e.vies = VIES_ENNEMI;
+    e.tank.x = x;
+    e.tank.y = y;
+    e.tank.angle = e.cap = angle;
+    e.recharge = AVANT_TIR_S;
+    e.mine = 3 + hasard(3);
+    return;
+  }
+}
+
+void Combat::poserCoeur(float x, float y) {
+  for (auto& c : coeurs_)
+    if (!c.actif) {
+      c = {x, y, 0, true, false};
+      return;
+    }
+}
+
+void Combat::poserCaisse(float x, float y, bool doree) {
+  for (auto& c : caisses_)
+    if (!c.actif) {
+      c = {x, y, 0, true, doree};
+      return;
+    }
+}
+
+int Combat::nbCaisses() const {
+  int n = 0;
+  for (const auto& c : caisses_) n += c.actif;
+  return n;
+}
+
+bool Combat::caisse(int k, float& x, float& y) const {
+  x = caisses_[k].x;
+  y = caisses_[k].y;
+  return caisses_[k].actif;
+}
+
+void Combat::placerCaisse(Decor& decor, const Lave& lave, const Voiture& j) {
+  auto chaud = [&](float x, float y) { return lave.etat(Lave::caseDe(x), Lave::caseDe(y)) >= Lave::ANNONCEE; };
+  const bool risque = hasard(100) < CAISSE_RISQUE, roule = hypotf(j.vx, j.vy) > 20;
+  for (int essais = 0; essais < 4; essais++) {
+    float a = hasard(6283) / 1000.0f;
+    if (roule) a = atan2f(j.vy, j.vx) + ((int)hasard(2001) - 1000) / 1000.0f;  // plutôt devant
+    const float d = CAISSE_MIN + hasard((uint32_t)(CAISSE_MAX - CAISSE_MIN));
+    const float x = j.x + d * cosf(a), y = j.y + d * sinf(a);
+    if (chaud(x, y) || !decor.connu(x, y) || !decor.libre(x, y, lave)) continue;
+    if (risque && !chaud(x - 18, y) && !chaud(x + 18, y) && !chaud(x, y - 18) && !chaud(x, y + 18)) continue;
+    poserCaisse(x, y);
+    avantCaisse_ = ENTRE_CAISSES_S;
+    return;
+  }
+}
+
+// Au hasard, mais surtout ce qui manque
+Contenu Combat::tirerContenu(int vies) {
+  if (!mega_ && !rafale_) {
+    const uint32_t s = hasard(100);
+    if (s < CHANCE_MEGA) return Contenu::MEGA;
+    if (s < CHANCE_MEGA + CHANCE_RAFALE) return Contenu::RAFALE;
+  }
+  const uint32_t coeur = vies <= 2 ? 50 : vies < VIES ? 25 : 0;
+  uint32_t h = hasard(100);
+  if (h < coeur) return Contenu::COEUR;
+  if (h >= 90) return Contenu::RECHARGE;
+  const uint32_t obus = 1 + 3 * (OBUS_MAX - obus_), mines = 1 + 2 * (MINES_MAX - mines_);
+  return hasard(obus + mines) < obus ? Contenu::OBUS : Contenu::MINES;
+}
+
+void Combat::ouvrir(Contenu c, int vies) {
+  const bool plein = obus_ >= OBUS_MAX && mines_ >= MINES_MAX;
+  const bool speciale = c == Contenu::MEGA || c == Contenu::RAFALE;
+  if ((c == Contenu::COEUR && vies >= VIES) || (speciale && (mega_ || rafale_))) c = Contenu::OBUS;
+  if (c != Contenu::COEUR && c != Contenu::MEGA && c != Contenu::RAFALE && c != Contenu::SUPER && plein) c = vies < VIES ? Contenu::COEUR : Contenu::POINTS;
+  if (c == Contenu::OBUS && obus_ >= OBUS_MAX) c = Contenu::MINES;
+  else if (c == Contenu::MINES && mines_ >= MINES_MAX) c = Contenu::OBUS;
+  auto ajouter = [](int& n, int plus, int max) { n = n + plus > max ? max : n + plus; };
+  switch (c) {
+    case Contenu::OBUS: ajouter(obus_, CAISSE_OBUS, OBUS_MAX); break;
+    case Contenu::MINES: ajouter(mines_, CAISSE_MINES, MINES_MAX); break;
+    case Contenu::RECHARGE:
+      obus_ = OBUS_MAX;
+      mines_ = MINES_MAX;
+      break;
+    case Contenu::COEUR: evenements_ |= EVT_COEUR; break;
+    case Contenu::POINTS: points_ += CAISSE_POINTS; break;
+    case Contenu::MEGA: mega_ = true; break;
+    case Contenu::RAFALE: rafale_ = true; break;
+    case Contenu::SUPER:
+      obus_ = OBUS_MAX;
+      mines_ = MINES_MAX;
+      evenements_ |= EVT_COEUR;
+      if (!mega_ && !rafale_) (hasard(2) ? mega_ : rafale_) = true;
+      break;
+  }
+  contenu_ = c;
+  evenements_ |= EVT_CAISSE;
+}
+
+bool Combat::lancer(const Voiture& v, float vitesse, bool ennemi, bool mega) {
+  for (auto& o : tirs_) {
+    if (o.actif) continue;
+    const float fx = sinf(v.angle), fy = -cosf(v.angle);
+    o = {v.x + fx * 6, v.y + fy * 6, fx * vitesse, fy * vitesse, 0, ennemi, true, mega};
+    return true;
+  }
+  return false;
+}
+
+bool Combat::tirer(const Voiture& joueur) {
+  if (enRafale()) return false;
+  if (rafale_ && recharge_ <= 0) {  // les coups partent dans actualiser()
+    rafale_ = false;
+    coupsRafale_ = COUPS_RAFALE;
+    avantCoup_ = 0;
+    return true;
+  }
+  if ((obus_ <= 0 && !mega_) || recharge_ > 0 || !lancer(joueur, arenecombat::VITESSE_OBUS, false, mega_)) return false;
+  if (mega_) mega_ = false;
+  else obus_--;
+  recharge_ = arenecombat::RECHARGE_CANON_S;
+  return true;
+}
+
+bool Combat::poser(const Voiture& v, Decor& decor, const Lave& lave) {
+  if (mines_ <= 0 || rechargeMine_ > 0) return false;
+  for (auto& m : posees_) {
+    if (m.active) continue;
+    float d = 10;  // derrière le tank, sinon dessous
+    if (!decor.libre(v.x - sinf(v.angle) * d, v.y + cosf(v.angle) * d, lave)) d = 0;
+    m = {v.x - sinf(v.angle) * d, v.y + cosf(v.angle) * d, 0, false, true};
+    mines_--;
+    rechargeMine_ = arenecombat::RECHARGE_MINE_S;
+    return true;
+  }
+  return false;
+}
+
+void Combat::exploser(float x, float y, int rayonTrace) {
+  Explosion* place = &explosions_[0];
+  for (auto& e : explosions_) {
+    if (!e.active) {
+      place = &e;
+      break;
+    }
+    if (e.age > place->age) place = &e;
+  }
+  *place = {x, y, 0, true, (uint8_t)rayonTrace};
+}
+
+bool Combat::gene(float x, float y, float nx, float ny) const {
+  for (const auto& e : ennemis_) {
+    if (!e.actif) continue;
+    const float d = hypotf(nx - e.tank.x, ny - e.tank.y);
+    if (d < ECART_TANKS && d < hypotf(x - e.tank.x, y - e.tank.y)) return true;
+  }
+  return false;
+}
+
+bool Combat::degage(float x, float y) const {
+  for (const auto& e : ennemis_)
+    if (e.actif && hypotf(x - e.tank.x, y - e.tank.y) < 30) return false;
+  for (const auto& m : posees_)
+    if (m.active && m.ennemi && hypotf(x - m.x, y - m.y) < 14) return false;
+  return true;
+}
+
+void Combat::blesser(Ennemi& e, int joueurVies) {
+  e.touche = 0.4f;
+  if (--e.vies > 0) {
+    evenements_ |= EVT_TOUCHE;
+    return;
+  }
+  e.actif = false;
+  detruits_++;
+  evenements_ |= EVT_DETRUIT;
+  exploser(e.tank.x, e.tank.y, TRACE_DETRUIT);
+  exploser(e.tank.x - 4, e.tank.y + 3, TRACE_OBUS);
+  // La caisse volée, sinon parfois un cœur : plus souvent quand le joueur va mal
+  if (e.voleur) poserCaisse(e.tank.x, e.tank.y, true);
+  else if (hasard(100) < (joueurVies <= 2 ? 60u : 30u)) poserCoeur(e.tank.x, e.tank.y);
+}
+
+void Combat::exploserMega(float x, float y, int joueurVies) {
+  evenements_ |= EVT_MEGA;
+  for (auto& e : ennemis_)
+    if (e.actif && hypotf(x - e.tank.x, y - e.tank.y) < RAYON_MEGA) {
+      e.vies = 1;
+      blesser(e, joueurVies);
+    }
+  exploser(x, y, TRACE_MINE);
+  for (int k = 0; k < 6; k++) {
+    const float a = k * PI_F / 3;
+    exploser(x + 11 * cosf(a), y + 11 * sinf(a), TRACE_OBUS);
+  }
+}
+
+void Combat::apparaitre(const Monde& monde, Decor& decor, const Lave& lave, const Voiture& j) {
+  const bool roule = hypotf(j.vx, j.vy) > 20;
+  for (int essais = 0; essais < 4; essais++) {
+    float a = hasard(6283) / 1000.0f;
+    if (roule && hasard(100) < DEVANT) a = atan2f(j.vy, j.vx) + ((int)hasard(1571) - 785) / 1000.0f;
+    const float d = APPARITION_MIN + hasard((uint32_t)(APPARITION_MAX - APPARITION_MIN));
+    const float x = j.x + d * cosf(a), y = j.y + d * sinf(a);
+    if (lave.etat(Lave::caseDe(x), Lave::caseDe(y)) >= Lave::ANNONCEE || !decor.connu(x, y) || !decor.libre(x, y, lave))
+      continue;
+    bool deja = false;
+    for (const auto& e : ennemis_) deja |= e.actif && e.chasseur;
+    int place = 0;
+    while (place < MAX_ENNEMIS && ennemis_[place].actif) place++;
+    ajouterEnnemi(x, y, capVers(j.x - x, j.y - y));
+    if (place < MAX_ENNEMIS) ennemis_[place].chasseur = !deja && hasard(100) < CHANCE_CHASSEUR;
+    return;
+  }
+}
+
+bool Combat::caisseProche(const Ennemi& e, float& x, float& y) const {
+  float meilleur = PORTEE_CHASSEUR;
+  for (const auto& c : caisses_) {
+    const float d = hypotf(c.x - e.tank.x, c.y - e.tank.y);
+    if (!c.actif || d >= meilleur) continue;
+    meilleur = d;
+    x = c.x;
+    y = c.y;
+  }
+  return meilleur < PORTEE_CHASSEUR;
+}
+
+// Choisit où aller : parmi 12 directions, la plus dégagée (eau, lave) qui rapproche du joueur ; assez
+// près et le voyant, s'arrête pour viser
+void Combat::decider(Ennemi& e, const Monde& monde, const Decor& decor, const Lave& lave, const Voiture& j) {
+  const float dx = j.x - e.tank.x, dy = j.y - e.tank.y, distance = hypotf(dx, dy);
+  auto chaud = [&](float x, float y) { return lave.etat(Lave::caseDe(x), Lave::caseDe(y)) >= Lave::ANNONCEE; };
+  const bool brule = chaud(e.tank.x, e.tank.y);
+  bool vue = fabsf(dx) < LOIN && fabsf(dy) < LOIN;
+  for (float d = 8; d < distance && vue; d += 4)
+    vue = !decor.arreteObus(e.tank.x + dx * d / distance, e.tank.y + dy * d / distance, lave);
+  float bx = 0, by = 0;
+  const bool chasse = e.chasseur && caisseProche(e, bx, by);
+  e.vise = vue && distance < LOIN && !brule && !chasse;
+  if (e.vise && distance > 24) {
+    e.cap = capVers(dx, dy);
+    if (distance <= PRES) return;
+  }
+  // Trop près : s'écarte ; sinon se rapproche, en lui coupant la route
+  const float avance = fminf(ANTICIPE_S, distance / VITESSE_FIN);
+  const float voulu = chasse ? capVers(bx - e.tank.x, by - e.tank.y) : distance < 24 ? capVers(-dx, -dy) : capVers(dx + j.vx * avance, dy + j.vy * avance);
+  float meilleur = -1e9f;
+  for (int k = 0; k < 12; k++) {
+    const float a = voulu + k * PI_F / 6, ux = sinf(a), uy = -cosf(a);
+    float d = 6;
+    for (; d <= 38; d += 8) {
+      const float x = e.tank.x + ux * d, y = e.tank.y + uy * d;
+      if (chaud(x, y) != brule ? !brule : (brule && d > 24)) break;  // en feu : la sortie la plus proche
+      if (monde.sol(x, y) == Sol::EAU || decor.arreteObus(x, y, lave)) break;
+      if (brule && !chaud(x, y)) {
+        d = 60 - d;  // sortie trouvée : d'autant mieux qu'elle est proche
+        break;
+      }
+    }
+    const float note = d + 16 * cosf(a - voulu) + 5 * cosf(a - e.cap) + hasard(60) / 10.0f;
+    if (note > meilleur) {
+      meilleur = note;
+      e.cap = ecartAngle(a);
+    }
+  }
+}
+
+void Combat::conduire(Ennemi& e, float dt, const Monde& monde, Decor& decor, const Lave& lave, const Voiture& j, float t) {
+  const float ecart = ecartAngle(e.cap - e.tank.angle), tour = ROTATION_ENNEMI * dt;
+  e.tank.angle = ecartAngle(e.tank.angle + fmaxf(-tour, fminf(tour, ecart)));
+  const float distance = hypotf(j.x - e.tank.x, j.y - e.tank.y);
+  const bool brule = lave.brule(e.tank.x, e.tank.y);
+  const bool arret = e.vise && distance <= PRES && distance > 24;
+  const float voulue = arret || fabsf(ecart) > 0.9f ? 0 : entre(VITESSE_DEBUT, VITESSE_FIN, t) * (brule ? 0.6f : 1);
+  const float dv = 90 * dt;
+  e.vitesse += fmaxf(-dv, fminf(dv, voulue - e.vitesse));
+  e.tank.vx = e.vitesse * sinf(e.tank.angle);
+  e.tank.vy = -e.vitesse * cosf(e.tank.angle);
+  const float nx = e.tank.x + e.tank.vx * dt, ny = e.tank.y + e.tank.vy * dt;
+  auto passe = [&](float x, float y) {
+    if (!decor.connu(x, y) || !decor.libre(x, y, lave, true)) return false;
+    auto tropPres = [&](const Voiture& v) {
+      const float d = hypotf(x - v.x, y - v.y);
+      return d < ECART_TANKS && d < hypotf(e.tank.x - v.x, e.tank.y - v.y);
+    };
+    if (tropPres(j)) return false;
+    for (const auto& o : ennemis_)
+      if (o.actif && &o != &e && tropPres(o.tank)) return false;
+    return true;
+  };
+  if (e.vitesse > 0.5f) {
+    if (passe(nx, ny)) {
+      e.tank.x = nx;
+      e.tank.y = ny;
+    } else if (passe(nx, e.tank.y)) {
+      e.tank.x = nx;
+    } else if (passe(e.tank.x, ny)) {
+      e.tank.y = ny;
+    } else {
+      e.vitesse = 0;
+    }
+  }
+  e.distance = fmodf(e.distance + e.vitesse * dt, 1000);
+  // Tir, un peu imprécis
+  if (fabsf(j.x - e.tank.x) > 64 || fabsf(j.y - e.tank.y) > 64) e.recharge = fmaxf(e.recharge, AVANT_TIR_S);
+  else e.recharge -= dt;
+  if (e.vise && e.recharge <= 0 && distance < LOIN &&
+      fabsf(ecartAngle(capVers(j.x - e.tank.x, j.y - e.tank.y) - e.tank.angle)) < 0.15f) {
+    Voiture v = e.tank;
+    v.angle += ((int)hasard(2 * ERREUR_VISEE + 1) - ERREUR_VISEE) / 1000.0f;
+    if (lancer(v, VITESSE_OBUS_ENNEMI, true)) evenements_ |= EVT_TIR_ENNEMI;
+    e.recharge = entre(RECHARGE_DEBUT, RECHARGE_FIN, t) + hasard(800) / 1000.0f;
+  }
+  // Mine sous lui, dès que le joueur est à l'écran sans être trop près (on la voit et on peut l'éviter)
+  e.mine -= dt;
+  if (e.mine <= 0 && distance < LOIN && distance > 25) {
+    e.mine = 6 + hasard(5);
+    int deja = 0;
+    Mine* place = nullptr;
+    for (auto& m : posees_) {
+      deja += m.active && m.ennemi;
+      if (!m.active) place = &m;
+    }
+    if (place && deja < 3) {
+      *place = {e.tank.x, e.tank.y, 0, true, true};
+      minesEnnemies_++;
+    }
+  }
+}
+
+void Combat::actualiser(float dt, const Monde& monde, Decor& decor, const Lave& lave, const Voiture& j, int vies,
+                        int voulus, float t, bool intouchable) {
+  evenements_ = 0;
+  if (dt > 0.1f) dt = 0.1f;
+  recharge_ = fmaxf(0, recharge_ - dt);
+  rechargeMine_ = fmaxf(0, rechargeMine_ - dt);
+  auto revenir = [dt](int& n, int max, float& attente, float periode) {
+    if (n >= max) attente = 0;
+    else if ((attente += dt) >= periode) {
+      attente = 0;
+      n++;
+    }
+  };
+  revenir(obus_, OBUS_MAX, retourObus_, RETOUR_OBUS_S);
+  revenir(mines_, MINES_MAX, retourMine_, RETOUR_MINE_S);
+
+  if (enRafale() && (avantCoup_ -= dt) <= 0) {
+    avantCoup_ += PERIODE_RAFALE_S;
+    if (--coupsRafale_ == 0) recharge_ = arenecombat::RECHARGE_CANON_S;
+    if (lancer(j, arenecombat::VITESSE_OBUS, false)) evenements_ |= EVT_RAFALE;
+  }
+
+  // Arrivées
+  if (voulus > MAX_ENNEMIS) voulus = MAX_ENNEMIS;
+  const int presents = nbEnnemis();
+  if (presents < voulus && (avantEnnemi_ -= dt) <= 0) {
+    apparaitre(monde, decor, lave, j);
+    if (nbEnnemis() > presents) avantEnnemi_ = ENTRE_ENNEMIS_S;
+  }
+  tourDeDecider_ = (tourDeDecider_ + 1) % (MAX_ENNEMIS * 3);
+  for (int k = 0; k < MAX_ENNEMIS; k++) {
+    Ennemi& e = ennemis_[k];
+    if (!e.actif) continue;
+    if (tourDeDecider_ == k * 3) decider(e, monde, decor, lave, j);
+    conduire(e, dt, monde, decor, lave, j, t);
+    e.touche = fmaxf(0, e.touche - dt);
+    e.brulure = fmaxf(0, e.brulure - dt);
+    if (lave.brule(e.tank.x, e.tank.y) && e.brulure <= 0) {
+      e.brulure = 1.2f;
+      blesser(e, vies);
+    } else if (hypotf(e.tank.x - j.x, e.tank.y - j.y) > DISPARITION) {
+      e.actif = false;
+      avantEnnemi_ = ENTRE_ENNEMIS_S;
+    }
+  }
+
+  bool coup = false;
+  for (auto& o : tirs_) {
+    if (!o.actif) continue;
+    o.age += dt;
+    if (o.age > DUREE_VOL_S * (o.ennemi ? 1.3f : 1)) {
+      o.actif = false;
+      if (o.mega) exploserMega(o.x, o.y, vies);
+    }
+    const int pas = (int)ceilf(hypotf(o.vx, o.vy) * dt);  // 1 px au plus : ne traverse rien
+    for (int p = 0; p < pas && o.actif; p++) {
+      o.x += o.vx * dt / pas;
+      o.y += o.vy * dt / pas;
+      if (decor.arreteObus(o.x, o.y, lave)) {
+        o.actif = false;
+        evenements_ |= EVT_IMPACT;
+      } else if (o.ennemi) {
+        if (hypotf(o.x - j.x, o.y - j.y) < TOUCHE_PX) {
+          o.actif = false;
+          if (!intouchable) coup = true;
+        }
+      } else {
+        for (auto& e : ennemis_)
+          if (e.actif && hypotf(o.x - e.tank.x, o.y - e.tank.y) < TOUCHE_PX + (o.mega ? 3 : 0)) {
+            o.actif = false;
+            if (!o.mega) blesser(e, vies);
+            break;
+          }
+      }
+      if (!o.actif && o.mega) exploserMega(o.x, o.y, vies);
+      else if (!o.actif) exploser(o.x, o.y, TRACE_OBUS);
+    }
+  }
+
+  for (auto& m : posees_) {
+    if (!m.active) continue;
+    m.age += dt;
+    const float loin = hypotf(m.x - j.x, m.y - j.y);
+    if (lave.brule(m.x, m.y) || loin > DISPARITION) {  // la lave l'efface
+      m.active = false;
+      continue;
+    }
+    if (m.age < arenecombat::ARMEMENT_MINE_S) continue;
+    if (m.ennemi) {
+      if (loin > RAYON_TANK + 2.5f || intouchable) continue;
+      m.active = false;
+      coup = true;
+    } else {
+      for (auto& e : ennemis_)
+        if (m.active && e.actif && hypotf(m.x - e.tank.x, m.y - e.tank.y) < RAYON_TANK + 2.5f) {
+          m.active = false;
+          e.vies = 1;  // une mine détruit d'un coup
+          blesser(e, vies);
+        }
+    }
+    if (!m.active) {
+      evenements_ |= EVT_MINE;
+      exploser(m.x, m.y, TRACE_MINE);
+    }
+  }
+  if (coup) evenements_ |= EVT_COUP;
+
+  for (auto& c : coeurs_) {
+    if (!c.actif) continue;
+    c.age += dt;
+    if (c.age > DUREE_COEUR_S) c.actif = false;
+    else if (hypotf(c.x - j.x, c.y - j.y) < RAYON_TANK + 4) {
+      c.actif = false;
+      evenements_ |= EVT_COEUR;
+    }
+  }
+
+  avantCaisse_ -= dt;
+  // Nouvelle caisse seulement s'il manque quelque chose au joueur (sinon elle ne donnait que des points)
+  const bool manque = obus_ < OBUS_MAX || mines_ < MINES_MAX || vies < VIES;
+  if (avantCaisse_ <= 0 && manque && nbCaisses() < MAX_CAISSES) placerCaisse(decor, lave, j);
+  for (auto& c : caisses_) {
+    if (!c.actif) continue;
+    c.age += dt;
+    const float d = hypotf(c.x - j.x, c.y - j.y);
+    if (d < RAYON_TANK + 4.5f) {
+      c.actif = false;
+      ouvrir(c.doree ? Contenu::SUPER : tirerContenu(vies), vies);
+    } else if (c.age > DUREE_CAISSE_S || d > DISPARITION || lave.brule(c.x, c.y)) {
+      c.actif = false;
+    } else {
+      for (auto& e : ennemis_)  // volée
+        if (c.actif && e.actif && !e.voleur && hypotf(c.x - e.tank.x, c.y - e.tank.y) < RAYON_TANK + 4.5f) {
+          c.actif = false;
+          e.voleur = true;
+          e.chasseur = false;  // maintenant, il s'en prend au joueur
+          vols_++;
+        }
+    }
+  }
+  for (auto& e : explosions_)
+    if (e.active && (e.age += dt) >= arenecombat::DUREE_EXPLOSION_S) e.active = false;
+}
+
+// ---------- Dessin ----------
+void Combat::dessinerSol(uint16_t* image, int L, int H, int32_t ox, int32_t oy) const {
+  static const uint8_t COULEUR[3] = {120, 60, 170}, VOLEUR[3] = {60, 255, 70}, TOUCHE[3] = {255, 255, 255};
+  auto px = [&](float x) { return (int)floorf(x) - (int)ox; };
+  auto py = [&](float y) { return (int)floorf(y) - (int)oy; };
+  for (const auto& m : posees_)
+    if (m.active)  // voyant rouge : ennemie ; cyan : au joueur
+      arenecombat::dessinerMine(image, L, H, px(m.x), py(m.y), m.age, m.age >= arenecombat::ARMEMENT_MINE_S,
+                                m.ennemi ? arenecombat::VOYANT_MINE : CYAN, m.ennemi ? 0x7800 : 0x0210);
+  for (const auto& c : coeurs_)  // clignote avant de disparaître
+    if (c.actif && (c.age < DUREE_COEUR_S - 3 || (int)(c.age * 6) % 2)) dessinerCoeur(image, L, H, px(c.x) - 3, py(c.y) - 3, true);
+  for (const auto& c : caisses_)
+    if (c.actif && (c.age < DUREE_CAISSE_S - 3 || (int)(c.age * 6) % 2)) dessinerCaisse(image, L, H, px(c.x), py(c.y), c.age, c.doree);
+  for (const auto& e : ennemis_)
+    if (e.actif)
+      dessinerTank(image, L, H, e.tank.x - ox, e.tank.y - oy, e.tank.angle, e.distance,
+                   (int)(e.touche * 12) % 2 ? TOUCHE : e.voleur ? VOLEUR : COULEUR);
+  for (const auto& e : ennemis_)
+    if (e.actif && e.voleur) dessinerPointInterrogation(image, L, H, px(e.tank.x), py(e.tank.y) - 13);
+}
+
+void Combat::dessinerTirs(uint16_t* image, int L, int H, int32_t ox, int32_t oy) const {
+  for (const auto& o : tirs_)
+    if (o.actif && o.mega) dessinerBouleDeFeu(image, L, H, (int)floorf(o.x) - ox, (int)floorf(o.y) - oy, o.age);
+    else if (o.actif)  // rouge clair : ennemi ; jaune : joueur
+      arenecombat::dessinerObus(image, L, H, (int)floorf(o.x) - ox, (int)floorf(o.y) - oy,
+                                (int)floorf(o.x - o.vx * 0.03f) - ox, (int)floorf(o.y - o.vy * 0.03f) - oy,
+                                o.ennemi ? 0xFB2C : 0xFE85);
+  for (const auto& e : explosions_)
+    if (e.active)
+      arenecombat::dessinerExplosion(image, L, H, (int)floorf(e.x) - ox, (int)floorf(e.y) - oy,
+                                     e.age / arenecombat::DUREE_EXPLOSION_S);
+}
+
+}  // namespace aventure

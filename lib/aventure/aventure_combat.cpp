@@ -222,6 +222,11 @@ bool Combat::gene(float x, float y, float nx, float ny) const {
   return false;
 }
 
+bool Combat::enPaix(float x, float y) const {
+  const float dx = x - xPaix_, dy = y - yPaix_;
+  return dx * dx + dy * dy < rPaix_ * rPaix_;
+}
+
 bool Combat::degage(float x, float y) const {
   for (const auto& e : ennemis_)
     if (e.actif && hypotf(x - e.tank.x, y - e.tank.y) < 30) return false;
@@ -267,7 +272,8 @@ void Combat::apparaitre(const Monde& monde, Decor& decor, const Lave& lave, cons
     if (roule && hasard(100) < DEVANT) a = atan2f(j.vy, j.vx) + ((int)hasard(1571) - 785) / 1000.0f;
     const float d = APPARITION_MIN + hasard((uint32_t)(APPARITION_MAX - APPARITION_MIN));
     const float x = j.x + d * cosf(a), y = j.y + d * sinf(a);
-    if (lave.etat(Lave::caseDe(x), Lave::caseDe(y)) >= Lave::ANNONCEE || !decor.connu(x, y) || !decor.libre(x, y, lave))
+    if (lave.etat(Lave::caseDe(x), Lave::caseDe(y)) >= Lave::ANNONCEE || enPaix(x, y) || !decor.connu(x, y) ||
+        !decor.libre(x, y, lave))
       continue;
     bool deja = false;
     for (const auto& e : ennemis_) deja |= e.actif && e.chasseur;
@@ -344,7 +350,7 @@ void Combat::conduire(Ennemi& e, float dt, const Monde& monde, Decor& decor, con
   e.tank.vy = -e.vitesse * cosf(e.tank.angle);
   const float nx = e.tank.x + e.tank.vx * dt, ny = e.tank.y + e.tank.vy * dt;
   auto passe = [&](float x, float y) {
-    if (!decor.connu(x, y) || !decor.libre(x, y, lave, true)) return false;
+    if (enPaix(x, y) || !decor.connu(x, y) || !decor.libre(x, y, lave, true)) return false;
     auto tropPres = [&](const Voiture& v) {
       const float d = hypotf(x - v.x, y - v.y);
       return d < ECART_TANKS && d < hypotf(e.tank.x - v.x, e.tank.y - v.y);

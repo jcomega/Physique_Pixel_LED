@@ -33,6 +33,14 @@ Lieu lieuEn(float x, float y) {
   return l;
 }
 const Lieu LOIN_DE_TOUT = lieuEn(1e5f, 1e5f);  // cristal hors d'atteinte : pas de lave
+// Partie sans base (très loin), le tank au départ du monde
+void debuter(uint32_t graine, const Lieu& cristal = LOIN_DE_TOUT) {
+  Base b;
+  b.x = b.y = b.dx = b.dy = -1e5f;
+  partie.commencer(monde, graine, cristal, b);
+  const pixelroad::Depart d = monde.depart();
+  partie.placer(d.x, d.y, d.angle);
+}
 bool enCours() { return partie.etat() == Etat::ATTENTE || partie.etat() == Etat::COURSE; }
 }  // namespace
 
@@ -85,7 +93,7 @@ void test_fenetre() {
 
 void test_depart_et_brulures() {
   monde.initialiser(7);
-  partie.commencer(monde, 1, LOIN_DE_TOUT);
+  debuter(1);
   for (int k = 0; k < 200; k++) partie.actualiser(DT, {});
   TEST_ASSERT_TRUE(partie.etat() == Etat::ATTENTE);  // rien ne commence sans le joueur
   TEST_ASSERT_EQUAL(0, partie.lave().nbBrulantes());
@@ -124,7 +132,7 @@ void test_jamais_coince() {
   int verifies = 0;
   for (int g = 0; g < 12; g++) {
     monde.initialiser(900 + g * 17);
-    partie.commencer(monde, 1, LOIN_DE_TOUT);
+    debuter(1);
     Commande c;
     for (int k = 0; k < 1500; k++) {
       if (k % 25 == 0) c = {tirer(5) ? 1.0f : -1.0f, (float)((int)tirer(3) - 1), 0};
@@ -148,32 +156,33 @@ void test_jamais_coince() {
 
 namespace {
 RechercheLieu recherche;
+Base base;
 bool chercher(uint32_t graine) {
   monde.initialiser(graine);
-  const pixelroad::Depart d = monde.depart();
-  recherche.commencer(monde, pixelroad::Region::CAMPAGNE, d.x, d.y);
+  if (!placerBase(monde, base)) return false;
+  recherche.commencer(monde, pixelroad::Region::CAMPAGNE, base.dx, base.dy);
   return recherche.terminer();
 }
-// Un tank peut aller du cristal au départ : recherche de proche en proche, tous les PAS px, décor et anneau compris
+// Un tank peut aller du cristal à la base : recherche de proche en proche, tous les PAS px, décor et anneau compris
 bool atteignable(const Lieu& l) {
   constexpr int PAS = 5, N = 500, COTE = 2 * N + 1;
   static Lave lave;
   static Decor decor;
   static std::vector<uint8_t> vu;
-  const pixelroad::Depart d = monde.depart();
   lave.commencer(1, l.x, l.y);
   lave.garder(l.x, l.y);
   lave.actualiser(0, monde, l.x, l.y, 0, 0);
+  decor.murs(base.x, base.y, BASE_DEMI_L, BASE_DEMI_H);
   decor.commencer(monde, l.x, l.y);
   vu.assign(COTE * COTE, 0);
-  using Point = std::pair<float, int>;  // distance au départ, place
+  using Point = std::pair<float, int>;  // distance à la base, place
   std::priority_queue<Point, std::vector<Point>, std::greater<Point>> file;
   file.push({0, N * COTE + N});
   while (!file.empty()) {
     const int p = file.top().second;
     file.pop();
     const int i = p % COTE - N, j = p / COTE - N;
-    if (hypotf(l.x + i * PAS - d.x, l.y + j * PAS - d.y) < 10) return true;
+    if (hypotf(l.x + i * PAS - base.dx, l.y + j * PAS - base.dy) < 10) return true;
     for (int k = 0; k < 4; k++) {
       const int a = i + (k == 0) - (k == 1), b = j + (k == 2) - (k == 3), q = (b + N) * COTE + a + N;
       if (abs(a) >= N || abs(b) >= N || vu[q]) continue;
@@ -181,21 +190,21 @@ bool atteignable(const Lieu& l) {
       const float x = l.x + a * PAS, y = l.y + b * PAS;
       if (lave.brule(x, y)) continue;
       decor.suivre(x, y);
-      if (decor.libre(x, y, lave, true)) file.push({hypotf(x - d.x, y - d.y), q});
+      if (decor.libre(x, y, lave, true)) file.push({hypotf(x - base.dx, y - base.dy), q});
     }
   }
   return false;
 }
 }  // namespace
 
-// Chaque monde a son cristal : dans la campagne, assez loin, toujours le même, et on peut toujours l'atteindre
+// Chaque monde a sa base (hors de l'eau, le tank y tient) et son cristal : dans la campagne, assez loin, toujours
+// le même, et on peut toujours aller de l'une à l'autre
 void test_lieu_du_cristal() {
   float max = 0;
   for (uint32_t g = 1; g <= 200; g++) {
     TEST_ASSERT_TRUE_MESSAGE(chercher(g * 7919), "pas de lieu");
     const Lieu l = recherche.lieu();
-    const pixelroad::Depart d = monde.depart();
-    const float distance = hypotf(l.x - d.x, l.y - d.y);
+    const float distance = hypotf(l.x - base.dx, l.y - base.dy);
     TEST_ASSERT_TRUE(distance >= DISTANCE_MIN);
     TEST_ASSERT_TRUE(monde.region(l.x, l.y) == pixelroad::Region::CAMPAGNE);
     TEST_ASSERT_TRUE(pixelroad::estRoute(monde.sol(l.x, l.y)));
@@ -228,43 +237,92 @@ void test_anneau() {
   TEST_ASSERT_EQUAL(n, lave.nbBrulantes());
 }
 
-// Pris puis mort : retour au refuge, cristal remis. Pris puis sorti de la zone : gagné, refuge = son lieu
-void test_prise_fuite_retour() {
+// Pris puis mort dans la lave : retour à la base, cristal remis à sa place. Sorti de la zone puis mort : il est tombé
+// là, sans lave. Ramassé et déposé à la base : gagné
+void test_mission() {
   TEST_ASSERT_TRUE(chercher(7919));
   const Lieu l = recherche.lieu();
-  const pixelroad::Depart d = monde.depart();
   Commande c;
   c.volant = 0.2f;
-  partie.commencer(monde, 1, l);
+  partie.commencer(monde, 1, l, base);
+  TEST_ASSERT_TRUE(partie.libre(base.dx, base.dy));
+  TEST_ASSERT_FALSE(partie.libre(base.x, base.y));  // murs pleins
   partie.actualiser(DT, c);
-  TEST_ASSERT_FALSE(partie.cristalPris());
-  auto prendre = [&] {
-    partie.placer(l.x, l.y, l.angle);
+  auto prendre = [&](float x, float y) {
+    partie.placer(x, y, 0);
     partie.actualiser(DT, c);
     TEST_ASSERT_TRUE(partie.evenements() & EVT_CRISTAL_PRIS);
-    TEST_ASSERT_TRUE(partie.cristalPris());
+    TEST_ASSERT_TRUE(partie.cristalPorte());
   };
-  prendre();
+  auto mourir = [&] {
+    const int32_t i = Lave::caseDe(partie.tank().x), j = Lave::caseDe(partie.tank().y);
+    for (int k = 0; k < 2000 && enCours(); k++) {
+      partie.laveModifiable().poser(i, j, Lave::BRULANTE);
+      partie.actualiser(DT, c);
+    }
+    TEST_ASSERT_TRUE(partie.etat() == Etat::FINI);
+    partie.repartir();
+    TEST_ASSERT_TRUE(partie.etat() == Etat::ATTENTE);
+    TEST_ASSERT_EQUAL(VIES, partie.vies());
+    TEST_ASSERT_EQUAL_FLOAT(base.dx, partie.tank().x);
+    TEST_ASSERT_EQUAL_FLOAT(base.dy, partie.tank().y);
+    TEST_ASSERT_EQUAL(0, partie.lave().nbBrulantes());
+    partie.actualiser(DT, c);
+  };
+  prendre(l.x, l.y);
   while (enCours() && partie.duree() < 120) partie.actualiser(DT, c);  // immobile : la lave le prend toujours
   TEST_ASSERT_TRUE(partie.etat() == Etat::FINI);
-  partie.repartir();
-  TEST_ASSERT_TRUE(partie.etat() == Etat::ATTENTE);
-  TEST_ASSERT_EQUAL(VIES, partie.vies());
+  mourir();
   TEST_ASSERT_EQUAL(1, partie.retours());
-  TEST_ASSERT_FALSE(partie.cristalPris());
-  TEST_ASSERT_EQUAL_FLOAT(d.x, partie.tank().x);
-  TEST_ASSERT_EQUAL(0, partie.lave().nbBrulantes());
+  TEST_ASSERT_TRUE(partie.etatCristal() == EtatCristal::EN_PLACE);
+  TEST_ASSERT_EQUAL_FLOAT(l.x, partie.cristal().x);
+
+  prendre(l.x, l.y);
+  const float sx = l.x + RAYON_ZONE + 2, sy = l.y;
+  partie.placer(sx, sy, 0);
   partie.actualiser(DT, c);
-  prendre();
-  partie.placer(l.x + RAYON_ZONE + 2, l.y, 0);
+  TEST_ASSERT_TRUE(partie.evenements() & EVT_SORTI);
+  TEST_ASSERT_TRUE(partie.etat() == Etat::COURSE);  // pas encore gagné
+  for (int k = 0; k < 500 && partie.lave().mode() != ModeLave::CALME; k++) partie.actualiser(DT, {});
+  TEST_ASSERT_TRUE(partie.lave().mode() == ModeLave::CALME);
+  mourir();
+  TEST_ASSERT_TRUE(partie.etatCristal() == EtatCristal::TOMBE);
+  TEST_ASSERT_FLOAT_WITHIN(1, sx, partie.cristal().x);
+
+  prendre(partie.cristal().x, partie.cristal().y);
+  TEST_ASSERT_TRUE(partie.lave().mode() == ModeLave::CALME);  // la lave ne se réveille pas une deuxième fois
+  partie.tirer();
+  partie.placer(base.dx, base.dy, 0);
   partie.actualiser(DT, c);
   TEST_ASSERT_TRUE(partie.evenements() & EVT_CRISTAL_GAGNE);
+  TEST_ASSERT_TRUE(partie.evenements() & EVT_RECHARGE);
+  TEST_ASSERT_EQUAL(OBUS_MAX, partie.combat().obus());
   TEST_ASSERT_TRUE(partie.etat() == Etat::GAGNEE);
-  for (int k = 0; k < 1500; k++) partie.actualiser(DT, c);
-  TEST_ASSERT_EQUAL(0, partie.lave().nbBrulantes());
-  TEST_ASSERT_EQUAL_FLOAT(l.x + RAYON_ZONE + 2, partie.tank().x);  // ne bouge plus
-  partie.repartir();
-  TEST_ASSERT_EQUAL_FLOAT(l.x, partie.tank().x);
+  TEST_ASSERT_TRUE(partie.etatCristal() == EtatCristal::DEPOSE);
+}
+
+// À la base : jamais d'ennemi dans la zone de paix, même s'il en arrive autour, et le joueur ne perd rien
+void test_base_en_paix() {
+  int vus = 0;
+  for (int g = 1; g <= 6; g++) {
+    TEST_ASSERT_TRUE(chercher(g * 7919));
+    partie.commencer(monde, g, LOIN_DE_TOUT, base);
+    Commande c;
+    c.volant = 0.2f;
+    while (partie.duree() < 30) {
+      if ((int)(partie.duree() / DT) % 100 == 0 && partie.combat().nbEnnemis() < 2)
+        partie.combatModifiable().ajouterEnnemi(base.dx, base.dy + RAYON_PAIX + 15, 0);
+      partie.actualiser(DT, c);
+      for (int k = 0; k < MAX_ENNEMIS; k++) {
+        const Ennemi& e = partie.combat().ennemi(k);
+        if (!e.actif) continue;
+        vus++;
+        TEST_ASSERT_TRUE(hypotf(e.tank.x - base.dx, e.tank.y - base.dy) >= RAYON_PAIX - 0.1f);
+      }
+    }
+    TEST_ASSERT_EQUAL(VIES, partie.vies());
+  }
+  TEST_ASSERT_GREATER_THAN(100, vus);
 }
 
 void test_dessin() {
@@ -284,6 +342,11 @@ void test_dessin() {
   for (float x : {-20.0f, 0.0f, 64.0f, 127.0f, 140.0f}) {  // rien n'écrit hors de l'image
     dessinerTank(image, 128, 128, x, 128 - x, x, x, vert);
     dessinerCoeur(image, 128, 128, (int)x, (int)x, true);
+    dessinerCristal(image, 128, 128, (int)x, (int)x, 0x07E0, x);
+    Base b;
+    b.x = b.y = x;
+    const uint16_t cristaux[6] = {0x07E0, 0, 0, 0, 0, 0};
+    dessinerBase(image, 128, 128, 0, 0, b, vert, cristaux, x, true);
   }
   TEST_ASSERT_EQUAL(0x1234, image[128 * 128]);
 }
@@ -293,7 +356,7 @@ namespace {
 // Terrain dégagé : place libre de 110 px devant (vers la droite), tank posé tourné vers la droite
 bool placeDegagee(float& px, float& py) {
   monde.initialiser(7);
-  partie.commencer(monde, 1, LOIN_DE_TOUT);
+  debuter(1);
   for (int k = 0; k < 4000; k++) {
     const float x = (k % 63) * 19 - 600, y = (k / 63) * 19 - 600;
     partie.placer(x, y, 1.5707963f);
@@ -374,7 +437,7 @@ void test_ennemis() {
   int vols = 0, mines = 0, tirs = 0, coups = 0, max = 0, horsLave = 0, images = 0;
   for (int g = 0; g < 8; g++) {
     monde.initialiser(500 + g * 31);
-    partie.commencer(monde, g + 3, lieuEn(monde.depart().x + 230, monde.depart().y));
+    debuter(g + 3, lieuEn(monde.depart().x + 230, monde.depart().y));
     Commande c;
     c.volant = 0.2f;
     bool avant[MAX_ENNEMIS] = {};
@@ -417,7 +480,7 @@ void test_depannage() {
   int faits = 0, demandes = 0, roulent = 0;
   for (int g = 0; g < 60; g++) {
     monde.initialiser(900 + g * 17);
-    partie.commencer(monde, g + 1, LOIN_DE_TOUT);
+    debuter(g + 1);
     TEST_ASSERT_FALSE(partie.depanner());
     Commande c;
     c.gaz = 1;
@@ -454,7 +517,7 @@ void test_depannage_repete() {
   int faits = 0;
   for (int g = 0; g < 30; g++) {
     monde.initialiser(900 + g * 17);
-    partie.commencer(monde, g + 1, LOIN_DE_TOUT);
+    debuter(g + 1);
     Commande c;
     c.gaz = 1;
     float attente = 0;
@@ -480,7 +543,7 @@ void test_arrivees_devant() {
   int devant = 0, total = 0;
   for (int g = 0; g < 60; g++) {
     monde.initialiser(3000 + g * 37);
-    partie.commencer(monde, g + 1, LOIN_DE_TOUT);
+    debuter(g + 1);
     Commande c;
     c.gaz = 1;
     bool avant[MAX_ENNEMIS] = {};
@@ -531,7 +594,7 @@ void test_caisses() {
   int vues = 0, presLave = 0;
   for (int g = 0; g < 12; g++) {
     monde.initialiser(500 + g * 31);
-    partie.commencer(monde, g + 3, lieuEn(monde.depart().x + 70, monde.depart().y));
+    debuter(g + 3, lieuEn(monde.depart().x + 70, monde.depart().y));
     Commande cmd;
     cmd.gaz = 0.5f;
     cmd.volant = 0.15f;
@@ -597,7 +660,7 @@ void test_depannage_lave_partout() {
   int faits = 0, essais = 0;
   for (int g = 0; g < 20; g++) {
     monde.initialiser(900 + g * 17);
-    partie.commencer(monde, g + 1, LOIN_DE_TOUT);
+    debuter(g + 1);
     Commande c;
     c.gaz = 1;
     float attente = 0;
@@ -862,7 +925,8 @@ int main() {
   UNITY_BEGIN();
   RUN_TEST(test_lieu_du_cristal);
   RUN_TEST(test_anneau);
-  RUN_TEST(test_prise_fuite_retour);
+  RUN_TEST(test_mission);
+  RUN_TEST(test_base_en_paix);
   RUN_TEST(test_lave_eveillee);
   RUN_TEST(test_fenetre);
   RUN_TEST(test_depart_et_brulures);

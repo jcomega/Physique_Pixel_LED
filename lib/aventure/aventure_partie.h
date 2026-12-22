@@ -1,17 +1,20 @@
 #pragma once
 // AVENTURE : l'exploration en tank (C++ pur, sans allocation, testé en native).
-//   ATTENTE : tank au refuge ; rien ne bouge avant la première commande.
-//   COURSE  : aller chercher le cristal, gardé par la lave (aventure_lave.h). Le prendre la réveille : il
-//             n'est gagné qu'une fois sorti de la zone de lave (RAYON_ZONE).
+//   ATTENTE : tank devant sa base (aventure_base.h) ; rien ne bouge avant la première commande.
+//   COURSE  : aller chercher le cristal, gardé par la lave (aventure_lave.h). Le prendre la réveille : fuir sa
+//             zone (RAYON_ZONE), puis ramener le cristal à la base, où il est gagné. Près de la base : pas d'ennemi,
+//             tank intouchable, vies et munitions rechargées au point de dépôt.
 //             Dans la lave : un point de vie tout de suite, puis un
 //             toutes les BRULURE_S, et le tank avance moins vite. Plus de vie = fini.
 //             Armes, ennemis, cœurs à ramasser : combat.h ; un obus ou une mine ennemis = une vie,
 //             puis intouchable INTOUCHABLE_S (pas contre la lave).
-//   FINI    : plus de vie ; repartir() ramène au refuge, vies pleines, cristal remis à sa place.
-//   GAGNEE  : cristal gagné ; la lave s'éteint. Le lieu du cristal devient le refuge.
+//   FINI    : plus de vie ; repartir() ramène à la base, vies pleines. Un cristal porté est tombé là où le tank a été
+//             détruit (à aller rechercher, sans lave) ; dans la zone de lave, il est revenu à sa place.
+//   GAGNEE  : cristal déposé à la base.
 // Le tank pivote sur place et sa collision est un disque : tourner ne le bloque jamais. Il glisse le
 // long de l'eau et du décor. Hors route, il ralentit peu. Un objet pris par la lave a brûlé : on passe.
 // Les tanks (joueur et ennemis) roulent sur les cactus et les écrasent : un obus passe alors dessus.
+#include "aventure_base.h"
 #include "aventure_combat.h"
 #include "aventure_decor.h"
 #include "aventure_lave.h"
@@ -22,7 +25,7 @@ namespace aventure {
 
 constexpr float BRULURE_S = 0.9f;
 constexpr float INTOUCHABLE_S = 2.5f;
-constexpr float PREMIER_ENNEMI_S = 12;        // tranquille après chaque départ du refuge
+constexpr float PREMIER_ENNEMI_S = 12;        // tranquille après chaque départ de la base
 constexpr float PRES_CRISTAL = 260;           // px : un ennemi de plus autour du cristal
 constexpr float TOUCHE_CRISTAL = 5;           // px, en plus du rayon du tank
 constexpr float ROTATION_TANK = 2.8f;      // rad/s
@@ -42,13 +45,18 @@ constexpr int MARGE_LAVE_DEPANNAGE = 2;                     // cases sans lave a
 float vitesseTank(pixelroad::Sol sol);  // px/s au plus
 
 enum class Etat : uint8_t { ATTENTE, COURSE, FINI, GAGNEE };
-enum Evenement : uint8_t { EVT_DEPART = 1, EVT_BRULE = 2, EVT_FIN = 4, EVT_CRISTAL_PRIS = 8, EVT_CRISTAL_GAGNE = 16 };
+enum class EtatCristal : uint8_t { EN_PLACE, PORTE, TOMBE, DEPOSE };
+enum Evenement : uint8_t {
+  EVT_DEPART = 1, EVT_BRULE = 2, EVT_FIN = 4, EVT_CRISTAL_PRIS = 8,  // aussi : ramassé après être tombé
+  EVT_CRISTAL_GAGNE = 16, EVT_SORTI = 32,                            // sorti de la zone de lave avec le cristal
+  EVT_RECHARGE = 64                                                  // vies et munitions, à la base
+};
 
 class Partie {
  public:
   // Le monde doit rester valable pendant toute la partie
-  void commencer(const pixelroad::Monde& monde, uint32_t graine, const Lieu& cristal);
-  void repartir();  // du refuge
+  void commencer(const pixelroad::Monde& monde, uint32_t graine, const Lieu& cristal, const Base& base);
+  void repartir();  // de la base
   void actualiser(float dt, const pixelroad::Commande& commande);
 
   Etat etat() const { return etat_; }
@@ -56,10 +64,13 @@ class Partie {
   const Lave& lave() const { return lave_; }
   int vies() const { return vies_; }
   float duree() const { return duree_; }  // s de jeu, retours compris
-  const Lieu& cristal() const { return cristal_; }
-  bool cristalPris() const { return pris_; }  // porté par le tank, pas encore gagné
-  float distanceCristal() const;              // px, du tank au lieu du cristal
-  int retours() const { return retours_; }    // au refuge
+  const Base& base() const { return base_; }
+  const Lieu& cristal() const { return cristal_; }  // là où il est (porté : sa place d'origine)
+  EtatCristal etatCristal() const { return etatCristal_; }
+  bool cristalPorte() const { return etatCristal_ == EtatCristal::PORTE; }
+  float distanceCristal() const;            // px, du tank à cristal()
+  float distanceBase() const;               // px, du tank au point de dépôt
+  int retours() const { return retours_; }  // à la base, sans vie
   const Combat& combat() const { return combat_; }
   bool tirer();  // false : pas en course, plus d'obus ou trop tôt
   bool poserMine();
@@ -106,11 +117,12 @@ class Partie {
   bool contactConnu_ = false;
   bool dansLaLave_ = false;
   uint8_t evenements_ = 0;
-  Lieu cristal_, refuge_;
-  bool pris_ = false;
+  Lieu cristal_, place_;  // place_ : son lieu d'origine
+  Base base_;
+  EtatCristal etatCristal_ = EtatCristal::EN_PLACE;
   uint32_t graine_ = 0;
   int retours_ = 0;
-  float depuisDepart_ = 0;  // du refuge
+  float depuisDepart_ = 0;  // de la base
   static constexpr int MAX_ECRASES_IMAGE = 8;
   float ecrasesX_[MAX_ECRASES_IMAGE] = {}, ecrasesY_[MAX_ECRASES_IMAGE] = {};
   int nbEcrases_ = 0;

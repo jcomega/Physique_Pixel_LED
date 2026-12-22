@@ -3,14 +3,15 @@
 // Copie de LAVE RUSH (src/jeux/laverush) à l'origine ; règles dans lib/aventure.
 // Étape B : un seul cristal, dans la campagne.
 //   1. Attente (nouveau monde en fond) : Valider = jouer ; celui qui valide conduit (pilote_).
-//   2. Course : la flèche mène au cristal, gardé par la lave (les routes restent libres). Le prendre réveille la
-//      lave : s'enfuir jusqu'à ce qu'il soit gagné.
+//   2. Course : on part de la base, un petit château. La flèche mène au cristal, gardé par la lave (les routes
+//      restent libres). Le prendre réveille la lave : s'enfuir, puis le ramener à la base (la flèche la montre).
+//      La base recharge vies et munitions, et les ennemis n'y entrent pas.
 //      Télécommande : joystick gauche vertical = avancer et reculer, droit horizontal = tourner (le tank pivote
 //      sur place), levier vers le haut = obus, vers le bas = mine ; téléphone : flèches gardées enfoncées,
 //      Valider = obus, dé = mine. Coincé : bouton de la télécommande, tape sur le plateau ou BOOT.
 //      Caisses surprises et tanks ennemis comme dans LAVE RUSH.
-//   3. Plus de vies : 2,5 s puis retour au refuge (le départ), 5 vies.
-//   4. Cristal gagné : Valider = nouveau monde.
+//   3. Plus de vies : 2,5 s puis retour à la base, 5 vies ; un cristal porté est tombé en route (voir partie.h).
+//   4. Cristal déposé : Valider = nouveau monde.
 // Pilote déconnecté = pause ; il revient, ou un autre valide et prend sa place.
 // Sans téléphone ni télécommande (BOOT) : à l'inclinaison, le tank va vers le côté le plus bas.
 // Image entière préparée en mémoire puis envoyée (pleinEcran()). Mesures sur le port série toutes les 2 s.

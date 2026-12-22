@@ -90,7 +90,7 @@ void JeuAventure::init(noyau::Contexte& contexte) {
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_PERDU, sonPerdu_);
   creerSonVide();
   nouveauMonde();
-  c_->reseau->texteTous("AVENTURE : trouve le cristal et échappe à la lave. Valider = jouer");
+  c_->reseau->texteTous("AVENTURE : trouve le cristal et ramène-le à ta base. Valider = jouer");
   debutMesure_ = millis();
 }
 
@@ -129,10 +129,13 @@ void JeuAventure::nouveauMonde() {
   graine_ = esp_random();
   monde_.initialiser(graine_);
   tuiles_.vider();
-  const Depart d = monde_.depart();
-  recherche_.commencer(monde_, Region::CAMPAGNE, d.x, d.y);
-  partie_.commencer(monde_, graine_, aventure::Lieu());
-  noyau::journal.printf("[aventure] monde %lu\n", (unsigned long)graine_);
+  const uint32_t t0 = millis();
+  aventure::Base base;
+  const bool placee = aventure::placerBase(monde_, base);
+  recherche_.commencer(monde_, Region::CAMPAGNE, base.dx, base.dy);
+  partie_.commencer(monde_, graine_, aventure::Lieu(), base);
+  noyau::journal.printf("[aventure] monde %lu, base en x %.0f y %.0f%s (%lu ms)\n", (unsigned long)graine_, base.x, base.y,
+                        placee ? "" : " (faute de place)", (unsigned long)(millis() - t0));
   poussiere_.vider();
   traces_.oublier();
   annonces_.vider();
@@ -162,7 +165,7 @@ void JeuAventure::commencer(uint8_t pilote) {
     return nouveauMonde();
   }
   const aventure::Lieu& l = recherche_.lieu();
-  partie_.commencer(monde_, graine_, l);
+  partie_.commencer(monde_, graine_, l, aventure::Base(partie_.base()));
   noyau::journal.printf("[aventure] cristal en x %.0f y %.0f, a %.0f px (fin de la recherche %lu ms)\n", l.x, l.y,
                         partie_.distanceCristal(), (unsigned long)(millis() - t0));
   phase_ = Phase::Course;
@@ -356,6 +359,15 @@ void JeuAventure::actualiser(uint32_t dtMs) {
         jouerSon(sonCoeur_, VOIX_ARME, 1.0f);
         noyau::journal.printf("[aventure] cristal pris a %.1f s, %d vie(s)\n", partie_.duree(), partie_.vies());
       }
+      if (evt & aventure::EVT_SORTI) {
+        annonces_.ajouter(v.x, v.y - 20, "A LA BASE !", BLANC);
+        noyau::journal.printf("[aventure] sorti de la lave a %.1f s, %d vie(s), base a %.0f px\n", partie_.duree(), partie_.vies(),
+                              partie_.distanceBase());
+      }
+      if (evt & aventure::EVT_RECHARGE && !(evt & aventure::EVT_CRISTAL_GAGNE)) {
+        annonces_.ajouter(v.x, v.y - 12, "RECHARGE !", BLANC);
+        jouerSon(sonCaisse_, VOIX_ARME, 0.9f);
+      }
       if (evt & (aventure::EVT_FIN | aventure::EVT_CRISTAL_GAGNE)) {
         const bool gagne = evt & aventure::EVT_CRISTAL_GAGNE;
         phase_ = gagne ? Phase::Gagne : Phase::Perdu;
@@ -364,10 +376,11 @@ void JeuAventure::actualiser(uint32_t dtMs) {
         c_->audio->arreterVoix(VOIX_LAVE);
         if (gagne) noyau::sons::jouer(*c_->audio, sonVictoire_);
         else jouerSon(sonPerdu_, VOIX_EFFET, 1.0f);
-        c_->reseau->texteTous(gagne ? "Cristal gagné ! Valider = nouveau monde" : "Perdu ! Retour au refuge");
-        noyau::journal.printf("[aventure] %s a %.1f s : %d vie(s), %d ennemi(s) detruit(s), %d retour(s) au refuge, a %.0f px du cristal\n",
+        c_->reseau->texteTous(gagne ? "Cristal ramené à la base ! Valider = nouveau monde" : "Perdu ! Retour à la base");
+        noyau::journal.printf("[aventure] %s a %.1f s : %d vie(s), %d ennemi(s) detruit(s), %d retour(s) a la base, cristal %s, a %.0f px\n",
                               gagne ? "cristal gagne" : "perdu", partie_.duree(), partie_.vies(),
-                              partie_.combat().detruits(), partie_.retours(), partie_.distanceCristal());
+                              partie_.combat().detruits(), partie_.retours(),
+                              gagne ? "depose" : partie_.cristalPorte() ? "porte" : "a prendre", partie_.distanceCristal());
       }
     }
   } else if (phase_ == Phase::Attente) {
@@ -447,6 +460,10 @@ void JeuAventure::dessiner() {
   assembler(ox, oy);
   const uint32_t t0 = micros();
   aventure::dessinerLave(image_, L, H, ox, oy, partie_.lave(), eau_, millis());
+  uint16_t deposes[6] = {};  // un emplacement par région
+  if (phase_ == Phase::Gagne) deposes[(int)partie_.cristal().region] = COULEURS_REGION[(int)partie_.cristal().region];
+  aventure::dessinerBase(image_, L, H, ox, oy, partie_.base(), rgbJoueur(phase_ == Phase::Attente ? 0 : pilote_), deposes,
+                         temps_, partie_.cristalPorte());
   partie_.combat().dessinerSol(image_, L, H, ox, oy);
   const uint32_t us = micros() - t0;
   if (us > usLaveMax_) usLaveMax_ = us;
@@ -492,14 +509,14 @@ void JeuAventure::dessiner() {
     toile_.setTextSize(2);
     texteCentre(50, "PERDU", ORANGE);
     toile_.setTextSize(1);
-    texteCentre(70, "retour au refuge", BLANC);
+    texteCentre(70, "retour a la base", BLANC);
   } else if (phase_ == Phase::Gagne) {
     cadre(38, 54);
     texteCentre(44, "CRISTAL GAGNE !", COULEURS_REGION[(int)partie_.cristal().region]);
     ecrireDuree(texte, sizeof(texte), partie_.duree());
     texteCentre(60, texte, BLANC);
     texteCentre(76, "Valider : rejouer", GRIS);
-  } else if (partie_.cristalPris() && (int)(temps_ * 4) % 2) {
+  } else if (partie_.cristalPorte() && partie_.lave().mode() == aventure::ModeLave::EVEILLEE && (int)(temps_ * 4) % 2) {
     toile_.setTextSize(2);
     texteCentre(16, "FUIS !", ORANGE);
     toile_.setTextSize(1);
@@ -507,21 +524,23 @@ void JeuAventure::dessiner() {
   c_->ecran->envoyerImage(image_);
 }
 
-// Le cristal à sa place, ou au-dessus du tank qui le porte ; flèche à sa couleur s'il n'est pas à l'écran.
+// Le cristal là où il est, ou au-dessus du tank qui le porte ; flèche vers lui (à sa couleur) ou vers la base (à
+// celle du joueur) quand on le porte, si le but n'est pas à l'écran.
 // En haut à gauche : le cristal, gris tant qu'il n'est pas gagné
 void JeuAventure::dessinerCristaux(int32_t ox, int32_t oy) {
   const aventure::Lieu& l = partie_.cristal();
   const uint16_t couleur = COULEURS_REGION[(int)l.region];
   const bool gagne = phase_ == Phase::Gagne;
   aventure::dessinerCristal(image_, L, H, 6, 8, gagne ? couleur : GRIS, gagne ? temps_ : 0);
-  if (partie_.cristalPris() || gagne) {
+  if (gagne) return;  // il brille dans le château
+  const bool porte = partie_.cristalPorte();
+  const float dx = (porte ? partie_.base().dx : l.x) - ox - L / 2.0f, dy = (porte ? partie_.base().dy : l.y) - oy - H / 2.0f;
+  const bool visible = fabsf(dx) < L / 2 && fabsf(dy) < H / 2;
+  if (porte)
     aventure::dessinerCristal(image_, L, H, (int)floorf(partie_.tank().x) - ox, (int)floorf(partie_.tank().y) - oy - 14, couleur, temps_);
-    return;
-  }
-  const float dx = l.x - ox - L / 2.0f, dy = l.y - oy - H / 2.0f;
-  if (fabsf(dx) < L / 2 && fabsf(dy) < H / 2)
+  else if (visible)
     aventure::dessinerCristal(image_, L, H, (int)floorf(l.x) - ox, (int)floorf(l.y) - oy, couleur, temps_);
-  else if (phase_ == Phase::Course) toile_.flecheBord(dx, dy, couleur);
+  if (!visible && phase_ == Phase::Course) toile_.flecheBord(dx, dy, porte ? teinte(rgbJoueur(pilote_)) : couleur);
 }
 
 // Sous les cœurs : obus en jaune, mines en cyan (comme leurs voyants)
@@ -551,7 +570,7 @@ void JeuAventure::journal() {
                   "dont urgences %lu | x %.0f y %.0f, %.0f px/s, cristal a %.0f px%s\n",
                   partie_.duree(), partie_.vies(), partie_.lave().nbBrulantes(), partie_.combat().nbEnnemis(), usLogiqueMax_ / 1000.0f,
                   usLaveMax_ / 1000.0f, usTuilesMax_ / 1000.0f, (unsigned long)nbUrgences_, v.x, v.y, v.vitesseAvant(),
-                  partie_.distanceCristal(), partie_.cristalPris() ? " (pris)" : "");
+                  partie_.distanceCristal(), partie_.cristalPorte() ? " (porte)" : "");
   }
   debutMesure_ = millis();
   nbUrgences_ = usLogiqueMax_ = usLaveMax_ = usTuilesMax_ = 0;

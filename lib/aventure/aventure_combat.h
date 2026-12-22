@@ -62,6 +62,17 @@ struct Ennemi {
 class Combat {
  public:
   void commencer(uint32_t graine);
+  // Zone de paix (la base) : les ennemis n'y arrivent pas et n'y entrent pas. Après commencer()
+  void paix(float x, float y, float rayon) {
+    xPaix_ = x;
+    yPaix_ = y;
+    rPaix_ = rayon;
+  }
+  bool manque() const { return obus_ < OBUS_MAX || mines_ < MINES_MAX; }
+  void recharger() {
+    obus_ = OBUS_MAX;
+    mines_ = MINES_MAX;
+  }
 
   bool tirer(const pixelroad::Voiture& joueur);  // false : plus de munitions ou trop tôt
   bool poser(const pixelroad::Voiture& joueur, Decor& decor, const Lave& lave);
@@ -154,6 +165,8 @@ class Combat {
   int obus_ = OBUS_MAX, mines_ = MINES_MAX, detruits_ = 0, minesEnnemies_ = 0, vols_ = 0;
   float recharge_ = 0, rechargeMine_ = 0, retourObus_ = 0, retourMine_ = 0;
   float avantEnnemi_ = 0;
+  float xPaix_ = 0, yPaix_ = 0, rPaix_ = 0;
+  bool enPaix(float x, float y) const;
   int tourDeDecider_ = 0;  // un ennemi réfléchit par image
   uint16_t evenements_ = 0;
   uint32_t etat_ = 1;

@@ -15,6 +15,13 @@ class Decor {
   void commencer(const pixelroad::Monde& monde, float x, float y);  // calcule les 3 x 3 cases proches
   void suivre(float x, float y);  // une image : au plus une nouvelle case, les plus proches d'abord
 
+  // Bâtiment de plus (la base) : rectangle plein, gardé par commencer()
+  void murs(float x, float y, float demiL, float demiH) {
+    xMur_ = x;
+    yMur_ = y;
+    lMur_ = demiL;
+    hMur_ = demiH;
+  }
   bool connu(float x, float y) const;  // décor de cet endroit déjà calculé (avec la place d'un tank)
   // Un tank tient en (x, y) : ni eau, ni objet (sauf ceux que la lave a brûlés). roule : un tank qui roule
   // là écrase les cactus (ils ne le gênent pas) ; sinon (place d'une caisse, d'un ennemi...) un cactus
@@ -63,6 +70,7 @@ class Decor {
   CaseDecor cases_[NB];
   float ecrasesX_[MAX_ECRASES] = {}, ecrasesY_[MAX_ECRASES] = {};
   int nbEcrases_ = 0, prochainEcrase_ = 0;
+  float xMur_ = 0, yMur_ = 0, lMur_ = 0, hMur_ = 0;  // lMur_ = 0 : pas de bâtiment
 };
 
 }  // namespace aventure

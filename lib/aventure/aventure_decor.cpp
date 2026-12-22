@@ -72,6 +72,10 @@ bool Decor::connu(float x, float y) const {
 }
 
 bool Decor::libre(float x, float y, const Lave& lave, bool roule) {
+  if (lMur_ > 0) {
+    const float dx = fmaxf(0, fabsf(x - xMur_) - lMur_), dy = fmaxf(0, fabsf(y - yMur_) - hMur_);
+    if (dx * dx + dy * dy < R * R) return false;
+  }
   for (const auto& p : POINTS)
     if (monde_->sol(x + p[0], y + p[1]) == Sol::EAU) return false;
   for (int32_t j = caseMonde(y - R); j <= caseMonde(y + R); j++)
@@ -93,6 +97,7 @@ bool Decor::libre(float x, float y, const Lave& lave, bool roule) {
 }
 
 bool Decor::arreteObus(float x, float y, const Lave& lave) const {
+  if (fabsf(x - xMur_) < lMur_ && fabsf(y - yMur_) < hMur_) return true;
   const CaseDecor* c = trouver(caseMonde(x), caseMonde(y));  // un objet est toujours dans sa case
   if (!c) return false;
   for (int k = 0; k < c->nb; k++) {

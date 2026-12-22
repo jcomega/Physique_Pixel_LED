@@ -911,10 +911,17 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
         commandes que LAVE RUSH, 5 vies. Pas de chrono ni de score.
       - Zones dans l'ordre qu'on veut. Flèche au bord de l'écran vers le cristal manquant le plus proche, à la
         couleur de sa zone ; nom de la zone affiché en y entrant ; six points en haut = cristaux trouvés.
-      - Un cristal est entouré de lave, avec toujours un passage. Le prendre réveille la lave, qui gagne du
-        terrain : il faut s'enfuir. Le cristal n'est gagné qu'une fois sorti de la zone de lave.
-      - Plus de vies : retour au dernier refuge (départ, puis lieu du dernier cristal gagné), 5 vies, cristaux
-        gagnés gardés. Un cristal pris mais pas encore gagné retourne à sa place.
+      - **Mission** (décidée le 2026-12-22, après l'essai de l'étape B) : partir de sa base, un petit château au départ,
+        atteindre le cristal (difficile), puis le ramener à la base, où il est gagné et s'allume dans un des six
+        emplacements. À la base : pas d'ennemi, tank intouchable, vies et munitions rechargées.
+      - Zone du cristal : 200 px de large au moins, dans un seul biome (un biome différent par cristal). Un petit
+        parcours entre deux murs de lave aux ouvertures décalées mène au cristal, gardé par 2 à 6 tanks gardiens (2 au
+        premier cristal, de plus en plus ensuite) : ils patrouillent, attaquent quand on approche, retournent à
+        leur poste ; détruits, ils ne reviennent pas avant un retour à la base. Couleur à eux. Pas d'autre ennemi
+        dans la zone.
+      - Prendre le cristal réveille la lave et les gardiens encore vivants : il faut s'enfuir.
+      - Plus de vies : retour à la base, 5 vies, cristaux gagnés gardés. Un cristal porté tombe là où le tank a été
+        détruit (à aller rechercher) ; dans la zone de lave, il revient à sa place.
       - Ailleurs, pas de lave (sauf le désert). Tanks ennemis et caisses comme dans LAVE RUSH, mais le nombre
         d'ennemis dépend de la zone et des cristaux gagnés (4 au plus), plus du temps qui passe.
       - Les six cristaux gagnés, la flèche mène au volcan : traverser sa lave et atteindre le cratère = victoire.
@@ -929,7 +936,7 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
       | Désert | la lave jaillit au hasard, comme dans LAVE RUSH | la lave brûle moins vite |
       | Neige | le tank glisse | tank plus rapide |
 
-    - **Sauvegarde** : une seule, dans la NVS (espace « aventure ») : graine du monde, cristaux gagnés, refuge,
+    - **Sauvegarde** : une seule, dans la NVS (espace « aventure ») : graine du monde, cristaux gagnés,
       aventure finie ou non. Écrite seulement quand un cristal est gagné et à la victoire. Accueil : CONTINUER (si une
       aventure est en cours) ou NOUVELLE AVENTURE (demande confirmation, elle efface l'autre).
     - **Mesuré avant d'écrire ce plan** (simulation sur le Mac, 200 mondes) : les six zones existent à moins de
@@ -956,6 +963,13 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
         du départ en médiane, 1081 au plus) ; l'anneau de lave épargne les routes = le passage. Zone de lave de
         200 px. Simulation de la fuite sur 200 mondes : un robot prudent réussit 183 fois (4,7 s), un robot qui fonce
         tout droit 70 fois, immobile jamais. Pilote déconnecté = pause.
+        ✅ essayée sur la table : cristal pris à 14,7 s, sorti de la lave à 26,3 s avec 3 vies.
+      - B2. Le château et le retour du cristal à la base. Codé le 2026-12-22, pas encore essayé sur la table. Placé
+        par le programme près du départ (134 px en médiane, 614 au plus, toujours une place sur 200 mondes).
+      - B3. La zone de 200 px, le parcours de lave et les gardiens (2 pour ce premier cristal). Simulé : une zone de
+        200 px dans un seul biome existe pour les six biomes dans 200 mondes sur 200 si on tolère 6 points sur 48 d'un
+        autre biome (sans tolérance, pas de forêt dans 53 mondes) ; cristaux à 550-1150 px en médiane. Mesurer la
+        vitesse avec 6 ennemis (4 au plus aujourd'hui).
       - C. Les six cristaux, les améliorations, la sauvegarde, l'accueil. Test : couper le courant et reprendre.
       - D. Les dangers des zones, une ou deux zones par essai.
       - E. Le volcan et la fin.

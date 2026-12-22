@@ -266,7 +266,7 @@ void JeuAventure::prendre(uint8_t pilote) {
 }
 
 void JeuAventure::lancerSons() {
-  if (sonMoteur_.donnees) c_->audio->jouer(sonMoteur_, VOIX_MOTEUR, 0.3f, true);
+  if (sonMoteur_.donnees) c_->audio->jouer(sonMoteur_, VOIX_MOTEUR, 0.5f, true);
   if (sonLave_.donnees) c_->audio->jouer(sonLave_, VOIX_LAVE, 0, true);
   volumeLave_ = 0;
   sirene_ = false;
@@ -459,7 +459,7 @@ void JeuAventure::actualiser(uint32_t dtMs) {
       sonsDeLaLave(dt);
       // Moteur plus grave que celui des voitures
       const float regime = fminf(1, fabsf(vitesse) / 54);
-      c_->audio->regler(VOIX_MOTEUR, 0.3f + 0.3f * regime, 0.45f + 0.4f * regime);
+      c_->audio->regler(VOIX_MOTEUR, 0.5f + 0.4f * regime, 0.6f + 0.45f * regime);
       if (evt & aventure::EVT_CRISTAL_PRIS) {
         camera_.secouer();
         jouerSon(sonCoeur_, VOIX_ARME, 1.0f);

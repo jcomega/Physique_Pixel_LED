@@ -51,6 +51,15 @@ void Duel::placer(int k, float x, float y, float angle) {
   v.vx = v.vy = 0;
   cachees_[k] = false;
   contacts_[k] = Contact();
+  ralenti_[k] = 0;
+}
+
+void Duel::freiner(int k) {
+  if (ralenti_[k] <= 0) {
+    voitures_[k].vx *= ARBRE_RALENTIT;
+    voitures_[k].vy *= ARBRE_RALENTIT;
+  }
+  ralenti_[k] = RALENTI_ARBRE_S;
 }
 
 bool Duel::changementDemande() const {
@@ -176,7 +185,9 @@ void Duel::pasVoiture(int k, const Commande& c) {
   pivoter(k, c.volant);
   Commande gaz = c;
   gaz.volant = 0;
-  conduire(v, gaz, adherenceCombat(sol), PAS_S);
+  pixelroad::Adherence a = adherenceCombat(sol);
+  if (ralenti_[k] > 0) a.vitesseMax *= ARBRE_RALENTIT;
+  conduire(v, gaz, a, PAS_S);
   float nx = v.x + v.vx * PAS_S, ny = v.y + v.vy * PAS_S;
 
   // Contre l'autre voiture : la vitesse le long de la ligne des centres se partage (chocs entre
@@ -254,6 +265,7 @@ void Duel::actualiser(float dt, const Commande commandes[2]) {
   for (int k = 0; k < 2; k++) {
     if (contacts_[k].depuis >= 0) contacts_[k].depuis += dt;
     delaiDepannage_[k] = delaiDepannage_[k] > dt ? delaiDepannage_[k] - dt : 0;
+    ralenti_[k] = ralenti_[k] > dt ? ralenti_[k] - dt : 0;
   }
   reste_ += dt;
   while (reste_ >= PAS_S) {

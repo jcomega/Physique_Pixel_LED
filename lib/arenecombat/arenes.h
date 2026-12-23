@@ -47,7 +47,17 @@ struct Place {
 };
 
 // Contenu d'une cellule de la grille
-enum Cellule : uint8_t { LIBRE = 0, EAU = 1, OBJET = 2, MUR = 3, PISTE = 4, BARRIERE = 5 };
+// ECRASABLE : arbre ou cactus debout ; un tank y roule (et l'écrase), un obus s'y arrête
+enum Cellule : uint8_t { LIBRE = 0, EAU = 1, OBJET = 2, MUR = 3, PISTE = 4, BARRIERE = 5, ECRASABLE = 6 };
+
+struct Chose {  // un objet du décor de l'arène
+  float x = 0, y = 0, demiL = 0, demiH = 0;  // px du monde
+  pixelroad::TypeObjet type = pixelroad::TypeObjet::ARBRE;
+  bool rond = true, bloquant = true, ecrasee = false;
+};
+constexpr int MAX_CHOSES = 128;
+// Ce que les tanks écrasent : arbres, sapins, cactus et buissons (les buissons ne gênent jamais)
+bool ecrasable(pixelroad::TypeObjet t);
 
 struct Arene {
   int numero = 0;
@@ -59,6 +69,12 @@ struct Arene {
   int nbBonus = 0;         // places des bonus : atteintes depuis l'entrée, espacées, pas sous le score
   Place bonus[MAX_PLACES_BONUS];
   uint8_t grille[COTE_GRILLE * COTE_GRILLE];  // Cellule
+  int nbChoses = 0;
+  Chose choses[MAX_CHOSES];
+  // L'objet écrasable encore debout que touche un tank en (x, y, angle) ; -1 : aucun
+  int sousLeTank(float x, float y, float angle) const;
+  // L'écrase : ses cellules se libèrent (les obus passent)
+  void ecraser(int k, const Monde& monde);
   uint8_t acces[COTE_GRILLE * COTE_GRILLE / 8];  // bit = cellule atteinte depuis l'entrée par une voiture
 
   float x0() const { return ci * (float)CASE; }  // coin haut gauche (px du monde)

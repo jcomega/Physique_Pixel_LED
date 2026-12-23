@@ -846,6 +846,40 @@ void test_tank_pivote() {
   TEST_ASSERT_GREATER_THAN(2, essais);
 }
 
+// Un tank roule sur les arbres et les cactus et les écrase : la place se libère et les obus passent
+void test_ecrasement() {
+  int ecrases = 0, liberes = 0;
+  monde.initialiser(GRAINE, true);
+  for (int n = 0; n < 40; n++) {
+    Arene& a = arenes[n & 1];
+    preparerArene(monde, GRAINE, n ? &arenes[(n - 1) & 1] : nullptr, a);
+    TEST_ASSERT_LESS_THAN(MAX_CHOSES, a.nbChoses);
+    for (int k = 0; k < a.nbChoses; k++) {
+      const Chose& o = a.choses[k];
+      if (!ecrasable(o.type) || a.cellule(o.x, o.y) != ECRASABLE) continue;
+      TEST_ASSERT_TRUE(a.libre(o.x, o.y));
+      int m;
+      while ((m = a.sousLeTank(o.x, o.y, 0)) >= 0) {
+        a.ecraser(m, monde);
+        ecrases++;
+      }
+      TEST_ASSERT_TRUE(o.ecrasee);
+      liberes += a.cellule(o.x, o.y) == LIBRE;
+    }
+  }
+  TEST_ASSERT_GREATER_THAN(20, ecrases);
+  TEST_ASSERT_GREATER_THAN(10, liberes);
+  // Un arbre freine
+  preparerArene(monde, GRAINE, nullptr, arenes[0]);
+  duel.commencer(monde, arenes[0]);
+  Commande c[2];
+  c[0].gaz = 1;
+  for (int i = 0; i < 20; i++) duel.actualiser(1 / 60.0f, c);
+  const float avant = duel.voiture(0).vitesseAvant();
+  duel.freiner(0);
+  TEST_ASSERT_FLOAT_WITHIN(0.5f, avant * ARBRE_RALENTIT, duel.voiture(0).vitesseAvant());
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_passage_toujours);
@@ -859,6 +893,7 @@ int main() {
   RUN_TEST(test_preparation_en_morceaux);
   RUN_TEST(test_duel_depart_et_conduite);
   RUN_TEST(test_tank_pivote);
+  RUN_TEST(test_ecrasement);
   RUN_TEST(test_duel_murs_et_barriere);
   RUN_TEST(test_duel_choc_entre_voitures);
   RUN_TEST(test_canon);

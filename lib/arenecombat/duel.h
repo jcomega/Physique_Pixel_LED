@@ -31,6 +31,7 @@ constexpr float ECART_DEPANNAGE = 16;           // px : loin de l'autre voiture 
 // Adhérence d'Arène Combat : les sols hors route ralentissent bien moins que dans Pixel Road
 const pixelroad::Adherence& adherenceCombat(pixelroad::Sol sol);
 
+constexpr float RALENTI_ARBRE_S = 0.6f, ARBRE_RALENTIT = 0.3f;  // un arbre écrasé freine, comme dans AVENTURE
 constexpr float ROTATION_TANK = 2.8f;       // rad/s (comme AVENTURE)
 constexpr float ECART_PIVOT_MAX = 3.5f;     // px : ce dont un tank peut s'écarter du décor pour tourner
 
@@ -53,6 +54,7 @@ class Duel {
   bool depanner(int k, const Place* eviter, int nbEviter);
   // Arène suivante (doit rester valable) : le fuyard à arrivees[0], l'autre à arrivees[1], à l'arrêt
   void changerArene(const Arene& suivante);
+  void freiner(int k);  // le tank k vient d'écraser un arbre
 
   const Voiture& voiture(int k) const { return voitures_[k]; }
   bool cachee(int k) const { return cachees_[k]; }
@@ -87,7 +89,7 @@ class Duel {
   };
   Contact contacts_[2];
   pixelroad::Sol sols_[2] = {pixelroad::Sol::ROUTE, pixelroad::Sol::ROUTE};
-  float delaiDepannage_[2] = {};
+  float delaiDepannage_[2] = {}, ralenti_[2] = {};
   uint8_t evenements_ = 0;
 };
 

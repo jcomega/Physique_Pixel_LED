@@ -78,6 +78,8 @@ class JeuAreneCombat : public noyau::Jeu {
   void cadre(int16_t y, int16_t hauteur);
   void texteCentre(int16_t y, const char* texte, uint16_t couleur);
   void laisserTraces(const pixelroad::Commande commandes[2], float dt);  // pneus et poussière
+  void ecraserDecor();
+  void repeindre(float x, float y);  // le fond, autour d'un objet écrasé
   void oublierTraces();  // voitures déplacées : pas de trait depuis l'ancienne place
   void journal();
   void reglerMoteurs(const pixelroad::Commande commandes[2]);
@@ -103,7 +105,7 @@ class JeuAreneCombat : public noyau::Jeu {
   uint16_t* image_ = nullptr;
 
   noyau::Son sonMoteur_, sonChoc_, sonBarriere_, sonBip_, sonDepart_;
-  noyau::Son sonCanon_, sonImpact_, sonMine_, sonPosee_, sonBonus_, sonDepannage_, sonVide_, sonMur_, sonDetruite_;
+  noyau::Son sonCanon_, sonImpact_, sonMine_, sonPosee_, sonBonus_, sonDepannage_, sonVide_, sonMur_, sonDetruite_, sonArbre_;
 
   Phase phase_ = Phase::Attente;
   float finDepannage_[2] = {};  // la voiture remise sur la route clignote jusqu'à ce temps_

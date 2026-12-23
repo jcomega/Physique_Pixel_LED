@@ -19,7 +19,7 @@ constexpr uint16_t JAUNE = 0xFE85, ROUGE = 0xF904, VIDE = 0x4208, FOND = 0x10A3;
 
 bool arreteObus(const Arene& a, float x, float y) {
   const Cellule c = a.cellule(x, y);
-  return c == OBJET || c == MUR || c == BARRIERE;
+  return c == OBJET || c == ECRASABLE || c == MUR || c == BARRIERE;
 }
 }  // namespace
 

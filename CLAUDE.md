@@ -319,7 +319,7 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   augmenter VERSION_LIEUX si le monde ou les lieux changent), jour.h (jour / nuit), lave.h, decor.h (cactus, buissons et
   arbres écrasés), chenilles.h. Monde en grandes régions : Monde::initialiser(graine, false, true), AVENTURE seulement.
   Jeu src/jeux/aventure/ : voix comme LAVE RUSH ; NVS, espace « aventure » (partie écrite à chaque cristal et à la
-  victoire seulement). « ESSAI VOLCAN » sur l'accueil (provisoire) : les six cristaux d'emblée, rien n'est écrit. Sons du
+  victoire seulement). « ESSAI VOLCAN » sur l'accueil (gardé pour l'entraînement) : les six cristaux d'emblée, rien n'est écrit. Sons du
   volcan calculés par tools/sons_volcan.py, arbre par tools/sons_arbre.py. Difficulté et volcan validés en jeu par
   l'utilisateur : ne pas les changer sans demander
 - Toile (lib/noyau/toile.h) : Adafruit GFX sur une image RGB565 en mémoire (texte, formes) pour les jeux plein

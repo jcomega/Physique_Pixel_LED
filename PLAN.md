@@ -1033,11 +1033,11 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
         chef est en vie (demandé après l'essai) ; ensuite, cratère atteint = victoire : les six
         cristaux plongent, « MONDE SAUVE ! », puis accueil. Détruit avant : retour à la base avec les six cristaux, gardiens
         et chef revenus. La sauvegarde n'est marquée « finie » qu'à la victoire.
-        Essayé et validé sur la table le 2026-12-23. Sur l'accueil, **ESSAI VOLCAN** (le temps des essais, à enlever ensuite) : les six cristaux d'emblée, dans le
+        Essayé et validé sur la table le 2026-12-23. Sur l'accueil, **ESSAI VOLCAN** (gardé ensuite, à la demande de l'utilisateur, pour s'entraîner) : les six cristaux d'emblée, dans le
         monde de la partie sauvegardée s'il y en a une, sans rien écrire dans la mémoire.
       - F. Icône, sons, documentation. ✅ 2026-12-23. Icône : volcan, cristal et tank. Trois sons au volcan, choisis à
         l'écoute (tools/sons_volcan.py) : boule de feu (boule_feu.wav), chef détruit (chef_detruit.wav), monde sauvé
-        (monde_sauve.wav, à la place des applaudissements). Essayés sur la table. Reste : retirer ESSAI VOLCAN.
+        (monde_sauve.wav, à la place des applaudissements). Essayés sur la table.
     - **Pas prévu** : jouer à deux, personnages, magasins, plusieurs sauvegardes, énigmes du quiz.
 
 ### Configuration de l'écran (décidée le 2026-12-06)

@@ -15,7 +15,7 @@
 //   3. Plus de vies : 2,5 s puis retour à la base, 5 vies ; un cristal porté est tombé en route (voir partie.h).
 //   4. Cristal déposé : Valider = repartir chercher les autres. Les six : direction le volcan.
 //   5. Le volcan, loin de la base : murs de lave, 6 gardiens, un gros tank chef, des boules de feu. Le chef détruit, atteindre le
-//      cratère gagne la partie. « ESSAI VOLCAN » sur l'accueil (le temps des essais) y va directement sans toucher à la sauvegarde.
+//      cratère gagne la partie. « ESSAI VOLCAN » sur l'accueil (entraînement, gardé) y va directement sans toucher à la sauvegarde.
 // Pilote déconnecté = pause ; il revient, ou un autre valide et prend sa place.
 // Sans téléphone ni télécommande (BOOT) : à l'inclinaison, le tank va vers le côté le plus bas.
 // Image entière préparée en mémoire puis envoyée (pleinEcran()). Mesures sur le port série toutes les 2 s.
@@ -92,7 +92,7 @@ class JeuAventure : public noyau::Jeu {
   aventure::LieuxGardes gardes_;
   aventure::RechercheLieu volcan_;
   bool volcanLance_ = false, volcanPartout_ = false;
-  bool essai_ = false;  // « ESSAI VOLCAN » : rien n'est écrit dans la mémoire
+  bool essai_ = false;  // « ESSAI VOLCAN » (entraînement) : rien n'est écrit dans la mémoire
   bool lieuxGardes_ = false;  // ceux de ce monde sont déjà dans la mémoire
   void garderLieux();
   aventure::Postes postes_;  // de contrôle, sur les grandes routes

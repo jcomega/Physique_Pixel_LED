@@ -75,6 +75,7 @@ enum Evenement : uint16_t {
   EVT_ARRETE = 512,                                                   // touché par la police : une vie de moins
   EVT_ARBRE = 1024,                                                  // le joueur vient d'écraser un arbre
   EVT_VOLCAN = 2048,                                                 // le cratère est atteint : le monde est sauvé
+  EVT_PONT = 8192,                                                   // les tours détruites : le pont-levis s'abaisse
   EVT_CRATERE_FERME = 4096                                           // arrivé au cratère, mais le chef est en vie
 };
 
@@ -103,6 +104,9 @@ class Partie {
   uint8_t gagnes() const { return gagnes_; }
   int nbLieux() const { return nb_; }
   const Lieu& lieu(int k) const { return lieux_[k]; }
+  int lieuActif() const { return actif_; }  // -1 : aucun
+  bool pontLeve() const { return pontLeve_; }  // de la forteresse du lieu actif
+  int lieuSorti() const { return sorti_; }  // celui du cristal porté ou tombé, -1 : aucun
   // Le cristal k est à sa place, à prendre
   bool enPlace(int k) const { return !(gagnes_ >> (int)lieux_[k].region & 1) && k != sorti_; }
   float duree() const { return duree_; }  // s de jeu, retours compris
@@ -188,6 +192,8 @@ class Partie {
   int sorti_ = -1;          // celui du cristal porté ou tombé
   bool horsZone_ = false;   // de la lave, avec le cristal
   uint8_t gardiens_[NB_CRISTAUX] = {};  // encore là, un bit chacun
+  uint8_t tours_[NB_CRISTAUX] = {};     // debout, un bit chacune
+  bool pontLeve_ = false;                // du lieu actif
   Ameliorations ameliorations_;
   Lieu cristal_;
   Base base_;

@@ -7,6 +7,7 @@
 //   GARDE    : les murs du parcours (aventure_parcours.h), immobiles. Remis à mesure qu'ils entrent dans la fenêtre.
 //   EVEILLEE : le cristal est pris. La lave gagne ses voisines et jaillit autour du tank, de plus en plus vite,
 //              sans jamais dépasser RAYON_ZONE px autour du lieu. Chaque case est annoncée (elle clignote).
+//              Forteresse : elle reste dans l'enceinte et ne va jamais dans le couloir qui mène au pont.
 //              Elle le reste jusqu'à ce que le cristal soit déposé à la base.
 //   ETEINTE  : le cristal est gagné. Elle disparaît peu à peu, puis CALME.
 // Désert : des jets de lave autour du tank (jaillir()), annoncés plus longtemps, qui s'éteignent seuls après
@@ -37,7 +38,9 @@ class Lave {
   enum Etat : uint8_t { RIEN, EAU, ANNONCEE, BRULANTE };
 
   void commencer(uint32_t graine, float x, float y);
-  void garder(float sx, float sy, const Parcours& parcours);  // plus d'autre lave ; parcours : à garder valable
+  // Plus d'autre lave ; parcours : à garder valable ; pontLeve : la lave des douves passe aussi à la place du pont
+  void garder(float sx, float sy, const Parcours& parcours, bool pontLeve = false);
+  void baisserPont();
   void eveiller();
   void eteindre();
   ModeLave mode() const { return mode_; }
@@ -83,6 +86,7 @@ class Lave {
   ModeLave mode_ = ModeLave::CALME;
   float sx_ = 0, sy_ = 0;       // le lieu gardé
   const Parcours* parcours_ = nullptr;
+  bool pontLeve_ = false;
   float reste_ = 0, avantFoyer_ = 0, eveil_ = 0;  // eveil_ : secondes depuis le réveil
   struct Jet {  // une croix de 5 cases
     int32_t i, j;

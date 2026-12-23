@@ -16,7 +16,8 @@ constexpr int EAU_MAX = 3;          // points d'eau tolérés sur les 16 testés
 }  // namespace
 
 void RechercheLieu::commencer(const Monde& monde, float x0, float y0, uint8_t voulues, float dMin, const Lieu* eviter,
-                              int nbEviter) {
+                              int nbEviter, bool forteresse) {
+  forteresse_ = forteresse;
   dMin_ = dMin;
   eviter_ = eviter;
   nbEviter_ = nbEviter;
@@ -57,7 +58,7 @@ bool RechercheLieu::examiner(int32_t i, int32_t j, Axe axe) {
     if (monde_->sol(ax, ay) == Sol::PONT) return false;
   }
   Lieu& lieu = lieux_[(int)region];
-  if (!preparerParcours(*monde_, x, y, lieu.parcours, atelier_)) return false;
+  if (!preparerParcours(*monde_, x, y, lieu.parcours, atelier_, forteresse_)) return false;
   Monde::point(r, 0.47f, ax, ay);
   Monde::point(r, 0.53f, bx, by);
   lieu.region = region;

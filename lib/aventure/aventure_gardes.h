@@ -8,7 +8,7 @@
 namespace aventure {
 
 // À augmenter dès qu'un changement du monde, des lieux, des parcours ou des postes les déplacerait
-constexpr uint32_t VERSION_LIEUX = 1;
+constexpr uint32_t VERSION_LIEUX = 3;
 
 struct LieuxGardes {
   uint32_t version = 0, graine = 0;

@@ -124,6 +124,65 @@ void Combat::ajouterChef(float x0, float y0, float x1, float y1) {
   }
 }
 
+void Combat::ajouterTour(int numero, float x, float y) {
+  tours_[numero] = {x, y, AVANT_TIR_S * (1 + numero), 0, 0, VIES_TOUR, true};  // pas toutes en même temps
+}
+
+uint8_t Combat::retirerTours() {
+  uint8_t debout = 0;
+  for (int k = 0; k < MAX_TOURS; k++) {
+    if (tours_[k].active && tours_[k].vies > 0) debout |= 1 << k;
+    tours_[k].active = false;
+  }
+  return debout;
+}
+
+int Combat::nbTours() const {
+  int n = 0;
+  for (const auto& t : tours_) n += t.active && t.vies > 0;
+  return n;
+}
+
+// Tire vers le joueur s'il est à portée et que rien n'arrête l'obus : jamais à travers ses propres remparts
+void Combat::actualiserTours(float dt, const Decor& decor, const Lave& lave, const Voiture& j) {
+  for (auto& t : tours_) {
+    if (!t.active || t.vies <= 0) continue;
+    t.touche = fmaxf(0, t.touche - dt);
+    const float dx = j.x - t.x, dy = j.y - t.y, d = hypotf(dx, dy);
+    if (d > PORTEE_TOUR || d < 1) {
+      t.recharge = fmaxf(t.recharge, AVANT_TIR_S);
+      continue;
+    }
+    t.angle = capVers(dx, dy);
+    if ((t.recharge -= dt) > 0) continue;
+    Voiture v;
+    v.angle = t.angle + ((int)hasard(2 * ERREUR_VISEE + 1) - ERREUR_VISEE) / 1000.0f;
+    const float bord = DEMI_TOUR_PX * 1.4142136f - 5;  // l'obus part 6 px plus loin : juste hors de la tour
+    v.x = t.x + sinf(v.angle) * bord;
+    v.y = t.y - cosf(v.angle) * bord;
+    if (decor.arreteObus(v.x + sinf(v.angle) * 6, v.y - cosf(v.angle) * 6, lave)) continue;
+    if (lancer(v, VITESSE_OBUS_ENNEMI, true)) evenements_ |= EVT_TIR_ENNEMI;
+    t.recharge = RECHARGE_TOUR_S + hasard(800) / 1000.0f;
+  }
+}
+
+bool Combat::toucherTour(float x, float y, bool mega) {
+  for (auto& t : tours_) {
+    if (!t.active || t.vies <= 0 || fabsf(x - t.x) > DEMI_TOUR_PX + 1 || fabsf(y - t.y) > DEMI_TOUR_PX + 1) continue;
+    t.touche = 0.4f;
+    t.vies = mega ? 0 : t.vies - 1;
+    if (t.vies > 0) {
+      evenements_ |= EVT_TOUCHE;
+      return true;
+    }
+    evenements_ |= EVT_DETRUIT | EVT_TOUR;
+    exploser(t.x, t.y, TRACE_MINE);
+    for (int k = 0; k < 4; k++) exploser(t.x + 8 * cosf(k * PI_F / 2), t.y + 8 * sinf(k * PI_F / 2), TRACE_MINE);
+    return true;
+  }
+  return false;
+}
+
 bool Combat::ajouterSentinelle(float x, float y, float angle) {
   for (auto& e : ennemis_) {
     if (e.actif) continue;
@@ -620,6 +679,7 @@ void Combat::actualiser(float dt, const Monde& monde, Decor& decor, const Lave& 
     }
   }
 
+  actualiserTours(dt, decor, lave, j);
   bool coup = false;
   for (auto& o : tirs_) {
     if (!o.actif) continue;
@@ -632,7 +692,9 @@ void Combat::actualiser(float dt, const Monde& monde, Decor& decor, const Lave& 
     for (int p = 0; p < pas && o.actif; p++) {
       o.x += o.vx * dt / pas;
       o.y += o.vy * dt / pas;
-      if (decor.arreteObus(o.x, o.y, lave)) {
+      if (!o.ennemi && toucherTour(o.x, o.y, o.mega)) {
+        o.actif = false;
+      } else if (decor.arreteObus(o.x, o.y, lave)) {
         o.actif = false;
         evenements_ |= EVT_IMPACT;
         if (!o.ennemi && decor.surBarriere(o.x, o.y)) coupsBarriere_ += o.mega ? 10 : 1;
@@ -726,6 +788,25 @@ void Combat::dessinerSol(uint16_t* image, int L, int H, int32_t ox, int32_t oy) 
   static const uint8_t COULEUR[3] = {120, 60, 170}, VOLEUR[3] = {60, 255, 70}, GARDIEN[3] = {120, 130, 150}, CHEF[3] = {210, 30, 150}, TOUCHE[3] = {255, 255, 255};
   auto px = [&](float x) { return (int)floorf(x) - (int)ox; };
   auto py = [&](float y) { return (int)floorf(y) - (int)oy; };
+  for (const auto& t : tours_) {  // canon tourné vers le joueur et vies ; ou ruines
+    const int x = px(t.x), y = py(t.y);
+    if (!t.active || x < -20 || y < -20 || x > L + 20 || y > H + 20) continue;
+    if (t.vies <= 0) {
+      for (int v = -9; v <= 9; v++)
+        for (int u = -9; u <= 9; u++) {
+          if (u * u + v * v > 80 || x + u < 0 || y + v < 0 || x + u >= L || y + v >= H) continue;
+          const int grain = (u * 7 + v * 13 + u * v) & 7;
+          image[(y + v) * L + x + u] = grain < 3 ? 0x2104 : grain < 6 ? 0x4A49 : 0x7BCF;
+        }
+      continue;
+    }
+    const bool blanc = (int)(t.touche * 12) % 2;
+    const float ux = sinf(t.angle), uy = -cosf(t.angle);
+    for (int d = 0; d <= 12; d++) arenecombat::remplirRect(image, L, H, x + (int)lroundf(ux * d) - 1, y + (int)lroundf(uy * d) - 1, 3, 3, blanc ? 0xFFFF : 0x2104);
+    arenecombat::remplirRect(image, L, H, x - 3, y - 3, 7, 7, blanc ? 0xFFFF : 0x4A49);
+    arenecombat::remplirRect(image, L, H, x - 2 * VIES_TOUR - 1, y - 15, 4 * VIES_TOUR + 2, 4, 0x0000);
+    arenecombat::remplirRect(image, L, H, x - 2 * VIES_TOUR, y - 14, 4 * t.vies, 2, 0xF9A0);
+  }
   for (const auto& m : posees_)
     if (m.active)  // voyant rouge : ennemie ; cyan : au joueur
       arenecombat::dessinerMine(image, L, H, px(m.x), py(m.y), m.age, m.age >= arenecombat::ARMEMENT_MINE_S,

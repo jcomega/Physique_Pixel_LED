@@ -1044,6 +1044,25 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
         l'écoute (tools/sons_volcan.py) : boule de feu (boule_feu.wav), chef détruit (chef_detruit.wav), monde sauvé
         (monde_sauve.wav, à la place des applaudissements). Essayés sur la table.
     - **Pas prévu** : jouer à deux, personnages, magasins, plusieurs sauvegardes, énigmes du quiz.
+    - **La forteresse** (demandée et plan validé le 2026-12-23) : remplace les deux murs de lave autour des six
+      cristaux ; le volcan ne change pas.
+      - Environ 240 px de côté ; 3 plans dessinés à l'avance, retournés selon le monde ; pierre à la couleur de la
+        région. Douves de lave à l'extérieur des murs, un seul pont-levis, des murs et des bâtiments à l'intérieur,
+        le cristal au cœur.
+      - **2 tours au maximum** (au-delà les munitions manqueraient). Elles tirent à travers les douves ; 3 obus pour
+        en détruire une. Le pont-levis s'abaisse quand toutes les tours sont détruites.
+      - Des tanks gardiens à l'intérieur. Prendre le cristal réveille la défense : la lave jaillit dans la cour, il
+        faut ressortir par le pont. Tours détruites : le restent jusqu'au retour à la base.
+      - Une aventure en cours garde ses cristaux gagnés ; ceux qui restent peuvent changer de place.
+      - Étapes (essai sur la table après chacune) : 1. une forteresse (murs, douves, bâtiments) ; 2. tours et
+        pont-levis ; 3. gardiens et fuite ; 4. les deux autres plans et les six régions.
+      - Étape 1 ✅ 2026-12-23, essayée sur la table (20 à 37 images/s, plus lent près de la forteresse) : un plan de 31 x 31 cases de 8 px
+        (aventure_forteresse.h), dans les quatre sens, pour les six cristaux ; pont toujours baissé, gardiens d'avant
+        à l'intérieur. Simulé sur 200 mondes : on peut toujours en sortir.
+      - Étape 2 codée le 2026-12-23, pas encore essayée sur la table : les deux tours de la porte tirent (3 obus chacune,
+        portée 72 px), pont-levis abaissé quand elles sont détruites. Demandés après l'essai : passages de 32 px au
+        moins (16 avant), porte et pont de 40 px ; la lave réveillée reste dans l'enceinte et laisse toujours libre un
+        couloir du cristal au pont. Forteresse dessinée une fois en mémoire puis recopiée (123 Ko dans l'arène).
 
 ### Configuration de l'écran (décidée le 2026-12-06)
 

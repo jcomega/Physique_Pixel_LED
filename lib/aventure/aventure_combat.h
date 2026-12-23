@@ -22,6 +22,7 @@
 // Les mines ne touchent que l'autre camp ; se heurter ne fait rien perdre.
 #include "armes.h"
 #include "aventure_decor.h"
+#include "aventure_parcours.h"
 #include "police.h"
 
 namespace aventure {
@@ -36,6 +37,10 @@ struct Limites {  // du joueur ; augmentées par les cristaux gagnés (aventure_
 };
 constexpr int MAX_ENNEMIS = 12;  // gardiens (MAX_GARDIENS au plus), sentinelle et ennemis qui arrivent
 constexpr int VIES_ENNEMI = 2;
+// Tours d'une forteresse : elles tirent dès que le joueur est à l'écran, par-dessus les douves. Un méga-obus en détruit une
+constexpr int VIES_TOUR = 3;
+constexpr float DEMI_TOUR_PX = 12, PORTEE_TOUR = 72;  // px : demi-côté, distance au joueur
+constexpr float RECHARGE_TOUR_S = 3;                  // plus 0 à 0,8 s au hasard
 constexpr int VIES_CHEF = 8;            // le gros tank qui garde le cratère : une mine ou un méga-obus en enlève 3
 constexpr float RAYON_CHEF_EN_PLUS = 3;  // px : plus gros à toucher
 constexpr float ECART_TIRS_CHEF = 0.3f;  // rad : il tire trois obus en éventail
@@ -62,7 +67,8 @@ constexpr int TRACE_OBUS = arenecombat::RAYON_TRACE_OBUS, TRACE_MINE = arenecomb
 enum EvenementCombat : uint16_t {
   EVT_TIR_ENNEMI = 1, EVT_IMPACT = 2, EVT_TOUCHE = 4, EVT_DETRUIT = 8, EVT_MINE = 16, EVT_COUP = 32, EVT_COEUR = 64,
   EVT_CAISSE = 128, EVT_MEGA = 256, EVT_RAFALE = 512,  // un coup de mitraillette
-  EVT_CHEF = 1024    // le gros tank chef est détruit
+  EVT_CHEF = 1024,   // le gros tank chef est détruit
+  EVT_TOUR = 2048    // une tour est détruite
 };
 
 // Forcer un arbre freine un tank, joueur ou ennemi
@@ -108,6 +114,9 @@ class Combat {
   void ajouterGardien(int numero, float x0, float y0, float x1, float y1);  // et sa ronde, de (x0, y0) à (x1, y1)
   void ajouterChef(float x0, float y0, float x1, float y1);  // et sa ronde ; compte comme un gardien
   uint8_t retirerGardiens();  // un bit par gardien encore là
+  void ajouterTour(int numero, float x, float y);
+  uint8_t retirerTours();  // un bit par tour encore debout
+  int nbTours() const;
   bool ajouterSentinelle(float x, float y, float angle);  // false : plus de place
   void retirerSentinelle();        // celle qui est à son poste
   void libererSentinelle();        // elle peut bouger
@@ -201,6 +210,13 @@ class Combat {
     float x, y, age;
     bool actif, doree;
   };
+  struct Tour {
+    float x, y, recharge, touche, angle;
+    int8_t vies;  // 0 : détruite, encore dessinée
+    bool active;
+  };
+  void actualiserTours(float dt, const Decor& decor, const Lave& lave, const pixelroad::Voiture& j);
+  bool toucherTour(float x, float y, bool mega);
   uint32_t hasard(uint32_t n);
   bool lancer(const pixelroad::Voiture& tank, float vitesse, bool ennemi, bool mega = false);
   void exploser(float x, float y, int rayonTrace);
@@ -217,6 +233,7 @@ class Combat {
   static constexpr int MAX_OBUS = 28, MAX_MINES = MINES_MAX_AMELIORE + 3 + MINES_PONTS, MAX_EXPLOSIONS = 14, MAX_COEURS = 3;
   Limites limites_;
   Ennemi ennemis_[MAX_ENNEMIS];
+  Tour tours_[MAX_TOURS] = {};
   Obus tirs_[MAX_OBUS] = {};
   Mine posees_[MAX_MINES] = {};
   Explosion explosions_[MAX_EXPLOSIONS] = {};

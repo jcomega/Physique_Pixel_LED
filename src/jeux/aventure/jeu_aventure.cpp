@@ -1,5 +1,7 @@
 #include "jeu_aventure.h"
 
+#include "aventure_forteresse.h"
+
 #include "memoire_aventure.h"
 
 #include <math.h>
@@ -76,7 +78,8 @@ void JeuAventure::init(noyau::Contexte& contexte) {
   c_ = &contexte;
   image_ = c_->arene->allouer<uint16_t>((size_t)L * H);
   void* memoireTuiles = c_->arene->allouer(Tuiles::tailleMemoire(), 4);
-  if (!image_ || !memoireTuiles) {
+  forteresse_ = c_->arene->allouer<uint16_t>((size_t)aventure::COTE_FORTERESSE * aventure::COTE_FORTERESSE);
+  if (!image_ || !memoireTuiles || !forteresse_) {
     noyau::journal.println("[aventure] arene pleine : retour au menu");
     image_ = nullptr;
     quitter();
@@ -185,6 +188,7 @@ void JeuAventure::nouveauMonde(uint32_t graine, uint8_t cristaux) {
   monde_.initialiser(graine_, false, true);  // grandes régions
   postes_.vider();
   tuiles_.vider();
+  iForteresse_ = INT32_MAX;
   const uint32_t t0 = millis();
   aventure::Base base;
   const bool placee = aventure::placerBase(monde_, base);
@@ -264,7 +268,7 @@ bool JeuAventure::chercherVolcan(uint32_t budgetUs) {
     volcanLance_ = true;
     volcanPartout_ = false;
     volcan_.commencer(monde_, partie_.base().dx, partie_.base().dy, aventure::TOUTES_LES_REGIONS, aventure::DISTANCE_VOLCAN,
-                      recherche_.lieux(), aventure::NB_CRISTAUX);
+                      recherche_.lieux(), aventure::NB_CRISTAUX, false);
   }
   const uint32_t t0 = micros();
   bool epuise = false;
@@ -272,7 +276,8 @@ bool JeuAventure::chercherVolcan(uint32_t budgetUs) {
     if (volcan_.avancer() || volcan_.premier()) continue;
     if ((epuise = volcanPartout_)) break;
     volcanPartout_ = true;  // rien aussi loin : plus près
-    volcan_.commencer(monde_, partie_.base().dx, partie_.base().dy);
+    volcan_.commencer(monde_, partie_.base().dx, partie_.base().dy, aventure::TOUTES_LES_REGIONS, aventure::DISTANCE_MIN,
+                      nullptr, 0, false);
   }
   return epuise || volcan_.premier() != nullptr;
 }
@@ -571,6 +576,12 @@ void JeuAventure::actualiser(uint32_t dtMs) {
         noyau::journal.printf("[aventure] %.1f s : chef detruit, %d vie(s)\n", partie_.duree(), partie_.vies());
       }
       if (evt & aventure::EVT_CRATERE_FERME) annonces_.ajouter(v.x, v.y - 12, "DETRUIS LE CHEF !", ORANGE);
+      if (evt & aventure::EVT_PONT) {
+        camera_.secouer();
+        annonces_.ajouter(v.x, v.y - 12, "PONT OUVERT !", JAUNE);
+        noyau::journal.printf("[aventure] %.1f s : pont-levis baisse, %d vie(s), %d obus\n", partie_.duree(), partie_.vies(),
+                              partie_.combat().obus());
+      }
       if (evt & aventure::EVT_VOLCAN) sauverLeMonde();
       if (evt & aventure::EVT_ARBRE) jouerSon(sonArbre_, VOIX_EFFET, 1.0f);
       if (evt & aventure::EVT_ARRETE) {
@@ -726,6 +737,21 @@ void JeuAventure::texteCentre(int16_t y, const char* texte, uint16_t couleur) {
   toile_.texteContour((L - toile_.largeurTexte(texte)) / 2, y, texte, couleur, NOIR);
 }
 
+void JeuAventure::dessinerFort(int32_t ox, int32_t oy) {
+  const int k = partie_.lieuActif();
+  if (k < 0 || !partie_.lieu(k).parcours.forteresse) return;
+  const aventure::Parcours& p = partie_.lieu(k).parcours;
+  const int32_t x = p.i0 * aventure::TAILLE_LAVE - ox, y = p.j0 * aventure::TAILLE_LAVE - oy;
+  constexpr int C = aventure::COTE_FORTERESSE;
+  if (x > L + 40 || y > H + 40 || x + C < -40 || y + C < -40) return;
+  if (p.i0 != iForteresse_ || p.j0 != jForteresse_) {  // juste avant qu'elle entre à l'écran
+    iForteresse_ = p.i0;
+    jForteresse_ = p.j0;
+    aventure::dessinerForteresse(forteresse_, C, C, p.i0 * aventure::TAILLE_LAVE, p.j0 * aventure::TAILLE_LAVE, p);
+  }
+  aventure::copierForteresse(image_, L, H, ox, oy, p, forteresse_);
+}
+
 void JeuAventure::dessiner() {
   if (!image_) return;
   const int32_t ox = (int32_t)floorf(camera_.x()) - L / 2, oy = (int32_t)floorf(camera_.y()) - H / 2;
@@ -736,6 +762,7 @@ void JeuAventure::dessiner() {
     if (cristaux_ >> k & 1) deposes[k] = COULEURS_REGION[k];
   aventure::dessinerBase(image_, L, H, ox, oy, partie_.base(), rgbJoueur(enTour() ? pilote_ : 0), deposes,
                          temps_, partie_.cristalPorte());
+  dessinerFort(ox, oy);
   postes_.dessiner(image_, L, H, ox, oy);
   poussiere_.dessiner(image_, L, H, ox, oy);
   nuit(ox, oy);
@@ -743,6 +770,7 @@ void JeuAventure::dessiner() {
     aventure::dessinerVolcan(image_, L, H, (int)floorf(partie_.lieu(0).x) - ox, (int)floorf(partie_.lieu(0).y) - oy, temps_,
                              partie_.volcanEteint());
   aventure::dessinerLave(image_, L, H, ox, oy, partie_.lave(), eau_, millis());  // elle brille dans la nuit
+  if (partie_.pontLeve()) aventure::dessinerPontLeve(image_, L, H, ox, oy, partie_.lieu(partie_.lieuActif()).parcours);
   partie_.combat().dessinerSol(image_, L, H, ox, oy);
   for (int k = 0; k < MAX_POLICE; k++) {
     const Patrouille& p = partie_.police().patrouille(k);

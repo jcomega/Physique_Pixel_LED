@@ -28,7 +28,7 @@ class RechercheLieu {
   // voulues : un bit par région, dans l'ordre de pixelroad::Region
   // dMin : distance au moins à (x0, y0) ; eviter : lieux dont rester à ENTRE_CRISTAUX px (le volcan)
   void commencer(const pixelroad::Monde& monde, float x0, float y0, uint8_t voulues = TOUTES_LES_REGIONS,
-                 float dMin = DISTANCE_MIN, const Lieu* eviter = nullptr, int nbEviter = 0);
+                 float dMin = DISTANCE_MIN, const Lieu* eviter = nullptr, int nbEviter = 0, bool forteresse = true);
   bool avancer();  // true : il reste à chercher
   bool terminer() {  // cherche jusqu'au bout ; false : il manque un lieu
     while (avancer()) {
@@ -60,6 +60,7 @@ class RechercheLieu {
   float x0_ = 0, y0_ = 0, dMin_ = DISTANCE_MIN;
   const Lieu* eviter_ = nullptr;
   int nbEviter_ = 0;
+  bool forteresse_ = true;  // false : le volcan
   int32_t anneau_ = 0, rang_ = 0;  // rang_ : case de l'anneau
   uint8_t voulues_ = 0, manquent_ = 0;
   Lieu lieux_[NB_REGIONS];

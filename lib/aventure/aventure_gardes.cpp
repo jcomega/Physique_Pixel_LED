@@ -16,7 +16,7 @@ void garder(LieuxGardes& g, uint32_t graine, const RechercheLieu& recherche, con
     const Lieu& l = recherche.lieux()[k];
     const Parcours& p = l.parcours;
     LieuGarde& s = g.lieux[k];
-    s = {l.x, l.y, l.angle, p.i0, p.j0, p.longueur, l.region, p.quart, {}};
+    s = {l.x, l.y, l.angle, p.i0, p.j0, p.longueur, l.region, p.plan, p.quart, p.region, {}};
     memcpy(s.couloir, p.couloir, sizeof(s.couloir));
   }
   for (int k = 0; k < MAX_POSTES; k++) g.postes[k] = k < postes.nb() ? postes.poste(k) : Poste();
@@ -40,7 +40,7 @@ bool reprendre(const LieuxGardes& g, const Monde& monde, RechercheLieu& recherch
     p.i0 = s.i0;
     p.j0 = s.j0;
     p.longueur = s.longueur;
-    poserPlan(s.quart & 3, p);
+    poserPlan(s.plan % NB_PLANS, s.quart & 3, s.couleurs % NB_REGIONS, p);
     memcpy(p.couloir, s.couloir, sizeof(s.couloir));
   });
   postes.reprendre(monde, g.postes, g.nbPostes);

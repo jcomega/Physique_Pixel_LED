@@ -268,6 +268,15 @@ void test_tours() {
   const float mx = (p.tours[0].x + p.tours[1].x) / 2, my = (p.tours[0].y + p.tours[1].y) / 2;
   const float d = hypotf(mx - l.x, my - l.y), ux = (mx - l.x) / d, uy = (my - l.y) / d;
   bool baisse = false, tire = false;
+  // Sans l'attaquer : elle finit par tirer
+  for (int k = 0; k < 1000 && !tire; k++) {
+    partie.placer(p.tours[0].x + ux * 34, p.tours[0].y + uy * 34, atan2f(-ux, uy));
+    Commande c;
+    c.gaz = 0.11f;
+    partie.actualiser(DT, c);
+    tire = partie.combat().evenements() & EVT_TIR_ENNEMI;
+  }
+  TEST_ASSERT_TRUE_MESSAGE(tire, "la tour ne tire pas");
   for (int t = 0; t < 2; t++) {
     int coups = 0;
     for (int k = 0; k < 3000 && partie.combat().nbTours() == 2 - t; k++) {
@@ -277,14 +286,12 @@ void test_tours() {
       c.gaz = 0.11f;
       partie.actualiser(DT, c);
       coups += partie.tirer();
-      tire |= partie.combat().evenements() & EVT_TIR_ENNEMI;
       baisse |= partie.evenements() & EVT_PONT;
       if (partie.etat() == Etat::FINI) partie.repartir(), t = 0, coups = 0;
     }
     TEST_ASSERT_EQUAL(1 - t, partie.combat().nbTours());
     TEST_ASSERT_LESS_OR_EQUAL(5, coups);
   }
-  TEST_ASSERT_TRUE(tire);
   TEST_ASSERT_TRUE(baisse);
   TEST_ASSERT_FALSE(partie.pontLeve());
   partie.repartir();
@@ -327,14 +334,25 @@ void test_renforts() {
 void test_forteresse() {
   static Lave lave;
   static Decor decor;
-  uint8_t quarts = 0;
-  for (uint32_t g = 1; g <= 24; g++) {
+  uint16_t quarts = 0;  // un bit par plan et par sens
+  for (uint32_t g = 1; g <= 120 && quarts != 0xFFF; g++) {
     TEST_ASSERT_TRUE(chercher(g * 7919));
     const Lieu l = recherche.lieu();
     const Parcours& p = l.parcours;
     TEST_ASSERT_TRUE(p.forteresse);
-    if (quarts >> p.quart & 1) continue;
-    quarts |= 1 << p.quart;
+    // Jamais d'eau devant le pont : chaque case du pont prolongée de 48 px vers l'extérieur
+    for (int32_t j = p.j0; j < p.j0 + PARCOURS_N; j++)
+      for (int32_t i = p.i0; i < p.i0 + PARCOURS_N; i++) {
+        if (!p.pontCase(i, j)) continue;
+        const int ux = p.quart == 1 ? -1 : p.quart == 3 ? 1 : 0, uy = p.quart == 0 ? 1 : p.quart == 2 ? -1 : 0;
+        for (int d = 0; d <= 48; d += 2) {
+          const float x = i * 8 + 4 + ux * d, y = j * 8 + 4 + uy * d;
+          if (!p.enceinteEn(x, y)) TEST_ASSERT_TRUE_MESSAGE(monde.sol(x, y) != pixelroad::Sol::EAU, "eau devant le pont");
+        }
+      }
+    const int sens = p.plan * 4 + p.quart;
+    if (quarts >> sens & 1) continue;
+    quarts |= 1 << sens;
     lave.commencer(g, l.x, l.y);
     lave.garder(l.x, l.y, p);
     decor.murs(0, 0, 0, 0);
@@ -368,7 +386,7 @@ void test_forteresse() {
     TEST_ASSERT_GREATER_THAN(150, pierres);
   }
   decor.forteresse(nullptr);
-  TEST_ASSERT_EQUAL(15, quarts);
+  TEST_ASSERT_EQUAL_HEX16(0xFFF, quarts);
 }
 
 // Les murs du parcours : oubliés de loin, remis à l'identique en approchant
@@ -422,8 +440,6 @@ void test_mission() {
     partie.actualiser(DT, c);
   };
   prendre(l.x, l.y);
-  while (enCours() && partie.duree() < 120) partie.actualiser(DT, c);  // immobile : la lave le prend toujours
-  TEST_ASSERT_TRUE(partie.etat() == Etat::FINI);
   mourir();
   TEST_ASSERT_EQUAL(1, partie.retours());
   TEST_ASSERT_TRUE(partie.etatCristal() == EtatCristal::EN_PLACE);

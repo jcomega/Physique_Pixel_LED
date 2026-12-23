@@ -1,7 +1,8 @@
 #pragma once
 // AVENTURE : la forteresse d'un cristal (C++ pur, sans allocation, testé en native).
-// Un plan de PARCOURS_N cases de 8 px (248 px), tourné d'un quart de tour ou plus : des douves de lave, des remparts, des
-// bâtiments, un donjon autour du cristal, un pont devant la porte. Dans son enceinte elle remplace le terrain : ni eau,
+// Trois plans de PARCOURS_N cases de 8 px (248 px), chacun tourné d'un quart de tour ou plus : des douves de lave, des
+// remparts, des bâtiments, le cristal au centre, un pont devant la porte. Pierre, cour et toits aux couleurs de la
+// région. Dans son enceinte elle remplace le terrain : ni eau,
 // ni décor. Le bord du plan (une case) garde le terrain.
 #include "aventure_parcours.h"
 
@@ -9,8 +10,10 @@ namespace aventure {
 
 constexpr int COTE_FORTERESSE = PARCOURS_N * 8;  // px
 
-// Remplit le parcours (i0 et j0 déjà donnés), sauf le couloir ; quart : 0 à 3, porte en bas pour 0
-void poserPlan(int quart, Parcours& parcours);
+// Remplit le parcours (i0 et j0 déjà donnés), sauf le couloir ; quart : 0 à 3, porte en bas pour 0 ;
+// region : couleurs (pixelroad::Region)
+constexpr int NB_PLANS = 3;
+void poserPlan(int plan, int quart, int region, Parcours& parcours);
 
 // Dans l'image dont le coin est au point (ox, oy) du monde. Les douves sont un fossé sombre : la lave est dessinée après
 // Pont baissé. Trop long pour chaque image (~5 ms sur l'ESP32) : dessinée une fois dans une image de COTE_FORTERESSE px de

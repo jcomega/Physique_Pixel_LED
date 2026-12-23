@@ -1069,6 +1069,12 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
         les cristaux gagnés). Robot qui fuit sans tirer, 60 mondes : tous les gardiens détruits avant, 57 à 60 réussites ;
         aucun détruit, 59 au premier cristal, 11 aux derniers. Lieux gardés en 2,2 Ko environ (6,6 Ko
         ne tenaient plus dans la NVS) : la forteresse est refaite à partir du plan.
+      - Étape 4 ✅ 2026-12-23, essayée sur la table (21 à 40 images/s, médiane 30) : trois plans, deux régions
+        chacun selon la graine : donjon (l'entrée à l'opposé de la porte), serpentin (le plus long, ~345 px du cristal
+        au pont), village (une place au milieu, ~250 px). Pierre, cour et toits aux couleurs de la région. Tours, porte,
+        pont, nombre de gardiens et de renforts inchangés. Corrigé : la lave réveillée pouvait boucher le couloir de
+        sortie (15 mondes sur 120 avant la correction, 0 après). Demandé : jamais d'eau devant le pont-levis, sur toute sa
+        largeur et ~48 px (avant : 127 forteresses sur 720 en avaient à moins de 40 px).
 
 ### Configuration de l'écran (décidée le 2026-12-06)
 

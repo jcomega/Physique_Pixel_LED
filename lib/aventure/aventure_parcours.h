@@ -26,7 +26,7 @@ struct Parcours {
   int longueur = 0;                 // px, du cristal à la sortie
   // Forteresse : murs = la lave des douves ; pierre arrête tanks et obus ; la lave ne monte ni sur la pierre ni sur le pont
   bool forteresse = false;
-  uint8_t quart = 0;
+  uint8_t plan = 0, quart = 0, region = 0;
   uint32_t pierre[PARCOURS_N] = {}, bati[PARCOURS_N] = {}, pont[PARCOURS_N] = {};
   uint32_t porte[PARCOURS_N] = {};    // fermée tant que le pont est levé
   uint32_t couloir[PARCOURS_N] = {};  // du cristal au pont : la lave réveillée n'y va jamais, on peut toujours sortir

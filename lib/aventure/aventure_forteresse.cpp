@@ -14,48 +14,126 @@ namespace {
 constexpr int N = PARCOURS_N, T = TAILLE_LAVE;
 
 // ' ' terrain, '~' douves, '#' rempart, 'B' bâtiment, '.' cour, '=' pont, 'P' porte ; le cristal est au milieu
-const char* const PLAN[N] = {
-    "                               ",
-    " ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ ",
-    " ~###~~~~~~~~~~~~~~~~~~~~~###~ ",
-    " ~###########################~ ",
-    " ~###BBBBBB.........BBBBBB###~ ",
-    " ~~#.BBBBBB.........BBBBBB.#~~ ",
-    " ~~#.BBBBBB.........BBBBBB.#~~ ",
-    " ~~#.......................#~~ ",
-    " ~~#.......................#~~ ",
-    " ~~#.......................#~~ ",
-    " ~~#BBB....................#~~ ",
-    " ~~#BBB....##.....##....BBB#~~ ",
-    " ~~#BBB....#.......#....BBB#~~ ",
-    " ~~#BBB....#.......#....BBB#~~ ",
-    " ~~#BBB....#.......#....BBB#~~ ",
-    " ~~#BBB....#.......#....BBB#~~ ",
-    " ~~#.......#.......#....BBB#~~ ",
-    " ~~#.......#.......#....BBB#~~ ",
-    " ~~#.......#.......#....BBB#~~ ",
-    " ~~#################.......#~~ ",
-    " ~~#.......................#~~ ",
-    " ~~#.......................#~~ ",
-    " ~~#.......................#~~ ",
-    " ~~#.......................#~~ ",
-    " ~~#.BBBB.............BBBB.#~~ ",
-    " ~~#.BBBB.............BBBB.#~~ ",
-    " ~###BBBB.###.....###.BBBB###~ ",
-    " ~###########PPPPP###########~ ",
-    " ~###~~~~~###=====###~~~~~###~ ",
-    " ~~~~~~~~~~~~=====~~~~~~~~~~~~ ",
-    "                               ",
+struct Plan {
+  const char* cases[N];
+  // Rondes des gardiens, d'un bout à l'autre (cases), dans l'ordre où ils arrivent avec les cristaux gagnés
+  float rondes[MAX_GARDIENS][2][2];
+  // Portes des bâtiments d'où sortent les renforts ; la première : entre le cristal et le pont
+  float sorties[MAX_RENFORTS][2];
 };
-// Toits ronds des tours (case du centre, porte en bas) : les quatre angles et les deux de la porte
-// Les deux dernières tirent (Parcours::tours)
+const Plan PLANS[NB_PLANS] = {
+    // Donjon : une seule entrée, à l'opposé de la porte
+    {{
+         "                               ",
+         " ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ ",
+         " ~###~~~~~~~~~~~~~~~~~~~~~###~ ",
+         " ~###########################~ ",
+         " ~###BBBBBB.........BBBBBB###~ ",
+         " ~~#.BBBBBB.........BBBBBB.#~~ ",
+         " ~~#.BBBBBB.........BBBBBB.#~~ ",
+         " ~~#.......................#~~ ",
+         " ~~#.......................#~~ ",
+         " ~~#.......................#~~ ",
+         " ~~#BBB....................#~~ ",
+         " ~~#BBB....##.....##....BBB#~~ ",
+         " ~~#BBB....#.......#....BBB#~~ ",
+         " ~~#BBB....#.......#....BBB#~~ ",
+         " ~~#BBB....#.......#....BBB#~~ ",
+         " ~~#BBB....#.......#....BBB#~~ ",
+         " ~~#.......#.......#....BBB#~~ ",
+         " ~~#.......#.......#....BBB#~~ ",
+         " ~~#.......#.......#....BBB#~~ ",
+         " ~~#################.......#~~ ",
+         " ~~#.......................#~~ ",
+         " ~~#.......................#~~ ",
+         " ~~#.......................#~~ ",
+         " ~~#.......................#~~ ",
+         " ~~#.BBBB.............BBBB.#~~ ",
+         " ~~#.BBBB.............BBBB.#~~ ",
+         " ~###BBBB.###.....###.BBBB###~ ",
+         " ~###########PPPPP###########~ ",
+         " ~###~~~~~###=====###~~~~~###~ ",
+         " ~~~~~~~~~~~~=====~~~~~~~~~~~~ ",
+         "                               ",
+     },
+     {{{13, 8.5f}, {18, 8.5f}}, {{10.5f, 22}, {14, 22}}, {{21.5f, 12}, {21.5f, 17}}, {{17, 22}, {20.5f, 22}}, {{21, 8.5f}, {24.5f, 8.5f}}, {{8.5f, 11}, {8.5f, 16}}},
+     {{22, 22}, {10, 22}, {22, 8.5f}}},
+    // Serpentin : le plus long, à droite, en haut, puis la salle du cristal
+    {{
+         "                               ",
+         " ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ ",
+         " ~###~~~~~~~~~~~~~~~~~~~~~###~ ",
+         " ~###########################~ ",
+         " ~###BBBBB................###~ ",
+         " ~~#BBBBBB.................#~~ ",
+         " ~~#BBBBBB.................#~~ ",
+         " ~~#.......................#~~ ",
+         " ~~#.......................#~~ ",
+         " ~~#.......................#~~ ",
+         " ~~#.......................#~~ ",
+         " ~~#######.....#######.....#~~ ",
+         " ~~#.................#.....#~~ ",
+         " ~~#BBB..............#.....#~~ ",
+         " ~~#BBB..............#.....#~~ ",
+         " ~~#BBB..............#.....#~~ ",
+         " ~~#BBB..............#.....#~~ ",
+         " ~~#BBB..............#.....#~~ ",
+         " ~~#BBB..............#.....#~~ ",
+         " ~~#.................#.....#~~ ",
+         " ~~###################.....#~~ ",
+         " ~~#.......................#~~ ",
+         " ~~#.......................#~~ ",
+         " ~~#.......................#~~ ",
+         " ~~#.......................#~~ ",
+         " ~~#BBBBB.............BBBBB#~~ ",
+         " ~###BBBB.###.....###.BBBB###~ ",
+         " ~###########PPPPP###########~ ",
+         " ~###~~~~~###=====###~~~~~###~ ",
+         " ~~~~~~~~~~~~=====~~~~~~~~~~~~ ",
+         "                               ",
+     },
+     {{{11, 8.5f}, {15, 8.5f}}, {{11, 23}, {14.5f, 23}}, {{24.5f, 13}, {24.5f, 18}}, {{17, 23}, {20.5f, 23}}, {{20, 8.5f}, {24, 8.5f}}, {{9, 14}, {9, 18}}},
+     {{24, 23.5f}, {8, 23.5f}, {6.5f, 8.5f}}},
+    // Village : une place au milieu, ouverte à gauche, à droite et en haut
+    {{
+         "                               ",
+         " ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ ",
+         " ~###~~~~~~~~~~~~~~~~~~~~~###~ ",
+         " ~###########################~ ",
+         " ~###.....................###~ ",
+         " ~~#.......................#~~ ",
+         " ~~#.......................#~~ ",
+         " ~~#.......................#~~ ",
+         " ~~#....BBBB.......BBBB....#~~ ",
+         " ~~#....BBBB.......BBBB....#~~ ",
+         " ~~#....BBBB.......BBBB....#~~ ",
+         " ~~#....BBBB.......BBBB....#~~ ",
+         " ~~#.......................#~~ ",
+         " ~~#.......................#~~ ",
+         " ~~#.......................#~~ ",
+         " ~~#.......................#~~ ",
+         " ~~#.......................#~~ ",
+         " ~~#.......................#~~ ",
+         " ~~#.......................#~~ ",
+         " ~~#....BBBBBB###BBBBBB....#~~ ",
+         " ~~#....BBBBBB###BBBBBB....#~~ ",
+         " ~~#....BBBBBB###BBBBBB....#~~ ",
+         " ~~#....BBBBBB###BBBBBB....#~~ ",
+         " ~~#.......................#~~ ",
+         " ~~#.......................#~~ ",
+         " ~~#.......................#~~ ",
+         " ~###.....###.....###.....###~ ",
+         " ~###########PPPPP###########~ ",
+         " ~###~~~~~###=====###~~~~~###~ ",
+         " ~~~~~~~~~~~~=====~~~~~~~~~~~~ ",
+         "                               ",
+     },
+     {{{6, 13}, {6, 17}}, {{11, 24.5f}, {14.5f, 24.5f}}, {{25, 13}, {25, 17}}, {{16.5f, 24.5f}, {20, 24.5f}}, {{13.5f, 9.5f}, {17.5f, 9.5f}}, {{13, 6}, {18, 6}}},
+     {{25, 21}, {6, 21}, {15.5f, 6}}},
+};
+// Toits ronds des tours (case du centre, porte en bas) : les quatre angles et les deux de la porte, qui tirent
+// (Parcours::tours). Les mêmes pour tous les plans, comme la porte et le pont
 const float TOURS[6][2] = {{3.5f, 3.5f}, {27.5f, 3.5f}, {3.5f, 27.5f}, {27.5f, 27.5f}, {11.5f, 27.5f}, {19.5f, 27.5f}};
-// Rondes des gardiens, d'un bout à l'autre (cases, porte en bas), dans l'ordre où ils arrivent avec les cristaux gagnés :
-// devant le donjon, derrière la porte, bâtiment de droite, l'autre côté de la porte, au fond à droite, à gauche
-const float RONDES[MAX_GARDIENS][2][2] = {{{13, 8.5f}, {18, 8.5f}},      {{10.5f, 22}, {14, 22}},   {{21.5f, 12}, {21.5f, 17}},
-                                          {{17, 22}, {20.5f, 22}},       {{21, 8.5f}, {24.5f, 8.5f}}, {{8.5f, 11}, {8.5f, 16}}};
-// Portes des bâtiments d'où sortent les renforts : en bas à droite, en bas à gauche (près du pont), au fond (derrière)
-const float SORTIES[MAX_RENFORTS][2] = {{22, 22}, {10, 22}, {22, 8.5f}};
 // Tourné comme le plan : (a, b) -> (N - b, a)
 void tourner(int quart, float& u, float& v) {
   for (int k = 0; k < quart; k++) {
@@ -66,11 +144,23 @@ void tourner(int quart, float& u, float& v) {
 }
 
 constexpr uint16_t rgb(int r, int v, int b) { return (uint16_t)((r >> 3) << 11 | (v >> 2) << 5 | b >> 3); }
-constexpr uint16_t PIERRE = rgb(168, 162, 150), CLAIRE = rgb(210, 204, 190), SOMBRE = rgb(112, 106, 98),
-                   JOINT = rgb(84, 80, 74), CONTOUR = rgb(30, 28, 28), DALLE = rgb(128, 118, 100),
-                   DALLE_SOMBRE = rgb(108, 98, 84), FOSSE = rgb(44, 26, 20), BOIS = rgb(150, 98, 48),
-                   BOIS_SOMBRE = rgb(88, 54, 26), TUILE = rgb(176, 72, 44), TUILE_SOMBRE = rgb(128, 48, 32),
-                   FAITE = rgb(226, 128, 84);
+constexpr uint16_t CONTOUR = rgb(30, 28, 28), FOSSE = rgb(44, 26, 20), BOIS = rgb(150, 98, 48),
+                   BOIS_SOMBRE = rgb(88, 54, 26), CLOU = rgb(210, 204, 190);
+
+// Pierre, cour et toits de chaque région (ordre de pixelroad::Region). La cour reste assez sombre pour voir les tanks
+struct Teintes {
+  uint8_t pierre[3], cour[3], toit[3];
+};
+const Teintes TEINTES[] = {{{168, 162, 150}, {128, 118, 100}, {176, 72, 44}},   // campagne : pierre et tuiles
+                           {{122, 140, 108}, {92, 100, 72}, {52, 104, 52}},     // forêt : pierre moussue
+                           {{150, 146, 160}, {98, 98, 108}, {78, 74, 128}},     // ville : béton et ardoise
+                           {{130, 156, 178}, {92, 112, 124}, {40, 100, 176}},   // lacs : pierre bleue
+                           {{214, 178, 112}, {160, 124, 76}, {196, 120, 40}},   // désert : grès
+                           {{196, 214, 230}, {136, 152, 172}, {236, 244, 252}}};  // neige : glace et toits blancs
+uint16_t nuance(const uint8_t* c, float k) {
+  const auto n = [k](uint8_t v) { return v * k > 255 ? 255 : (int)(v * k); };
+  return rgb(n(c[0]), n(c[1]), n(c[2]));
+}
 
 // Case (i, j) du plan tourné -> case du plan d'origine
 void origine(int quart, int i, int j, int& a, int& b) {
@@ -84,8 +174,11 @@ void origine(int quart, int i, int j, int& a, int& b) {
 }
 }  // namespace
 
-void poserPlan(int quart, Parcours& p) {
+void poserPlan(int plan, int quart, int region, Parcours& p) {
+  const Plan& modele = PLANS[plan];
   p.forteresse = true;
+  p.plan = (uint8_t)plan;
+  p.region = (uint8_t)region;
   p.quart = (uint8_t)quart;
   memset(p.murs, 0, sizeof(p.murs));
   memset(p.pierre, 0, sizeof(p.pierre));
@@ -100,12 +193,12 @@ void poserPlan(int quart, Parcours& p) {
   }
   for (int g = 0; g < MAX_GARDIENS; g++)
     for (int e = 0; e < 2; e++) {
-      float u = RONDES[g][e][0], v = RONDES[g][e][1];
+      float u = modele.rondes[g][e][0], v = modele.rondes[g][e][1];
       tourner(quart, u, v);
       p.postes[g][e] = {(p.i0 + u) * T, (p.j0 + v) * T};
     }
   for (int k = 0; k < MAX_RENFORTS; k++) {
-    float u = SORTIES[k][0], v = SORTIES[k][1];
+    float u = modele.sorties[k][0], v = modele.sorties[k][1];
     tourner(quart, u, v);
     p.sorties[k] = {(p.i0 + u) * T, (p.j0 + v) * T};
   }
@@ -113,7 +206,7 @@ void poserPlan(int quart, Parcours& p) {
     for (int i = 0; i < N; i++) {
       int a, b;
       origine(quart, i, j, a, b);
-      const char c = PLAN[b][a];
+      const char c = modele.cases[b][a];
       if (c == '~') p.murs[j] |= 1u << i;
       if (c == '#' || c == 'B') p.pierre[j] |= 1u << i;
       if (c == 'B') p.bati[j] |= 1u << i;
@@ -126,6 +219,10 @@ void dessinerForteresse(uint16_t* image, int L, int H, int32_t ox, int32_t oy, c
   if (!p.forteresse) return;
   const int x0 = (int)(p.i0 * T - ox), y0 = (int)(p.j0 * T - oy);  // coin du plan dans l'image
   if (x0 >= L || y0 >= H || x0 + N * T <= 0 || y0 + N * T <= 0) return;
+  const Teintes& c0 = TEINTES[p.region];
+  const uint16_t PIERRE = nuance(c0.pierre, 1), CLAIRE = nuance(c0.pierre, 1.25f), SOMBRE = nuance(c0.pierre, 0.66f),
+                 JOINT = nuance(c0.pierre, 0.5f), DALLE = nuance(c0.cour, 1), DALLE_SOMBRE = nuance(c0.cour, 0.84f),
+                 TUILE = nuance(c0.toit, 1), TUILE_SOMBRE = nuance(c0.toit, 0.72f), FAITE = nuance(c0.toit, 1.4f);
   const auto bit = [](const uint32_t* m, int i, int j) { return i >= 0 && j >= 0 && i < N && j < N && (m[j] >> i & 1); };
   const auto poser = [&](int x, int y, uint16_t c) {
     if (x >= 0 && x < L && y >= 0 && y < H) image[y * L + x] = c;
@@ -207,7 +304,7 @@ void dessinerPontLeve(uint16_t* image, int L, int H, int32_t ox, int32_t oy, con
           if (x + u < 0 || y + v < 0 || x + u >= L || y + v >= H) continue;
           const int long_ = vertical ? u : v, travers = vertical ? v : u;
           image[(y + v) * L + x + u] = travers == 0 || travers == 7 ? CONTOUR
-                                       : travers == 2 || travers == 5 ? (long_ == 4 ? CLAIRE : FER)
+                                       : travers == 2 || travers == 5 ? (long_ == 4 ? CLOU : FER)
                                        : long_ % 4 == 3 ? BOIS_SOMBRE : BOIS;
         }
     }

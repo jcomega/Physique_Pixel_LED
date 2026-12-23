@@ -8,7 +8,7 @@
 namespace aventure {
 
 // À augmenter dès qu'un changement du monde, des lieux, des parcours ou des postes les déplacerait
-constexpr uint32_t VERSION_LIEUX = 4;
+constexpr uint32_t VERSION_LIEUX = 5;
 
 // Un lieu sans les cases de sa forteresse, refaites à partir du plan (poserPlan()) : la NVS n'a que 20 Ko, et il lui faut
 // la place de l'ancienne version et de la nouvelle
@@ -16,7 +16,7 @@ struct LieuGarde {
   float x, y, angle;
   int32_t i0, j0, longueur;
   pixelroad::Region region;
-  uint8_t quart;
+  uint8_t plan, quart, couleurs;
   uint32_t couloir[PARCOURS_N];
 };
 

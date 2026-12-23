@@ -195,6 +195,11 @@ reprennent après.
 | `lave_grondement.wav` | 3,0 s | LAVE RUSH : grondement de la lave en boucle (voix 3), plus fort près de la lave |
 | `brulure.wav`, `vapeur.wav` | 1,1 s, 0,8 s | LAVE RUSH : cœur perdu dans la lave (voix 2 et 0) |
 | `perdu.wav` | 1,8 s | LAVE RUSH : fin du tour (dernière vie perdue) |
+| `arbre.wav` | 1,1 s | AVENTURE : un arbre tombe sous le tank du joueur |
+| `boule_feu.wav`, `chef_detruit.wav` | 1,6 s, 2,0 s | AVENTURE, au volcan : boule de feu qui tombe, tank chef détruit (voix 2) |
+| `monde_sauve.wav` | 3,6 s | AVENTURE : victoire au volcan |
+
+AVENTURE reprend aussi les sons de LAVE RUSH (lave, moteur, armes, caisses) et la sirène de Pixel Road.
 
 **Base de données des sons** : `sdcard/sons/catalogue.csv` (s'ouvre dans un tableur) : catégorie, durée,
 niveau sur petit haut-parleur, jeux qui l'utilisent, présence dans le projet et sur la microSD, source,
@@ -1030,7 +1035,9 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
         et chef revenus. La sauvegarde n'est marquée « finie » qu'à la victoire.
         Essayé et validé sur la table le 2026-12-23. Sur l'accueil, **ESSAI VOLCAN** (le temps des essais, à enlever ensuite) : les six cristaux d'emblée, dans le
         monde de la partie sauvegardée s'il y en a une, sans rien écrire dans la mémoire.
-      - F. Icône, sons, documentation.
+      - F. Icône, sons, documentation. ✅ 2026-12-23. Icône : volcan, cristal et tank. Trois sons au volcan, choisis à
+        l'écoute (tools/sons_volcan.py) : boule de feu (boule_feu.wav), chef détruit (chef_detruit.wav), monde sauvé
+        (monde_sauve.wav, à la place des applaudissements). Essayés sur la table. Reste : retirer ESSAI VOLCAN.
     - **Pas prévu** : jouer à deux, personnages, magasins, plusieurs sauvegardes, énigmes du quiz.
 
 ### Configuration de l'écran (décidée le 2026-12-06)

@@ -131,7 +131,7 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   et après ; destructeur appelé à la main). Registre src/jeux/registre.cpp, un dossier par jeu src/jeux/<id>/. Le
   programme principal lit les événements et les passe au jeu (Menu = retour au menu, intercepté). Menu (lib/noyau/menu.h) :
   un jeu à la fois, nom/icône lus dans /jeux/<id>/jeu.ini et icone.raw, dernier jeu en NVS ; tous les joueurs commandent.
-  Jeux actuels : Labyrinthe, Plateau, Evasion, Pixel Road (en cours), Arene Combat, COURT-CIRCUIT, LAVE RUSH, ASSISTANT, QUIZ, Balles, Test (ancienne démo), Reglages (écran de réglages rangé comme un jeu). Modèle de la SD dans sdcard/, icônes PNG -> .raw avec tools/png2raw.py
+  Jeux actuels : Labyrinthe, Plateau, Evasion, Pixel Road (en cours), Arene Combat, COURT-CIRCUIT, LAVE RUSH, AVENTURE, ASSISTANT, QUIZ, Balles, Test (ancienne démo), Reglages (écran de réglages rangé comme un jeu). Modèle de la SD dans sdcard/, icônes PNG -> .raw avec tools/png2raw.py
 - Télécommande CyberBrick (telecommande/NOTES.md, étapes 1 à 5 faites, 2 télécommandes validées) : télécommande « bête » (telecommande/pixelled.py,
   MicroPython, état brut en ESP-NOW 50 fois/s, canal 1), interprétée dans lib/telecommande (namespace telecommande,
   testée en native : flèches du joystick gauche avec hystérésis 1200/600 et X retourné, bouton = Valider au relâchement,
@@ -309,6 +309,19 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   « NOUVEAU RECORD ! » + applaudissements. Dessin des mines, obus et explosions commun avec Arène Combat
   (lib/arenecombat/dessin_armes.h), lave animée commune avec Plateau (ligneLave() de dessin_carte.h).
   Difficulté validée en jeu par l'utilisateur : ne pas la changer sans demander
+- AVENTURE (étape 18 ; règles, étapes et mesures dans PLAN.md) : exploration en tank, partie d'une copie de LAVE RUSH (qui
+  reste tel quel). lib/aventure (namespace aventure, fichiers aventure_*, testée en native) : partie.h (Partie : un seul
+  lieu actif à la fois ; 6 cristaux, un par région, à rapporter à la base ; puis viserVolcan() : gros tank chef
+  VIES_CHEF = 8, boules de feu = Lave::jaillir(volcan), cratère fermé tant que le chef vit), lieux.h (RechercheLieu :
+  calculée par petits bouts depuis la graine, ~11 s pour les six sur la carte ; DISTANCE_VOLCAN = 800), parcours.h (deux
+  murs de lave), combat.h (ennemis, gardiens, sentinelles, embuscades, caisses), postes.h (barrières sur les routes),
+  base.h (château), quete.h (améliorations, sauvegarde), gardes.h (lieux et postes gardés en NVS pour une reprise rapide ;
+  augmenter VERSION_LIEUX si le monde ou les lieux changent), jour.h (jour / nuit), lave.h, decor.h (cactus, buissons et
+  arbres écrasés), chenilles.h. Monde en grandes régions : Monde::initialiser(graine, false, true), AVENTURE seulement.
+  Jeu src/jeux/aventure/ : voix comme LAVE RUSH ; NVS, espace « aventure » (partie écrite à chaque cristal et à la
+  victoire seulement). « ESSAI VOLCAN » sur l'accueil (provisoire) : les six cristaux d'emblée, rien n'est écrit. Sons du
+  volcan calculés par tools/sons_volcan.py, arbre par tools/sons_arbre.py. Difficulté et volcan validés en jeu par
+  l'utilisateur : ne pas les changer sans demander
 - Toile (lib/noyau/toile.h) : Adafruit GFX sur une image RGB565 en mémoire (texte, formes) pour les jeux plein
   écran avant envoyerImage() ; texteContour() = texte lisible sur n'importe quel fond ;
   flecheBord() = flèche au bord de l'écran (Pixel Road ; LAVE RUSH, désactivée)

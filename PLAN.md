@@ -195,7 +195,7 @@ reprennent après.
 | `lave_grondement.wav` | 3,0 s | LAVE RUSH : grondement de la lave en boucle (voix 3), plus fort près de la lave |
 | `brulure.wav`, `vapeur.wav` | 1,1 s, 0,8 s | LAVE RUSH : cœur perdu dans la lave (voix 2 et 0) |
 | `perdu.wav` | 1,8 s | LAVE RUSH : fin du tour (dernière vie perdue) |
-| `arbre.wav` | 1,1 s | AVENTURE : un arbre tombe sous le tank du joueur |
+| `arbre.wav` | 1,1 s | AVENTURE, LAVE RUSH, Arène Combat : un arbre tombe sous un tank |
 | `boule_feu.wav`, `chef_detruit.wav` | 1,6 s, 2,0 s | AVENTURE, au volcan : boule de feu qui tombe, tank chef détruit (voix 2) |
 | `monde_sauve.wav` | 3,6 s | AVENTURE : victoire au volcan |
 
@@ -731,6 +731,9 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
         Sur la carte : 11 dépannages dans un tour, tous à des endroits différents, 20 ms en
         moyenne, 46 au plus.
         Armes dans Pixel Road : écartées pour l'instant.
+      - 2026-12-23, demandé par l'utilisateur et validé sur la table : des **tanks** à la place des voitures
+        (dessin et moteur d'AVENTURE), qui pivotent sur place, aux mêmes vitesses ; **arbres, cactus et buissons
+        écrasables** (un arbre freine 0,6 s avec son bruit ; debout il arrête les obus, écrasé ils passent).
 12. **COURT-CIRCUIT** (décidé le 2026-12-18) : jeu original de pièces bicolores qui tombent, 1 ou
     2 joueurs (téléphones ou télécommandes). Des paires de LED tombent sur un circuit imprimé ;
     aligner 4 cases ou plus d'une couleur grille les LED et les bugs électroniques.
@@ -810,6 +813,8 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
     - 2026-12-21 : mines qui ne se posaient plus qu'après un tir. Cause relevée dans le journal : le levier de
       la télécommande s'arrête entre 30 et 60 % vers le bas après une poussée, et le jeu attendait un retour
       sous 30 %. Corrigé dans LAVE RUSH et Arène Combat (telecommande::Poussees) : 11 mines en 72 s ensuite.
+    - 2026-12-23 : **arbres et buissons écrasables** comme dans AVENTURE (cactus déjà écrasables), ennemis et
+      joueur freinés par les arbres, son /sons/arbre.wav. Demandé et validé sur la table.
 
 15. **Carte reliée à Internet** (décidé le 2026-12-21) : mises à jour sans câble, puis plus tard
     un assistant vocal (micros + haut-parleur) qui utilise Claude. La carte garde son point

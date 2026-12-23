@@ -576,6 +576,10 @@ void JeuAventure::actualiser(uint32_t dtMs) {
         noyau::journal.printf("[aventure] %.1f s : chef detruit, %d vie(s)\n", partie_.duree(), partie_.vies());
       }
       if (evt & aventure::EVT_CRATERE_FERME) annonces_.ajouter(v.x, v.y - 12, "DETRUIS LE CHEF !", ORANGE);
+      if (evt & aventure::EVT_RENFORT) {
+        annonces_.ajouter(v.x, v.y - 12, "RENFORTS !", ORANGE);
+        noyau::journal.printf("[aventure] %.1f s : renfort, %d vie(s)\n", partie_.duree(), partie_.vies());
+      }
       if (evt & aventure::EVT_PONT) {
         camera_.secouer();
         annonces_.ajouter(v.x, v.y - 12, "PONT OUVERT !", JAUNE);

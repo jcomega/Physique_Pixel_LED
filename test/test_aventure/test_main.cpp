@@ -292,6 +292,36 @@ void test_tours() {
   TEST_ASSERT_EQUAL(2, partie.combat().nbTours());
 }
 
+// Cristal pris : des tanks sortent des bâtiments, plus nombreux quand on a déjà gagné des cristaux ; aucun si le joueur
+// est déjà dehors
+void test_renforts() {
+  TEST_ASSERT_TRUE(chercher(7919));
+  static Lieu l;
+  l = recherche.lieu();
+  Base loin;
+  loin.x = loin.y = loin.dx = loin.dy = -1e5f;
+  const uint8_t GAGNES[] = {0, 0x06, 0x1E};  // pas la campagne, celle de ce cristal
+  for (int n = 0; n < 3; n++)
+    for (bool dehors : {false, true}) {
+      partie.commencer(monde, 1 + n, &l, 1, GAGNES[n], loin);
+      partie.combatModifiable().retirerGardiens();
+      partie.placer(l.x, l.y, 0);
+      Commande c;
+      c.gaz = 0.11f;
+      int sortis = 0, plus = 0;
+      for (int k = 0; k < 500; k++) {
+        const float loinPx = dehors && partie.cristalPorte() ? 150 : 0;
+        partie.placer(l.x + loinPx, l.y, 0);
+        partie.actualiser(DT, c);
+        sortis += (partie.evenements() & EVT_RENFORT) != 0;
+        plus = partie.combat().nbGardiens() > plus ? partie.combat().nbGardiens() : plus;
+        if (partie.etat() == Etat::FINI) break;
+      }
+      TEST_ASSERT_EQUAL(dehors ? 0 : n + 1, sortis);
+      if (!dehors) TEST_ASSERT_GREATER_THAN(0, plus);
+    }
+}
+
 // La forteresse, dans les quatre sens : la pierre arrête tank et obus, l'eau et le décor n'y comptent plus, et la lave
 // réveillée ne monte jamais sur la pierre ni sur le pont (la sortie reste ouverte)
 void test_forteresse() {
@@ -326,6 +356,9 @@ void test_forteresse() {
         ponts += p.pontCase(i, j);
       }
     TEST_ASSERT_EQUAL(10, ponts);
+    for (const auto& ronde : p.postes)  // les gardiens et les renforts ont la place
+      for (const Point& q : ronde) TEST_ASSERT_FALSE(p.touchePierre(q.x, q.y, RAYON_TANK));
+    for (const Point& q : p.sorties) TEST_ASSERT_FALSE(p.touchePierre(q.x, q.y, RAYON_TANK));
     TEST_ASSERT_TRUE_MESSAGE(atteignable(l), "enferme");
     // La lave réveillée depuis 30 s : on va encore du cristal à la porte
     TEST_ASSERT_TRUE_MESSAGE(sortieOuverte(l, lave, decor), "sortie fermee par la lave");
@@ -1891,6 +1924,7 @@ int main() {
   RUN_TEST(test_lieu_du_cristal);
   RUN_TEST(test_forteresse);
   RUN_TEST(test_tours);
+  RUN_TEST(test_renforts);
   RUN_TEST(test_murs);
   RUN_TEST(test_gardiens);
   RUN_TEST(test_six_cristaux);

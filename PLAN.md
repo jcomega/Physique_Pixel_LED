@@ -1059,10 +1059,16 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
       - Étape 1 ✅ 2026-12-23, essayée sur la table (20 à 37 images/s, plus lent près de la forteresse) : un plan de 31 x 31 cases de 8 px
         (aventure_forteresse.h), dans les quatre sens, pour les six cristaux ; pont toujours baissé, gardiens d'avant
         à l'intérieur. Simulé sur 200 mondes : on peut toujours en sortir.
-      - Étape 2 codée le 2026-12-23, pas encore essayée sur la table : les deux tours de la porte tirent (3 obus chacune,
+      - Étape 2 ✅ 2026-12-23, essayée sur la table (25 à 40 images/s) : les deux tours de la porte tirent (3 obus chacune,
         portée 72 px), pont-levis abaissé quand elles sont détruites. Demandés après l'essai : passages de 32 px au
         moins (16 avant), porte et pont de 40 px ; la lave réveillée reste dans l'enceinte et laisse toujours libre un
         couloir du cristal au pont. Forteresse dessinée une fois en mémoire puis recopiée (123 Ko dans l'arène).
+      - Étape 3 ✅ 2026-12-23, essayée sur la table. À l'essai de l'étape 2, la fuite était trop calme
+        (13 s, aucun ennemi). Gardiens (2 à 6 comme avant) à des places du plan : devant le donjon, derrière la porte,
+        près des bâtiments. Cristal pris : des renforts sortent des bâtiments, toutes les 1,5 s (1, 1, 2, 2, 3, 3 selon
+        les cristaux gagnés). Robot qui fuit sans tirer, 60 mondes : tous les gardiens détruits avant, 57 à 60 réussites ;
+        aucun détruit, 59 au premier cristal, 11 aux derniers. Lieux gardés en 2,2 Ko environ (6,6 Ko
+        ne tenaient plus dans la NVS) : la forteresse est refaite à partir du plan.
 
 ### Configuration de l'écran (décidée le 2026-12-06)
 

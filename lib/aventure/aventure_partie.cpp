@@ -127,6 +127,29 @@ void Partie::repartir() {
   choisirLieu();
 }
 
+// Ils s'arrêtent dès que le joueur est sorti ; une porte prise par la lave ou un tank : la suivante
+void Partie::envoyerRenforts(float dt) {
+  if (renforts_ <= 0) return;
+  const Parcours& p = lieux_[actif_].parcours;
+  if (!p.enceinteEn(tank_.x, tank_.y)) {
+    renforts_ = 0;
+    return;
+  }
+  if ((avantRenfort_ -= dt) > 0) return;
+  for (int k = 0; k < MAX_RENFORTS; k++) {
+    const Point& s = p.sorties[(prochaineSortie_ + k) % MAX_RENFORTS];
+    if (lave_.etat(Lave::caseDe(s.x), Lave::caseDe(s.y)) >= Lave::ANNONCEE || !combat_.degage(s.x, s.y) ||
+        hypotf(s.x - tank_.x, s.y - tank_.y) < 24)
+      continue;
+    combat_.ajouterGardien(MAX_GARDIENS, s.x, s.y, p.postes[1][0].x, p.postes[1][0].y);
+    prochaineSortie_ = (prochaineSortie_ + k + 1) % MAX_RENFORTS;
+    renforts_--;
+    avantRenfort_ = ENTRE_RENFORTS_S;
+    evenements_ |= EVT_RENFORT;
+    return;
+  }
+}
+
 void Partie::quitterPoste() {
   poste_ = -1;
   coupsBarriere_ = 0;
@@ -238,6 +261,7 @@ void Partie::activer(int k) {
   actif_ = k;
   const Lieu& l = lieux_[k];
   pontLeve_ = false;
+  renforts_ = 0;
   if (l.parcours.forteresse)
     for (int t = 0; t < MAX_TOURS; t++) {
       if (k == sorti_ || !(tours_[k] >> t & 1)) continue;
@@ -487,6 +511,9 @@ void Partie::actualiser(float dt, const Commande& commande) {
     horsZone_ = false;
     lave_.eveiller();
     combat_.poursuite(true);
+    renforts_ = lieux_[actif_].parcours.forteresse ? renfortsPour(gagnes_) : 0;
+    avantRenfort_ = PREMIER_RENFORT_S;
+    prochaineSortie_ = 0;
     evenements_ |= EVT_CRISTAL_PRIS;
   } else if (cristalPorte() && !horsZone_ && !dansZone()) {  // la lave reste réveillée derrière lui
     horsZone_ = true;
@@ -527,6 +554,7 @@ void Partie::actualiser(float dt, const Commande& commande) {
     decor_.forteresse(&lieux_[actif_].parcours);
     evenements_ |= EVT_PONT;
   }
+  envoyerRenforts(dt);
   suivrePoste();
   suivrePolice(dt, calme);
   if (region_ == Region::LACS && !calme) minerPonts();

@@ -50,6 +50,12 @@ const char* const PLAN[N] = {
 // Toits ronds des tours (case du centre, porte en bas) : les quatre angles et les deux de la porte
 // Les deux dernières tirent (Parcours::tours)
 const float TOURS[6][2] = {{3.5f, 3.5f}, {27.5f, 3.5f}, {3.5f, 27.5f}, {27.5f, 27.5f}, {11.5f, 27.5f}, {19.5f, 27.5f}};
+// Rondes des gardiens, d'un bout à l'autre (cases, porte en bas), dans l'ordre où ils arrivent avec les cristaux gagnés :
+// devant le donjon, derrière la porte, bâtiment de droite, l'autre côté de la porte, au fond à droite, à gauche
+const float RONDES[MAX_GARDIENS][2][2] = {{{13, 8.5f}, {18, 8.5f}},      {{10.5f, 22}, {14, 22}},   {{21.5f, 12}, {21.5f, 17}},
+                                          {{17, 22}, {20.5f, 22}},       {{21, 8.5f}, {24.5f, 8.5f}}, {{8.5f, 11}, {8.5f, 16}}};
+// Portes des bâtiments d'où sortent les renforts : en bas à droite, en bas à gauche (près du pont), au fond (derrière)
+const float SORTIES[MAX_RENFORTS][2] = {{22, 22}, {10, 22}, {22, 8.5f}};
 // Tourné comme le plan : (a, b) -> (N - b, a)
 void tourner(int quart, float& u, float& v) {
   for (int k = 0; k < quart; k++) {
@@ -91,6 +97,17 @@ void poserPlan(int quart, Parcours& p) {
     float u = TOURS[4 + k][0], v = TOURS[4 + k][1];
     tourner(quart, u, v);
     p.tours[k] = {(p.i0 + u) * T, (p.j0 + v) * T};
+  }
+  for (int g = 0; g < MAX_GARDIENS; g++)
+    for (int e = 0; e < 2; e++) {
+      float u = RONDES[g][e][0], v = RONDES[g][e][1];
+      tourner(quart, u, v);
+      p.postes[g][e] = {(p.i0 + u) * T, (p.j0 + v) * T};
+    }
+  for (int k = 0; k < MAX_RENFORTS; k++) {
+    float u = SORTIES[k][0], v = SORTIES[k][1];
+    tourner(quart, u, v);
+    p.sorties[k] = {(p.i0 + u) * T, (p.j0 + v) * T};
   }
   for (int j = 0; j < N; j++)
     for (int i = 0; i < N; i++) {

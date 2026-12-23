@@ -13,6 +13,7 @@ namespace aventure {
 constexpr int PARCOURS_R = 15;                 // cases de lave de chaque côté de celle du cristal
 constexpr int PARCOURS_N = 2 * PARCOURS_R + 1;
 constexpr int MAX_GARDIENS = 6;
+constexpr int MAX_RENFORTS = 3;  // à la prise du cristal
 constexpr int MAX_TOURS = 2;  // qui tirent ; plus nombreuses, les obus manqueraient
 
 struct Point {
@@ -30,6 +31,7 @@ struct Parcours {
   uint32_t porte[PARCOURS_N] = {};    // fermée tant que le pont est levé
   uint32_t couloir[PARCOURS_N] = {};  // du cristal au pont : la lave réveillée n'y va jamais, on peut toujours sortir
   Point tours[MAX_TOURS];             // leur centre
+  Point sorties[MAX_RENFORTS];        // portes des bâtiments
   Point postes[MAX_GARDIENS][2];    // ronde de chaque gardien, entre deux points du chemin ; les plus importants d'abord
   bool mur(int32_t i, int32_t j) const {
     i -= i0;

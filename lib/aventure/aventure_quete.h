@@ -20,6 +20,7 @@ struct Ameliorations {
 Ameliorations ameliorations(uint8_t cristaux);
 
 int gardiensPour(uint8_t cristaux);        // 2 au premier cristal, 6 au dernier, dans n'importe quel ordre
+int renfortsPour(uint8_t cristaux);        // tanks qui sortent quand on prend le cristal : 1 au premier, 3 aux derniers
 const char* nomRegion(int region);         // sans accent, pour l'écran
 const char* nomAmelioration(int region);
 const char* nomDanger(int region);         // "" : aucun

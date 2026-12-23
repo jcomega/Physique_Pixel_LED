@@ -86,7 +86,7 @@ int coupure(const Monde& monde, int32_t i0, int32_t j0, const uint16_t* file, in
   return -1;
 }
 // La forteresse : les quatre quarts de tour, à partir d'un tiré de la graine, jusqu'à un dont la porte donne sur la terre.
-// t : points libres selon le terrain. Les gardiens font leur ronde à l'intérieur des remparts
+// t : points libres selon le terrain.
 bool preparerForteresse(const Monde& monde, int32_t i0, int32_t j0, Parcours& sortie, Atelier& t) {
   constexpr int DEDANS = (T + T / 2) / PAS, FIN = ((N - 1) * T - T / 2) / PAS;  // points loin du bord de l'enceinte
   uint64_t terrain[M];
@@ -121,18 +121,6 @@ bool preparerForteresse(const Monde& monde, int32_t i0, int32_t j0, Parcours& so
         if (a >= 0 && b >= 0 && a < N && b < N) sortie.couloir[b] |= 1u << a;
       }
     for (int j = 0; j < N; j++) sortie.couloir[j] = (sortie.couloir[j] | sortie.porte[j] | sortie.pont[j]) & ~sortie.pierre[j] & ~sortie.murs[j];
-    int dedans = 8;  // points du chemin, depuis le cristal, avant de franchir les remparts
-    while (dedans < longueur) {
-      const int p = t.file[longueur - dedans - 1], u = p % M - MILIEU, v = p / M - MILIEU;
-      if (u > 22 || u < -22 || v > 22 || v < -22) break;
-      dedans++;
-    }
-    for (int g = 0; g < MAX_GARDIENS; g++)
-      for (int e = 0; e < 2; e++) {
-        int k = longueur - (int)(RONDES[g] * dedans) + (e ? 4 : -4);
-        k = k < longueur - dedans ? longueur - dedans : k > longueur - 8 ? longueur - 8 : k;
-        sortie.postes[g][e] = {(float)(i0 * T + t.file[k] % M * PAS), (float)(j0 * T + t.file[k] / M * PAS)};
-      }
     return true;
   }
   sortie.forteresse = false;

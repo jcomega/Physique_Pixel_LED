@@ -35,12 +35,13 @@ class RechercheLieu {
     }
     return trouve();
   }
-  // Lieux déjà trouvés (gardés avec la sauvegarde) : plus rien à chercher
-  void reprendre(const pixelroad::Monde& monde, const Lieu* lieux) {
+  // Lieux déjà trouvés (gardés avec la sauvegarde) : plus rien à chercher ; remplir(k, lieu) pour chacun
+  template <class Remplir>
+  void reprendre(const pixelroad::Monde& monde, Remplir remplir) {
     monde_ = &monde;
     voulues_ = TOUTES_LES_REGIONS;
     manquent_ = 0;
-    for (int k = 0; k < NB_REGIONS; k++) lieux_[k] = lieux[k];
+    for (int k = 0; k < NB_REGIONS; k++) remplir(k, lieux_[k]);
   }
   bool trouve() const { return monde_ && manquent_ == 0; }  // tous
   // Le premier lieu trouvé, quelle que soit sa région (le volcan) ; nullptr : aucun encore

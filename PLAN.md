@@ -539,8 +539,8 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
     - ✅ 2026-12-13 : **petites améliorations** (avant le trafic), essayées sur la carte :
       choc à moins de 25 px/s (`VITESSE_CHOC_MIN`) sans pénalité ni son (on touchait le
       garde-corps des ponts en manœuvrant ; le même contact n'est pas pénalisé ensuite en
-      accélérant) ; sur l'eau, les routes plus étroites que 14 px (`LARGEUR_PONT_MIN`, surtout
-      les chemins de 8 px) font des ponts de 14 px : la voiture peut y faire demi-tour. Au
+      accélérant) ; sur l'eau, les routes plus étroites que 18 px (`LARGEUR_PONT_MIN`, 14 avant le 2026-12-23, surtout
+      les chemins de 8 px) font des ponts de 18 px : la voiture peut y faire demi-tour. Au
       point de dépannage relevé près d'un pont, 2 orientations sur 16 au lieu de 1 demandent
       une 2e tape (point déplacé de 2 px vers l'eau).
     - ✅ 2026-12-17 : **fluidité en course** (avant le trafic). Mesures ajoutées sur le port
@@ -1075,7 +1075,8 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
         pont, nombre de gardiens et de renforts inchangés. Corrigé : la lave réveillée pouvait boucher le couloir de
         sortie (15 mondes sur 120 avant la correction, 0 après). Demandé : jamais d'eau devant le pont-levis, sur toute sa
         largeur et ~48 px (avant : 127 forteresses sur 720 en avaient à moins de 40 px).
-    - **Ponts sur l'eau** (demandé le 2026-12-23) : 18 px de large au moins, dans AVENTURE seulement (14 ailleurs) ; 24 px
+    - **Ponts sur l'eau** (demandé le 2026-12-23) : 18 px de large au moins (14 avant), d'abord dans AVENTURE, puis dans les
+      trois autres jeux du même monde (Pixel Road, LAVE RUSH, Arène Combat ; essayés sur la table) ; 24 px
       essayés sur images, trop larges. ✅ validé par l'utilisateur le 2026-12-23.
 
 ### Configuration de l'écran (décidée le 2026-12-06)

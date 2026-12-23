@@ -25,8 +25,7 @@ enum : uint32_t {
 
 constexpr float LARGEUR_GRANDE = 15, LARGEUR_ROUTE = 11, LARGEUR_CHEMIN = 8;
 constexpr float LARGEUR_TROTTOIR = 5;  // béton le long des routes en ville
-constexpr float LARGEUR_PONT_MIN = 14;  // px : sur l'eau, une route plus étroite est élargie (la voiture y fait demi-tour)
-constexpr float LARGEUR_PONT_GRANDES = 18;  // px : la même chose dans AVENTURE (24 : trop large, l'eau disparaissait)
+constexpr float LARGEUR_PONT_MIN = 18;  // px : sur l'eau, une route plus étroite est élargie (la voiture y fait demi-tour)
 constexpr float DEPART_X = 32;         // milieu du bord (0, 0) -> (1, 0)
 constexpr float ZONE_DEPART = 24;      // pas de décor si près du départ
 
@@ -97,7 +96,6 @@ void Monde::initialiser(uint32_t graine, bool allege, bool grandes) {
   graine_ = graine;
   allege_ = allege;
   grandes_ = grandes;
-  largeurPont_ = grandes ? LARGEUR_PONT_GRANDES : LARGEUR_PONT_MIN;
   for (auto& e : cache_) e.valide = false;
   for (auto& e : cacheChamps_) e.valide = false;
 }
@@ -301,11 +299,11 @@ bool Monde::rondPoint(int32_t i, int32_t j) const {
 
 namespace {
 // Prise en compte d'une route (bord : distance au bord, négative dessus)
-// distance = du point au milieu de la route (px) ; largeurPont : celle d'un pont, au moins
-inline void examiner(float distance, const Route& r, float largeurPont, bool& surRoute, TypeRoute& type, float& bordMin,
+// distance = du point au milieu de la route (px)
+inline void examiner(float distance, const Route& r, bool& surRoute, TypeRoute& type, float& bordMin,
                      float& bordPont) {
   const float bord = distance - r.largeur / 2;
-  const float pont = distance - (r.largeur > largeurPont ? r.largeur : largeurPont) / 2;
+  const float pont = distance - (r.largeur > LARGEUR_PONT_MIN ? r.largeur : LARGEUR_PONT_MIN) / 2;
   if (pont < bordPont) bordPont = pont;
   if (bord < bordMin) bordMin = bord;
   if (bord <= 0 && (!surRoute || priorite(r.type) > priorite(type))) {
@@ -348,7 +346,7 @@ Sol Monde::sol(float x, float y) const {
         if (!route(i, j, (Axe)axe, r) || loinDeLaRoute(r, travers)) continue;
         const float le = axe == HORIZONTALE ? x - i * (float)CASE : y - j * (float)CASE;
         const Coupe c = coupeUtile(r, le) ? coupe(r, le / CASE) : Coupe();
-        examiner(distanceDepuis(r, le, travers, c), r, largeurPont_, ex.surRoute, ex.type, ex.bordMin, ex.bordPont);
+        examiner(distanceDepuis(r, le, travers, c), r, ex.surRoute, ex.type, ex.bordMin, ex.bordPont);
       }
     }
   }
@@ -489,7 +487,7 @@ void ZoneSol::lignes(int debut, int fin, uint8_t* sortie) const {
         if (loinDeTouteRoute(travers) || loinDeLaRoute(r, travers)) continue;
         const float le = h ? x - r.i * (float)CASE : y - r.j * (float)CASE;
         const Coupe& cp = h ? colonnes_[k][c] : coupesLigne[k];
-        examiner(distanceDepuis(r, le, travers, cp), r, m.largeurPont_, ex.surRoute, ex.type, ex.bordMin, ex.bordPont);
+        examiner(distanceDepuis(r, le, travers, cp), r, ex.surRoute, ex.type, ex.bordMin, ex.bordPont);
       }
       s = (uint8_t)Monde::solFinal(ch, reg, ex);
     }

@@ -155,7 +155,7 @@ namespace {
 constexpr int CROIX[5][2] = {{0, 0}, {1, 0}, {-1, 0}, {0, 1}, {0, -1}};
 }
 
-void Lave::jaillir(float dt, const pixelroad::Monde& monde, float x, float y, float vx, float vy) {
+void Lave::jaillir(float dt, const pixelroad::Monde& monde, float x, float y, float vx, float vy, bool volcan) {
   if ((avantJet_ -= dt) > 0) return;
   Jet* jet = nullptr;
   for (auto& j : jets_)
@@ -165,8 +165,12 @@ void Lave::jaillir(float dt, const pixelroad::Monde& monde, float x, float y, fl
   float a = hasard(6283) / 1000.0f;
   if (hasard(2) && vx * vx + vy * vy > 100) a = atan2f(vy, vx) + ((int)hasard(2001) - 1000) / 1000.0f;
   const float d = JET_MIN + hasard((uint32_t)(JET_MAX - JET_MIN)), jx = x + d * cosf(a), jy = y + d * sinf(a);
-  if (monde.region(jx, jy) != pixelroad::Region::DESERT) return;
-  if (mode_ != ModeLave::CALME && hypotf(jx - sx_, jy - sy_) < RAYON_ZONE + 2 * TAILLE_LAVE) return;
+  if (volcan) {
+    if (hypotf(jx - sx_, jy - sy_) < 3 * TAILLE_LAVE) return;
+  } else {
+    if (monde.region(jx, jy) != pixelroad::Region::DESERT) return;
+    if (mode_ != ModeLave::CALME && hypotf(jx - sx_, jy - sy_) < RAYON_ZONE + 2 * TAILLE_LAVE) return;
+  }
   *jet = {caseDe(jx), caseDe(jy), 0, 0, true, false};
   for (int k = 0; k < 5; k++) {
     const int32_t i = jet->i + CROIX[k][0], j = jet->j + CROIX[k][1];

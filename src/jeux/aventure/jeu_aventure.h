@@ -13,7 +13,9 @@
 //      Valider = obus, dé = mine. Coincé : bouton de la télécommande, tape sur le plateau ou BOOT.
 //      Caisses surprises et tanks ennemis comme dans LAVE RUSH. Postes de contrôle : lib/aventure/aventure_postes.h.
 //   3. Plus de vies : 2,5 s puis retour à la base, 5 vies ; un cristal porté est tombé en route (voir partie.h).
-//   4. Cristal déposé : Valider = repartir chercher les autres. Les six : fin (le volcan viendra à l'étape E).
+//   4. Cristal déposé : Valider = repartir chercher les autres. Les six : direction le volcan.
+//   5. Le volcan, loin de la base : murs de lave, 6 gardiens, un gros tank chef, des boules de feu. Le chef détruit, atteindre le
+//      cratère gagne la partie. « ESSAI VOLCAN » sur l'accueil (le temps des essais) y va directement sans toucher à la sauvegarde.
 // Pilote déconnecté = pause ; il revient, ou un autre valide et prend sa place.
 // Sans téléphone ni télécommande (BOOT) : à l'inclinaison, le tank va vers le côté le plus bas.
 // Image entière préparée en mémoire puis envoyée (pleinEcran()). Mesures sur le port série toutes les 2 s.
@@ -52,6 +54,11 @@ class JeuAventure : public noyau::Jeu {
   bool chercherPostes();                  // false : finie
   void gagner();                          // cristal déposé : sauvegarde
   void suivreRegion(float dt);            // nom de la région en y entrant
+  bool tousLesCristaux() const { return cristaux_ == aventure::TOUS_LES_CRISTAUX; }
+  bool chercherVolcan(uint32_t budgetUs);  // true : recherche finie. Les six lieux des cristaux doivent être connus
+  void allerAuVolcan();
+  void sauverLeMonde();
+  void dessinerFin(int32_t ox, int32_t oy);  // les six cristaux plongent, puis le message
   bool enTour() const { return phase_ >= Phase::Course; }
   void preparerDepart();
   void commencer(uint8_t pilote);
@@ -82,6 +89,9 @@ class JeuAventure : public noyau::Jeu {
   aventure::Partie partie_;
   aventure::RechercheLieu recherche_;
   aventure::LieuxGardes gardes_;
+  aventure::RechercheLieu volcan_;
+  bool volcanLance_ = false, volcanPartout_ = false;
+  bool essai_ = false;  // « ESSAI VOLCAN » : rien n'est écrit dans la mémoire
   bool lieuxGardes_ = false;  // ceux de ce monde sont déjà dans la mémoire
   void garderLieux();
   aventure::Postes postes_;  // de contrôle, sur les grandes routes
@@ -99,7 +109,8 @@ class JeuAventure : public noyau::Jeu {
   uint32_t graine_ = 0;
   uint8_t cristaux_ = 0;   // gagnés, un bit par région
   aventure::Sauvegarde sauvegarde_;
-  bool nouvelle_ = false;  // choix de l'accueil
+  enum Choix : uint8_t { CONTINUER, NOUVELLE, ESSAI };
+  uint8_t choix_ = CONTINUER;  // de l'accueil
   int region_ = -1, regionVue_ = -1;
   float depuisRegion_ = 0, nomRegion_ = 0;  // s
 

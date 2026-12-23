@@ -15,11 +15,15 @@ namespace {
 constexpr int EAU_MAX = 3;          // points d'eau tolérés sur les 16 testés autour
 }  // namespace
 
-void RechercheLieu::commencer(const Monde& monde, float x0, float y0, uint8_t voulues) {
+void RechercheLieu::commencer(const Monde& monde, float x0, float y0, uint8_t voulues, float dMin, const Lieu* eviter,
+                              int nbEviter) {
+  dMin_ = dMin;
+  eviter_ = eviter;
+  nbEviter_ = nbEviter;
   monde_ = &monde;
   x0_ = x0;
   y0_ = y0;
-  anneau_ = (int32_t)(DISTANCE_MIN / CASE / 1.42f);  // coin de cet anneau : à DISTANCE_MIN
+  anneau_ = (int32_t)(dMin / CASE / 1.42f);  // coin de cet anneau : à dMin
   rang_ = 0;
   voulues_ = manquent_ = voulues;
 }
@@ -29,7 +33,9 @@ bool RechercheLieu::examiner(int32_t i, int32_t j, Axe axe) {
   if (!monde_->route(i, j, axe, r) || r.type == TypeRoute::GRANDE) return false;
   float x, y;
   Monde::point(r, 0.5f, x, y);
-  if (hypotf(x - x0_, y - y0_) < DISTANCE_MIN) return false;
+  if (hypotf(x - x0_, y - y0_) < dMin_) return false;
+  for (int k = 0; k < nbEviter_; k++)
+    if (hypotf(x - eviter_[k].x, y - eviter_[k].y) < ENTRE_CRISTAUX) return false;
   const Region region = monde_->region(x, y);
   if (!(manquent_ >> (int)region & 1)) return false;
   for (int k = 0; k < NB_REGIONS; k++)

@@ -1668,6 +1668,118 @@ void test_caisse_seulement_si_manque() {
   TEST_ASSERT_EQUAL(1, partie.combat().nbCaisses());
 }
 
+// Le volcan : toujours trouvé, au même endroit, loin de la base et des cristaux ; le gros tank chef, les boules de feu ;
+// atteindre le cratère gagne, et une défaite y ramène
+void test_volcan() {
+  static RechercheLieu volcan, autre;
+  int proches = 0, essais = 0;
+  auto chercher = [](RechercheLieu& r) {
+    r.commencer(monde, base.dx, base.dy, TOUTES_LES_REGIONS, DISTANCE_VOLCAN, recherche.lieux(), NB_CRISTAUX);
+    while (!r.premier() && r.avancer()) {
+    }
+    return r.premier();
+  };
+  for (uint32_t g = 1; essais < 20; g++) {
+    monde.initialiser(g * 7919, false, true);
+    placerBase(monde, base);
+    recherche.commencer(monde, base.dx, base.dy);
+    if (!recherche.terminer()) continue;
+    essais++;
+    const Lieu* l = chercher(volcan);
+    if (!l) {
+      proches++;
+      continue;
+    }
+    TEST_ASSERT_TRUE(hypotf(l->x - base.dx, l->y - base.dy) >= DISTANCE_VOLCAN);
+    for (int k = 0; k < NB_CRISTAUX; k++)
+      TEST_ASSERT_TRUE(hypotf(l->x - recherche.lieux()[k].x, l->y - recherche.lieux()[k].y) >= ENTRE_CRISTAUX);
+    if (essais > 3) continue;
+    const Lieu* m = chercher(autre);
+    TEST_ASSERT_EQUAL_FLOAT(l->x, m->x);
+    TEST_ASSERT_EQUAL_FLOAT(l->y, m->y);
+  }
+  TEST_ASSERT_EQUAL(0, proches);
+
+  const Lieu l = *chercher(volcan);
+  Commande c;
+  c.volant = 0.2f;
+  partie.commencer(monde, 3, recherche.lieux(), NB_CRISTAUX, TOUS_LES_CRISTAUX, base);
+  partie.viserVolcan(l);
+  partie.actualiser(DT, c);
+  TEST_ASSERT_TRUE(partie.auVolcan() && !partie.volcanEteint());
+  TEST_ASSERT_EQUAL(MAX_GARDIENS + 1, partie.combat().nbGardiens());
+  TEST_ASSERT_EQUAL_FLOAT(l.x, partie.cristal().x);
+  // Près du cratère : des boules de feu, et le chef est là
+  partie.placer(l.x, l.y + 30, 0);
+  int annonces = 0, chef = 0;
+  for (int k = 0; k < 300 && partie.etat() == Etat::COURSE; k++) {
+    partie.actualiser(DT, Commande());
+    partie.lave().jetsAnnonces([&](float x, float y, float part) {
+      annonces++;
+      TEST_ASSERT_TRUE(part >= 0 && hypotf(x - l.x, y - l.y) > 2 * TAILLE_LAVE);
+    });
+  }
+  TEST_ASSERT_GREATER_THAN(0, annonces);
+  for (int k = 0; k < MAX_ENNEMIS; k++) chef += partie.combat().ennemi(k).actif && partie.combat().ennemi(k).chef;
+  TEST_ASSERT_EQUAL(1, chef);
+  // Défaite : on repart de la base, le volcan reste le but, gardiens et chef revenus
+  partie.repartir();
+  partie.actualiser(DT, c);
+  TEST_ASSERT_TRUE(partie.auVolcan());
+  TEST_ASSERT_EQUAL(MAX_GARDIENS + 1, partie.combat().nbGardiens());
+  TEST_ASSERT_EQUAL(TOUS_LES_CRISTAUX, partie.gagnes());
+  // Le chef en vie, le cratère est fermé (annoncé en arrivant seulement)
+  partie.placer(l.x, l.y, 0);
+  partie.actualiser(DT, c);
+  TEST_ASSERT_TRUE(partie.etat() == Etat::COURSE && !partie.volcanEteint());
+  TEST_ASSERT_TRUE(partie.evenements() & EVT_CRATERE_FERME);
+  partie.actualiser(DT, c);
+  TEST_ASSERT_FALSE(partie.evenements() & EVT_CRATERE_FERME);
+  // Le chef détruit, le cratère s'ouvre
+  partie.combatModifiable().retirerGardiens();
+  partie.placer(l.x, l.y, 0);
+  partie.actualiser(DT, c);
+  TEST_ASSERT_TRUE(partie.etat() == Etat::GAGNEE && partie.volcanEteint());
+  TEST_ASSERT_TRUE(partie.evenements() & EVT_VOLCAN);
+  for (int k = 0; k < 500; k++) partie.actualiser(DT, c);
+  TEST_ASSERT_EQUAL(0, partie.lave().nbBrulantes());
+}
+
+// Le chef encaisse VIES_CHEF obus, la lave ne le brûle pas, une mine lui enlève 3 vies ; il tire en éventail
+void test_chef() {
+  static Combat combat;
+  static Lave lave;
+  static Decor decor;
+  monde.initialiser(7919);
+  const pixelroad::Depart d = monde.depart();
+  decor.commencer(monde, d.x, d.y);
+  lave.commencer(1, d.x, d.y);
+  pixelroad::Voiture j;
+  j.x = d.x;
+  j.y = d.y;
+  combat.commencer(1);
+  combat.ajouterChef(d.x + 30, d.y, d.x + 31, d.y);
+  TEST_ASSERT_EQUAL(1, combat.nbGardiens());
+  TEST_ASSERT_EQUAL(VIES_CHEF, combat.ennemi(0).vies);
+  lave.poser(Lave::caseDe(d.x + 30), Lave::caseDe(d.y), Lave::BRULANTE);
+  combat.actualiser(DT, monde, decor, lave, j, 5, 0, 0, true);
+  TEST_ASSERT_EQUAL(VIES_CHEF, combat.ennemi(0).vies);
+  TEST_ASSERT_TRUE(combat.miner(d.x, d.y));  // une mine ennemie ne le touche pas
+  bool mort = false;
+  int tirs = 0;
+  j.angle = 1.5707963f;  // vers le chef
+  for (int k = 0; k < 3000 && !mort; k++) {
+    j.x = combat.ennemi(0).tank.x - 22;
+    j.y = combat.ennemi(0).tank.y;
+    tirs += combat.tirer(j);
+    combat.actualiser(DT, monde, decor, lave, j, 5, 0, 0, true);
+    mort = combat.evenements() & EVT_CHEF;
+  }
+  TEST_ASSERT_TRUE(mort);
+  TEST_ASSERT_GREATER_OR_EQUAL(VIES_CHEF, tirs);
+  TEST_ASSERT_EQUAL(0, combat.nbGardiens());
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_lieu_du_cristal);
@@ -1718,5 +1830,7 @@ int main() {
   RUN_TEST(test_cactus_ecrase_tuiles);
   RUN_TEST(test_noircir_pixel);
   RUN_TEST(test_caisse_seulement_si_manque);
+  RUN_TEST(test_volcan);
+  RUN_TEST(test_chef);
   return UNITY_END();
 }

@@ -15,7 +15,7 @@ void dessinerLave(uint16_t* image, int largeur, int hauteur, int32_t ox, int32_t
 // Tank centré en (cx, cy), tourné de angle (0 = vers le haut) : chenilles (elles défilent avec
 // distance, en px), caisse et tourelle à la couleur (r, g, b), canon vers l'avant, ombre
 void dessinerTank(uint16_t* image, int largeur, int hauteur, float cx, float cy, float angle, float distance,
-                  const uint8_t* couleur);
+                  const uint8_t* couleur, float echelle = 1);
 
 // Cœur de 7 x 6 px (vie) ; plein ou perdu
 void dessinerCoeur(uint16_t* image, int largeur, int hauteur, int x, int y, bool plein);
@@ -31,6 +31,8 @@ void dessinerPointInterrogation(uint16_t* image, int largeur, int hauteur, int c
 void dessinerBouleDeFeu(uint16_t* image, int largeur, int hauteur, int cx, int cy, float age);
 
 // Cristal de 9 x 11 px centré en (cx, cy), à contour noir ; temps (s) : reflet qui passe et étincelles
+// Le volcan, centré en (cx, cy) : cône sombre, cratère rouge qui bat et fumée ; éteint : cratère gris, sans fumée
+void dessinerVolcan(uint16_t* image, int largeur, int hauteur, int cx, int cy, float temps, bool eteint);
 void dessinerCristal(uint16_t* image, int largeur, int hauteur, int cx, int cy, uint16_t couleur, float temps);
 
 }  // namespace aventure

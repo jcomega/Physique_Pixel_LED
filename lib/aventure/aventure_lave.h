@@ -45,7 +45,14 @@ class Lave {
   void actualiser(float dt, const pixelroad::Monde& monde, float x, float y, float vx, float vy);
 
   // À chaque image tant que le tank est dans le désert : un jet de temps en temps
-  void jaillir(float dt, const pixelroad::Monde& monde, float x, float y, float vx, float vy);
+  // volcan : partout autour du tank, dans la zone gardée aussi, mais pas sur le cratère (les boules de feu)
+  void jaillir(float dt, const pixelroad::Monde& monde, float x, float y, float vx, float vy, bool volcan = false);
+  // Jets annoncés, pas encore allumés : f(x, y, part) au milieu de chacun ; part : 0 à 1 de l'annonce
+  template <class F>
+  void jetsAnnonces(F f) const {
+    for (const auto& jet : jets_)
+      if (jet.actif && !jet.brule) f((jet.i + 0.5f) * TAILLE_LAVE, (jet.j + 0.5f) * TAILLE_LAVE, jet.age / ANNONCE_JET_S);
+  }
   static int32_t caseDe(float v);         // case de lave contenant la coordonnée v
   Etat etat(int32_t i, int32_t j) const;  // RIEN hors de la fenêtre
   bool brule(float x, float y) const { return etat(caseDe(x), caseDe(y)) == BRULANTE; }

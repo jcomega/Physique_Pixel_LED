@@ -39,6 +39,7 @@ void Partie::commencer(const Monde& monde, uint32_t graine, const Lieu* lieux, i
   sorti_ = -1;
   etatCristal_ = EtatCristal::EN_PLACE;
   decor_.murs(base.x, base.y, BASE_DEMI_L, BASE_DEMI_H);
+  volcan_ = volcanEteint_ = false;
   graine_ = graine;
   duree_ = 0;
   retours_ = -1;
@@ -52,6 +53,19 @@ void Partie::commencer(const Monde& monde, uint32_t graine, const Lieu& cristal,
   combat_.retirerGardiens();
   gardiens_[0] = 0xFF;
   activer(0);
+}
+
+void Partie::viserVolcan(const Lieu& volcan) {
+  unique_ = volcan;
+  lieux_ = &unique_;
+  nb_ = 1;
+  volcan_ = true;
+  volcanEteint_ = surCratere_ = false;
+  combat_.retirerGardiens();
+  gardiens_[0] = 0xFF;
+  actif_ = sorti_ = -1;
+  etatCristal_ = EtatCristal::EN_PLACE;
+  choisirLieu();
 }
 
 void Partie::continuer() {
@@ -205,7 +219,7 @@ void Partie::choisirLieu() {
   auto loin = [this](int k) { return hypotf(tank_.x - lieux_[k].x, tank_.y - lieux_[k].y); };
   int meilleur = -1;
   for (int k = 0; k < nb_; k++)
-    if (!(gagnes_ >> (int)lieux_[k].region & 1) && (meilleur < 0 || loin(k) < loin(meilleur))) meilleur = k;
+    if ((volcan_ || !(gagnes_ >> (int)lieux_[k].region & 1)) && (meilleur < 0 || loin(k) < loin(meilleur))) meilleur = k;
   if (meilleur < 0 || meilleur == actif_ || (actif_ >= 0 && loin(meilleur) > loin(actif_) - ECART_LIEUX)) return;
   activer(meilleur);
 }
@@ -222,11 +236,12 @@ void Partie::activer(int k) {
     return;
   }
   if (sorti_ < 0) cristal_ = l;
-  const int nb = nbGardiens_ >= 0 ? nbGardiens_ : gardiensPour(gagnes_);
+  const int nb = volcan_ ? MAX_GARDIENS : nbGardiens_ >= 0 ? nbGardiens_ : gardiensPour(gagnes_);
   for (int g = 0; g < nb; g++) {
     const Point* p = l.parcours.postes[g];
     if (gardiens_[k] >> g & 1) combat_.ajouterGardien(g, p[0].x, p[0].y, p[1].x, p[1].y);
   }
+  if (volcan_) combat_.ajouterChef(l.x - RONDE_CHEF, l.y, l.x + RONDE_CHEF, l.y);
 }
 
 void Partie::placer(float x, float y, float angle) {
@@ -424,15 +439,29 @@ void Partie::actualiser(float dt, const Commande& commande) {
   lave_.actualiser(dt, *monde_, tank_.x, tank_.y, tank_.vx, tank_.vy);
   choisirLieu();
   const float dBase = distanceBase();
-  if (region_ == Region::DESERT && dBase > RAYON_PAIX + JET_MAX)
+  if (volcan_ && distanceCristal() < RAYON_ZONE)  // les boules de feu
+    lave_.jaillir(dt, *monde_, tank_.x, tank_.y, tank_.vx, tank_.vy, true);
+  else if (region_ == Region::DESERT && dBase > RAYON_PAIX + JET_MAX)
     lave_.jaillir(dt, *monde_, tank_.x, tank_.y, tank_.vx, tank_.vy);
+  const bool cratere = volcan_ && distanceCristal() < RAYON_TANK + RAYON_CRATERE;
+  if (cratere && !surCratere_ && combat_.chefVivant()) evenements_ |= EVT_CRATERE_FERME;
+  surCratere_ = cratere;
+  if (cratere && !combat_.chefVivant()) {
+    etat_ = Etat::GAGNEE;
+    volcanEteint_ = true;
+    lave_.eteindre();
+    combat_.retirerGardiens();
+    tank_.vx = tank_.vy = vitesse_ = 0;
+    evenements_ |= EVT_VOLCAN;
+    return;
+  }
   const auto touche = [this](const Lieu& l) { return hypotf(tank_.x - l.x, tank_.y - l.y) < RAYON_TANK + TOUCHE_CRISTAL; };
   if (etatCristal_ == EtatCristal::TOMBE && touche(cristal_)) {
     etatCristal_ = EtatCristal::PORTE;
     cristal_ = lieux_[sorti_];
     horsZone_ = true;
     evenements_ |= EVT_CRISTAL_PRIS;
-  } else if (!cristalPorte() && actif_ >= 0 && enPlace(actif_) && touche(lieux_[actif_])) {
+  } else if (!volcan_ && !cristalPorte() && actif_ >= 0 && enPlace(actif_) && touche(lieux_[actif_])) {
     sorti_ = actif_;
     cristal_ = lieux_[actif_];
     etatCristal_ = EtatCristal::PORTE;

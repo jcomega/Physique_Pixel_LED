@@ -32,6 +32,9 @@
 namespace aventure {
 
 constexpr float INTOUCHABLE_S = 2.5f;
+constexpr float DISTANCE_VOLCAN = 800;  // px de la base au moins
+constexpr float RAYON_CRATERE = 6;      // px, en plus du rayon du tank
+constexpr float RONDE_CHEF = 14;        // px de chaque côté du cratère
 constexpr float PREMIER_ENNEMI_S = 12;        // tranquille après chaque départ de la base
 constexpr float RAYON_GARDE = 125;            // px autour du cristal : seulement ses gardiens
 constexpr float TOUCHE_CRISTAL = 5;           // px, en plus du rayon du tank
@@ -70,7 +73,9 @@ enum Evenement : uint16_t {
   EVT_POSTE = 128,                                                   // un poste de contrôle vient de s'ouvrir
   EVT_EMBUSCADE = 256,
   EVT_ARRETE = 512,                                                   // touché par la police : une vie de moins
-  EVT_ARBRE = 1024                                                   // le joueur vient d'écraser un arbre
+  EVT_ARBRE = 1024,                                                  // le joueur vient d'écraser un arbre
+  EVT_VOLCAN = 2048,                                                 // le cratère est atteint : le monde est sauvé
+  EVT_CRATERE_FERME = 4096                                           // arrivé au cratère, mais le chef est en vie
 };
 
 class Partie {
@@ -82,6 +87,11 @@ class Partie {
   void commencer(const pixelroad::Monde& monde, uint32_t graine, const Lieu& cristal, const Base& base, int nbGardiens = 0);
   // Postes de contrôle, à garder valables aussi (nullptr : aucun). Après commencer()
   void surveiller(Postes* postes) { postes_ = postes; }
+  // Les six cristaux gagnés : le volcan devient le seul lieu (copié), gardé comme un cristal, avec le gros tank chef et les
+  // boules de feu ; atteindre son cratère, le chef détruit, = victoire (GAGNEE + EVT_VOLCAN). Après commencer() ou continuer()
+  void viserVolcan(const Lieu& volcan);
+  bool auVolcan() const { return volcan_; }
+  bool volcanEteint() const { return volcanEteint_; }
   void continuer();  // après GAGNEE
   void repartir();  // de la base
   void actualiser(float dt, const pixelroad::Commande& commande);
@@ -172,6 +182,8 @@ class Partie {
   int nb_ = 0;
   Lieu unique_;             // tests
   uint8_t gagnes_ = 0;
+  bool volcan_ = false, volcanEteint_ = false;
+  bool surCratere_ = false;  // pour ne l'annoncer qu'en arrivant
   int actif_ = -1;          // lieu actif
   int sorti_ = -1;          // celui du cristal porté ou tombé
   bool horsZone_ = false;   // de la lave, avec le cristal

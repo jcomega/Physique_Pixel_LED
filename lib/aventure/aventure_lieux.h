@@ -26,7 +26,9 @@ struct Lieu {
 class RechercheLieu {
  public:
   // voulues : un bit par région, dans l'ordre de pixelroad::Region
-  void commencer(const pixelroad::Monde& monde, float x0, float y0, uint8_t voulues = TOUTES_LES_REGIONS);
+  // dMin : distance au moins à (x0, y0) ; eviter : lieux dont rester à ENTRE_CRISTAUX px (le volcan)
+  void commencer(const pixelroad::Monde& monde, float x0, float y0, uint8_t voulues = TOUTES_LES_REGIONS,
+                 float dMin = DISTANCE_MIN, const Lieu* eviter = nullptr, int nbEviter = 0);
   bool avancer();  // true : il reste à chercher
   bool terminer() {  // cherche jusqu'au bout ; false : il manque un lieu
     while (avancer()) {
@@ -41,6 +43,12 @@ class RechercheLieu {
     for (int k = 0; k < NB_REGIONS; k++) lieux_[k] = lieux[k];
   }
   bool trouve() const { return monde_ && manquent_ == 0; }  // tous
+  // Le premier lieu trouvé, quelle que soit sa région (le volcan) ; nullptr : aucun encore
+  const Lieu* premier() const {
+    for (int k = 0; k < NB_REGIONS; k++)
+      if ((voulues_ & ~manquent_) >> k & 1) return &lieux_[k];
+    return nullptr;
+  }
   uint8_t manquent() const { return manquent_; }
   const Lieu& lieu(pixelroad::Region r = pixelroad::Region::CAMPAGNE) const { return lieux_[(int)r]; }
   const Lieu* lieux() const { return lieux_; }  // un par région, dans l'ordre
@@ -49,7 +57,9 @@ class RechercheLieu {
   bool examiner(int32_t i, int32_t j, pixelroad::Axe axe);
 
   const pixelroad::Monde* monde_ = nullptr;
-  float x0_ = 0, y0_ = 0;
+  float x0_ = 0, y0_ = 0, dMin_ = DISTANCE_MIN;
+  const Lieu* eviter_ = nullptr;
+  int nbEviter_ = 0;
   int32_t anneau_ = 0, rang_ = 0;  // rang_ : case de l'anneau
   uint8_t voulues_ = 0, manquent_ = 0;
   Lieu lieux_[NB_REGIONS];

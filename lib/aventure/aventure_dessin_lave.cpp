@@ -5,6 +5,7 @@
 #include "aventure_dessin_lave.h"
 
 #include <cmath>
+#include <cstdlib>
 
 #include "dessin_carte.h"
 #include "dessin_voiture.h"
@@ -48,20 +49,55 @@ void dessinerLave(uint16_t* image, int L, int H, int32_t ox, int32_t oy, const L
     }
 }
 
-void dessinerTank(uint16_t* image, int L, int H, float cx, float cy, float angle, float distance, const uint8_t* couleur) {
-  constexpr float DL = 6, DW = 4.5f, CONTOUR = 0.7f, OMBRE = 1.6f;  // 12 x 9 px
+void dessinerVolcan(uint16_t* image, int L, int H, int cx, int cy, float temps, bool eteint) {
+  constexpr int R = 19, CRATERE = 7;
+  if (cx < -R - 4 || cy < -R - 4 || cx > L + R + 4 || cy > H + R + 40) return;
+  const float bat = 0.5f + 0.5f * sinf(temps * 4);
+  for (int y = cy - R - 2; y <= cy + R + 2; y++)
+    for (int x = cx - R - 2; x <= cx + R + 2; x++) {
+      if (x < 0 || y < 0 || x >= L || y >= H) continue;
+      const int dx = x - cx, dy = y - cy;
+      const float d = sqrtf((float)(dx * dx + dy * dy));
+      const int grain = ((dx * 7 + dy * 13) ^ (dx * dy)) & 7;  // bord déchiqueté, roches
+      if (d > R + (grain & 3) - 1) continue;
+      uint16_t c;
+      if (d < CRATERE - 2) c = eteint ? rgb565(70, 70, 76) : rgb565(255, 140 + (int)(90 * bat), 30);
+      else if (d < CRATERE) c = eteint ? rgb565(96, 96, 100) : rgb565(220, 60, 20);
+      else if (d < CRATERE + 2) c = rgb565(150, 120, 110);  // lèvre du cratère
+      else {  // pentes : plus claires en haut à gauche, coulées depuis le cratère
+        const int lumiere = dx + dy < 0 ? 22 : 0;
+        c = rgb565(62 + lumiere + grain * 3, 46 + lumiere + grain * 2, 42 + lumiere + grain * 2);
+        if (!eteint && (abs(dx - 2 * dy) < 2 || abs(2 * dx + dy) < 2) && d < R - 4) c = rgb565(230, 80 + grain * 8, 20);
+      }
+      image[y * L + x] = c;
+    }
+  if (eteint) return;
+  for (int k = 0; k < 4; k++) {  // fumée qui monte, de plus en plus claire et large
+    const float t = fmodf(temps * 0.35f + k * 0.25f, 1);
+    const int fx = cx + (int)(8 * t + 2 * sinf(temps * 2 + k)), fy = cy - 4 - (int)(30 * t), r = 2 + (int)(4 * t);
+    for (int y = fy - r; y <= fy + r; y++)
+      for (int x = fx - r; x <= fx + r; x++)
+        if (x >= 0 && y >= 0 && x < L && y < H && (x - fx) * (x - fx) + (y - fy) * (y - fy) <= r * r && ((x + y) & 1))
+          image[y * L + x] = rgb565(80 + (int)(90 * t), 76 + (int)(90 * t), 80 + (int)(90 * t));
+  }
+}
+
+void dessinerTank(uint16_t* image, int L, int H, float cx, float cy, float angle, float distance, const uint8_t* couleur,
+                  float echelle) {
+  constexpr float DL = 6, DW = 4.5f, CONTOUR = 0.7f, OMBRE = 1.6f;  // 12 x 9 px (à l'échelle 1)
   const float fx = sinf(angle), fy = -cosf(angle), rx = -fy, ry = fx;
   const uint16_t contour = rgb565(16, 16, 20), chenille = rgb565(60, 60, 64), maillon = rgb565(120, 120, 124),
                  caisse = teinte(couleur, 0.6f), tourelle = teinte(couleur), reflet = teinte(couleur, 1, 0.45f),
                  canon = rgb565(210, 210, 215);
-  const int x0 = (int)floorf(cx - 10), x1 = (int)ceilf(cx + 10), y0 = (int)floorf(cy - 10), y1 = (int)ceilf(cy + 10);
+  const int x0 = (int)floorf(cx - 10 * echelle), x1 = (int)ceilf(cx + 10 * echelle), y0 = (int)floorf(cy - 10 * echelle),
+            y1 = (int)ceilf(cy + 10 * echelle);
   for (int passe = 0; passe < 2; passe++)  // ombre, puis tank
     for (int py = y0; py <= y1; py++)
       for (int px = x0; px <= x1; px++) {
         if (px < 0 || py < 0 || px >= L || py >= H) continue;
         const float decal = passe == 0 ? OMBRE : 0;
         const float dx = px + 0.5f - cx - decal, dy = py + 0.5f - cy - decal;
-        const float u = dx * fx + dy * fy, s = dx * rx + dy * ry, as = fabsf(s);
+        const float u = (dx * fx + dy * fy) / echelle, s = (dx * rx + dy * ry) / echelle, as = fabsf(s);
         const bool corps = fabsf(u) <= DL + CONTOUR && as <= DW + CONTOUR;
         const bool tube = u > 0 && u <= 8.5f && as <= 0.9f;
         if (!corps && !tube) continue;

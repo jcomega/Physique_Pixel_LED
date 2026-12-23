@@ -986,7 +986,7 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
         autre. Recherche étalée derrière un écran « EXPLORATION... » (estimée à 2 à 5 s sur la carte, plus si le monde
         est écarté). Un seul lieu actif à la fois (murs, lave, gardiens). Chemin cherché de 4 en 4 px (forêt dense).
         Gardiens : 2, 3, 3, 4, 5, 6. Après 3 cristaux, un ennemi de plus. Sauvegarde écrite seulement quand un cristal est
-        gagné : une nouvelle aventure n'efface l'ancienne qu'à ce moment. Les six gagnés : « BRAVO ! » en attendant E.
+        gagné : une nouvelle aventure n'efface l'ancienne qu'à ce moment. Les six gagnés : le volcan (étape E).
       - D. Les dangers des zones, une ou deux zones par essai. Neige et désert ✅ 2026-12-22, essayés sur la table
         (partie finie, voir D bis). Neige : le tank glisse (moins sur les routes), sauf dans la zone du cristal (en glissant aussi dans le
         parcours, le robot perdait 52 fuites sur 200 au lieu de 4). Désert : croix de 5 cases de lave à 34-80 px du
@@ -1019,7 +1019,17 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
         couchés (tronc et feuillage aplati) et ne retiennent plus les obus ; le tank du joueur est ralenti (0,6 s à 30 %)
         avec un son (/sons/arbre.wav, variante B de tools/sons_arbre.py). Ennemis ralentis de même (demandé ensuite), sans son.
         Écran de chargement : « AVENTURE », « CHARGEMENT... » (points animés) et les cristaux.
-      - E. Le volcan et la fin.
+      - E. Le volcan et la fin. Codé le 2026-12-23. Le sixième cristal posé, la flèche
+        mène au volcan, à 800 px de la base au moins (816 dans le monde d'essai) et à 500 px des cristaux, calculé à partir
+        de la graine (rien de plus dans la sauvegarde). Deux murs de lave et 6 gardiens comme pour un cristal, plus un
+        **gros tank chef** au cratère (demandé par l'utilisateur) : 8 vies (barre au-dessus), une mine ou un méga-obus lui
+        en enlève 3, trois obus en éventail, plus lent, la lave ne le brûle pas. Boules de feu : des jets de lave annoncés
+        autour du tank, avec la boule qui tombe. Essayé sur la table le 2026-12-23 : boules de feu et difficulté du chef validées. Le cratère reste fermé tant que le
+        chef est en vie (demandé après l'essai) ; ensuite, cratère atteint = victoire : les six
+        cristaux plongent, « MONDE SAUVE ! », puis accueil. Détruit avant : retour à la base avec les six cristaux, gardiens
+        et chef revenus. La sauvegarde n'est marquée « finie » qu'à la victoire.
+        Essayé et validé sur la table le 2026-12-23. Sur l'accueil, **ESSAI VOLCAN** (le temps des essais, à enlever ensuite) : les six cristaux d'emblée, dans le
+        monde de la partie sauvegardée s'il y en a une, sans rien écrire dans la mémoire.
       - F. Icône, sons, documentation.
     - **Pas prévu** : jouer à deux, personnages, magasins, plusieurs sauvegardes, énigmes du quiz.
 

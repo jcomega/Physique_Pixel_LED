@@ -42,6 +42,7 @@ constexpr uint32_t BUDGET_TUILES_US = 6000;
 constexpr float AVANCE_S = 0.8f;
 constexpr uint32_t PERIODE_JOURNAL_MS = 2000;
 constexpr uint32_t DUREE_PERDU_MS = 2500;
+constexpr uint32_t DUREE_PLONGEON_MS = 3000;  // les cristaux dans le cratère, avant le message
 constexpr uint32_t BUDGET_RECHERCHE_US = 5000, BUDGET_PREPARATION_US = 60000;  // par image : accueil, préparation
 constexpr int RAYON_LUMIERE_POSTE = 30;  // px, la nuit
 constexpr float REGION_STABLE_S = 0.6f, DUREE_NOM_REGION_S = 2.5f;
@@ -151,7 +152,8 @@ void JeuAventure::sirene() {
 // ---------- Déroulement ----------
 void JeuAventure::accueil() {
   sauvegarde_ = chargerAventure();
-  nouvelle_ = false;
+  choix_ = sauvegarde_.aContinuer() ? CONTINUER : NOUVELLE;
+  essai_ = false;
   phase_ = Phase::Attente;
   if (sauvegarde_.aContinuer()) nouveauMonde(sauvegarde_.graine, sauvegarde_.cristaux);
   else nouveauMonde(esp_random(), 0);
@@ -160,6 +162,7 @@ void JeuAventure::accueil() {
 void JeuAventure::nouveauMonde(uint32_t graine, uint8_t cristaux) {
   graine_ = graine;
   cristaux_ = cristaux;
+  volcanLance_ = false;
   monde_.initialiser(graine_, false, true);  // grandes régions
   postes_.vider();
   tuiles_.vider();
@@ -217,7 +220,7 @@ void JeuAventure::commencer(uint8_t pilote) {
     noyau::journal.printf("[aventure] lieux manquants : %02x, autre monde\n", recherche_.manquent());
     if (cristaux_ == 0) return nouveauMonde(esp_random(), 0);
     cristaux_ = 0;  // sauvegarde d'un programme aux règles différentes : ne peut plus continuer
-    return nouveauMonde(esp_random(), 0);
+    return nouveauMonde(esp_random(), essai_ ? aventure::TOUS_LES_CRISTAUX : 0);
   }
   partie_.commencer(monde_, graine_, recherche_.lieux(), aventure::NB_CRISTAUX, cristaux_, aventure::Base(partie_.base()));
   noyau::journal.printf("[aventure] lieux prets apres %lu ms d'attente\n", (unsigned long)(millis() - finPhase_));
@@ -227,12 +230,62 @@ void JeuAventure::commencer(uint8_t pilote) {
                           aventure::nomRegion(k), l.x, l.y, hypotf(l.x - partie_.base().dx, l.y - partie_.base().dy),
                           l.parcours.longueur, partie_.enPlace(k) ? "" : ", gagne");
   }
-  if (cristaux_ != 0) garderLieux();  // sauvegarde d'avant : la prochaine reprise sera rapide
+  if (cristaux_ != 0 && !essai_) garderLieux();  // sauvegarde d'avant : la prochaine reprise sera rapide
   partie_.surveiller(&postes_);
   noyau::journal.printf("[aventure] %d postes de controle\n", postes_.nb());
   phase_ = Phase::Course;
   lancerSons();
   prendre(pilote);
+  if (tousLesCristaux()) allerAuVolcan();
+}
+
+// Le volcan : loin de la base et des cristaux, toujours au même endroit pour un même monde
+bool JeuAventure::chercherVolcan(uint32_t budgetUs) {
+  if (!volcanLance_) {
+    volcanLance_ = true;
+    volcanPartout_ = false;
+    volcan_.commencer(monde_, partie_.base().dx, partie_.base().dy, aventure::TOUTES_LES_REGIONS, aventure::DISTANCE_VOLCAN,
+                      recherche_.lieux(), aventure::NB_CRISTAUX);
+  }
+  const uint32_t t0 = micros();
+  bool epuise = false;
+  while (!volcan_.premier() && micros() - t0 < budgetUs) {
+    if (volcan_.avancer() || volcan_.premier()) continue;
+    if ((epuise = volcanPartout_)) break;
+    volcanPartout_ = true;  // rien aussi loin : plus près
+    volcan_.commencer(monde_, partie_.base().dx, partie_.base().dy);
+  }
+  return epuise || volcan_.premier() != nullptr;
+}
+
+void JeuAventure::allerAuVolcan() {
+  chercherVolcan(UINT32_MAX);
+  if (!volcan_.premier()) {
+    noyau::journal.println("[aventure] pas de place pour le volcan : accueil");
+    return accueil();
+  }
+  const aventure::Lieu& l = *volcan_.premier();
+  partie_.viserVolcan(l);
+  noyau::journal.printf("[aventure] volcan en x %.0f y %.0f, a %.0f px de la base, parcours de %d px\n", l.x, l.y,
+                        hypotf(l.x - partie_.base().dx, l.y - partie_.base().dy), l.parcours.longueur);
+  annonces_.ajouter(partie_.tank().x, partie_.tank().y - 20, "AU VOLCAN !", ORANGE);
+  c_->reseau->texteTous("Direction le volcan ! Suis la flèche jusqu'au cratère.");
+}
+
+void JeuAventure::sauverLeMonde() {
+  phase_ = Phase::Fini;
+  finPhase_ = millis() + DUREE_PLONGEON_MS;
+  c_->audio->arreterVoix(VOIX_MOTEUR);
+  c_->audio->arreterVoix(VOIX_LAVE);
+  noyau::sons::jouer(*c_->audio, sonVictoire_);
+  c_->reseau->texteTous("Monde sauvé ! Valider = accueil");
+  noyau::journal.printf("[aventure] MONDE SAUVE a %.1f s : %d vie(s), %d ennemi(s) detruit(s), %d retour(s) a la base%s\n",
+                        partie_.duree(), partie_.vies(), partie_.combat().detruits(), partie_.retours(), essai_ ? " (essai)" : "");
+  if (essai_) return;
+  sauvegarde_.graine = graine_;
+  sauvegarde_.cristaux = cristaux_;
+  sauvegarde_.finie = true;
+  if (!enregistrerAventure(sauvegarde_)) noyau::journal.println("[aventure] victoire NON ENREGISTREE");
 }
 
 void JeuAventure::gagner() {
@@ -240,7 +293,7 @@ void JeuAventure::gagner() {
   cristaux_ = partie_.gagnes();
   sauvegarde_.graine = graine_;
   sauvegarde_.cristaux = cristaux_;
-  sauvegarde_.finie = cristaux_ == aventure::TOUS_LES_CRISTAUX;
+  sauvegarde_.finie = false;  // seulement une fois le volcan atteint
   const bool ecrite = enregistrerAventure(sauvegarde_);
   garderLieux();
   noyau::journal.printf("[aventure] cristal %s : %d sur 6, %s, sauvegarde %s\n", aventure::nomRegion(region),
@@ -310,18 +363,27 @@ void JeuAventure::evenement(const noyau::Evenement& e) {
     return;
   }
   const bool fleche = e.type == TypeEvenement::Haut || e.type == TypeEvenement::Bas;
-  if (fleche && phase_ == Phase::Attente && sauvegarde_.aContinuer()) nouvelle_ = !nouvelle_;
+  if (fleche && phase_ == Phase::Attente) {
+    const int premier = sauvegarde_.aContinuer() ? CONTINUER : NOUVELLE, nb = ESSAI - premier + 1;
+    choix_ = premier + (choix_ - premier + (e.type == TypeEvenement::Bas ? 1 : nb - 1)) % nb;
+  }
   if ((fleche || e.type == TypeEvenement::Gauche || e.type == TypeEvenement::Droite) && phase_ == Phase::Confirmer)
     phase_ = Phase::Attente;
   if (e.type != TypeEvenement::Valider && e.type != TypeEvenement::Bouton) return;
   const uint8_t j = e.type == TypeEvenement::Valider ? e.joueur : 0;  // BOOT : à l'inclinaison
   switch (phase_) {
     case Phase::Attente:
-      if (nouvelle_) phase_ = Phase::Confirmer;
-      else preparer(j);
+      if (choix_ == ESSAI) {
+        essai_ = true;  // dans le monde de la partie sauvegardée, s'il y en a une
+        nouveauMonde(sauvegarde_.aContinuer() ? sauvegarde_.graine : esp_random(), aventure::TOUS_LES_CRISTAUX);
+        preparer(j);
+      } else if (choix_ == NOUVELLE && sauvegarde_.aContinuer()) {
+        phase_ = Phase::Confirmer;
+      } else {
+        preparer(j);
+      }
       break;
     case Phase::Confirmer:
-      nouvelle_ = false;
       nouveauMonde(esp_random(), 0);
       preparer(j);
       break;
@@ -332,16 +394,15 @@ void JeuAventure::evenement(const noyau::Evenement& e) {
       break;
     case Phase::Perdu: finPhase_ = millis(); break;
     case Phase::Gagne:
-      if (cristaux_ == aventure::TOUS_LES_CRISTAUX) {
-        phase_ = Phase::Fini;
-        break;
-      }
       partie_.continuer();
       phase_ = Phase::Course;
       lancerSons();
       prendre(j);
+      if (tousLesCristaux()) allerAuVolcan();
       break;
-    case Phase::Fini: accueil(); break;
+    case Phase::Fini:  // pas avant la fin du plongeon : on était peut-être en train de tirer
+      if ((int32_t)(millis() - finPhase_) >= 0) accueil();
+      break;
     default: break;
   }
 }
@@ -478,6 +539,12 @@ void JeuAventure::actualiser(uint32_t dtMs) {
         jouerSon(sonCoeur_, VOIX_ARME, 1.0f);
         noyau::journal.printf("[aventure] cristal pris a %.1f s, %d vie(s)\n", partie_.duree(), partie_.vies());
       }
+      if (partie_.auVolcan() && (partie_.combat().evenements() & aventure::EVT_CHEF)) {
+        annonces_.ajouter(v.x, v.y - 12, "CHEF DETRUIT !", ORANGE);
+        noyau::journal.printf("[aventure] %.1f s : chef detruit, %d vie(s)\n", partie_.duree(), partie_.vies());
+      }
+      if (evt & aventure::EVT_CRATERE_FERME) annonces_.ajouter(v.x, v.y - 12, "DETRUIS LE CHEF !", ORANGE);
+      if (evt & aventure::EVT_VOLCAN) sauverLeMonde();
       if (evt & aventure::EVT_ARBRE) jouerSon(sonArbre_, VOIX_EFFET, 1.0f);
       if (evt & aventure::EVT_ARRETE) {
         camera_.secouer();
@@ -523,7 +590,9 @@ void JeuAventure::actualiser(uint32_t dtMs) {
     chercherLieux(BUDGET_RECHERCHE_US);
   } else if (phase_ == Phase::Preparation) {
     if (recherche_.avancer()) chercherLieux(BUDGET_PREPARATION_US);
-    else if (!recherche_.trouve() || !chercherPostes()) commencer(pilote_);
+    else if (!recherche_.trouve()) commencer(pilote_);
+    else if (!chercherPostes() && (!tousLesCristaux() || chercherVolcan(BUDGET_PREPARATION_US)))
+      commencer(pilote_);
   } else if (phase_ == Phase::Pause) {
     if (c_->reseau->connecte(pilote_)) {
       phase_ = Phase::Course;
@@ -533,6 +602,9 @@ void JeuAventure::actualiser(uint32_t dtMs) {
     if ((int32_t)(millis() - finPhase_) >= 0) repartir();
   } else if (phase_ == Phase::Gagne) {
     partie_.actualiser(dt, Commande());  // la lave s'éteint
+    if (tousLesCristaux()) chercherVolcan(BUDGET_RECHERCHE_US);
+  } else if (phase_ == Phase::Fini) {
+    partie_.actualiser(dt, Commande());
   }
   camera_.suivre(partie_.tank(), dt);
   poussiere_.actualiser(dt);
@@ -640,6 +712,9 @@ void JeuAventure::dessiner() {
   postes_.dessiner(image_, L, H, ox, oy);
   poussiere_.dessiner(image_, L, H, ox, oy);
   nuit(ox, oy);
+  if (partie_.auVolcan())
+    aventure::dessinerVolcan(image_, L, H, (int)floorf(partie_.lieu(0).x) - ox, (int)floorf(partie_.lieu(0).y) - oy, temps_,
+                             partie_.volcanEteint());
   aventure::dessinerLave(image_, L, H, ox, oy, partie_.lave(), eau_, millis());  // elle brille dans la nuit
   partie_.combat().dessinerSol(image_, L, H, ox, oy);
   for (int k = 0; k < MAX_POLICE; k++) {
@@ -655,6 +730,11 @@ void JeuAventure::dessiner() {
   if (!partie_.clignote() || (int)(temps_ * 14) % 2)
     aventure::dessinerTank(image_, L, H, v.x - ox, v.y - oy, v.angle, chenilles_, rgbJoueur(j));
   partie_.combat().dessinerTirs(image_, L, H, ox, oy);
+  if (partie_.auVolcan())  // les boules de feu tombent sur les cases annoncées
+    partie_.lave().jetsAnnonces([&](float x, float y, float part) {
+      aventure::dessinerBouleDeFeu(image_, L, H, (int)floorf(x) - ox, (int)floorf(y) - oy - (int)(56 * fmaxf(0, 1 - part)),
+                                   temps_);
+    });
   if (enTour()) dessinerCristaux(ox, oy);
 
   char texte[24];
@@ -675,17 +755,23 @@ void JeuAventure::dessiner() {
   }
   if (phase_ == Phase::Attente) {
     const bool choix = sauvegarde_.aContinuer();
-    cadre(36, 56);
+    cadre(32, 68);
     toile_.setTextSize(2);
-    texteCentre(42, "AVENTURE", ORANGE);
+    texteCentre(38, "AVENTURE", ORANGE);
     toile_.setTextSize(1);
+    int y = choix ? 60 : 66;
+    auto ligne = [&](uint8_t c, const char* nom) {
+      char l[24];
+      snprintf(l, sizeof(l), "%s%s", choix_ == c ? "> " : "", nom);
+      texteCentre(y, l, choix_ == c ? BLANC : GRIS);
+      y += 12;
+    };
     if (choix) {
-      snprintf(texte, sizeof(texte), "%sCONTINUER %d/6", nouvelle_ ? "" : "> ", aventure::nbCristaux(sauvegarde_.cristaux));
-      texteCentre(64, texte, nouvelle_ ? GRIS : BLANC);
-      texteCentre(77, nouvelle_ ? "> NOUVELLE" : "NOUVELLE", nouvelle_ ? BLANC : GRIS);
-    } else {
-      texteCentre(70, "Valider : jouer", GRIS);
+      snprintf(texte, sizeof(texte), "CONTINUER %d/6", aventure::nbCristaux(sauvegarde_.cristaux));
+      ligne(CONTINUER, texte);
     }
+    ligne(NOUVELLE, choix ? "NOUVELLE" : "JOUER");
+    ligne(ESSAI, "ESSAI VOLCAN");
   } else if (phase_ == Phase::Confirmer) {
     cadre(32, 62);
     texteCentre(38, "NOUVELLE AVENTURE ?", ORANGE);
@@ -722,14 +808,9 @@ void JeuAventure::dessiner() {
     snprintf(texte, sizeof(texte), "CRISTAL %d SUR 6", aventure::nbCristaux(cristaux_));
     texteCentre(44, texte, COULEURS_REGION[region]);
     texteCentre(60, aventure::nomAmelioration(region), BLANC);
-    texteCentre(76, "Valider : suite", GRIS);
+    texteCentre(76, tousLesCristaux() ? "Valider : volcan" : "Valider : suite", GRIS);
   } else if (phase_ == Phase::Fini) {
-    cadre(34, 60);
-    toile_.setTextSize(2);
-    texteCentre(40, "BRAVO !", ORANGE);
-    toile_.setTextSize(1);
-    texteCentre(62, "les 6 cristaux !", BLANC);
-    texteCentre(78, "Valider : accueil", GRIS);
+    dessinerFin(ox, oy);
   } else if (partie_.enFuite() && (int)(temps_ * 4) % 2) {
     toile_.setTextSize(2);
     texteCentre(22, "FUIS !", ORANGE);
@@ -749,6 +830,11 @@ void JeuAventure::dessinerCristaux(int32_t ox, int32_t oy) {
   for (int k = 0; k < aventure::NB_CRISTAUX; k++)
     arenecombat::remplirRect(image_, L, H, 2 + 5 * k, 2, 4, 4, cristaux_ >> k & 1 ? COULEURS_REGION[k] : rgb565(70, 70, 70));
   if (phase_ == Phase::Gagne || phase_ == Phase::Fini) return;  // il brille dans le château
+  if (partie_.auVolcan()) {
+    const float dx = partie_.lieu(0).x - ox - L / 2.0f, dy = partie_.lieu(0).y - oy - H / 2.0f;
+    if ((fabsf(dx) >= L / 2 || fabsf(dy) >= H / 2) && phase_ == Phase::Course) toile_.flecheBord(dx, dy, ORANGE);
+    return;
+  }
   auto poser = [&](float x, float y, uint16_t couleur) {
     const int ex = (int)floorf(x) - ox, ey = (int)floorf(y) - oy;
     if (ex > -8 && ex < L + 8 && ey > -8 && ey < H + 8) aventure::dessinerCristal(image_, L, H, ex, ey, couleur, temps_);
@@ -763,6 +849,26 @@ void JeuAventure::dessinerCristaux(int32_t ox, int32_t oy) {
   const float dx = (porte ? partie_.base().dx : l.x) - ox - L / 2.0f, dy = (porte ? partie_.base().dy : l.y) - oy - H / 2.0f;
   const bool visible = fabsf(dx) < L / 2 && fabsf(dy) < H / 2;
   if (!visible && phase_ == Phase::Course) toile_.flecheBord(dx, dy, porte ? teinte(rgbJoueur(pilote_)) : couleur);
+}
+
+void JeuAventure::dessinerFin(int32_t ox, int32_t oy) {
+  const int32_t reste = (int32_t)(finPhase_ - millis());
+  if (reste > 0) {  // en tournant, de plus en plus près du cratère
+    const float part = (float)reste / DUREE_PLONGEON_MS;
+    for (int k = 0; k < aventure::NB_CRISTAUX; k++) {
+      const float a = k * 1.0472f + temps_ * 4, r = 34 * part;
+      aventure::dessinerCristal(image_, L, H, (int)floorf(partie_.lieu(0).x + r * cosf(a)) - ox,
+                                (int)floorf(partie_.lieu(0).y + r * sinf(a)) - oy, COULEURS_REGION[k], temps_);
+    }
+    return;
+  }
+  cadre(6, 44);  // en haut : le volcan éteint reste visible
+  toile_.setTextSize(2);
+  texteCentre(10, "MONDE", ORANGE);
+  texteCentre(30, "SAUVE !", ORANGE);
+  toile_.setTextSize(1);
+  cadre(106, 18);
+  texteCentre(111, "Valider : accueil", BLANC);
 }
 
 // Sous les cœurs : obus en jaune, mines en cyan (comme leurs voyants)

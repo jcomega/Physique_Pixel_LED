@@ -36,6 +36,10 @@ struct Limites {  // du joueur ; augmentées par les cristaux gagnés (aventure_
 };
 constexpr int MAX_ENNEMIS = 12;  // gardiens (MAX_GARDIENS au plus), sentinelle et ennemis qui arrivent
 constexpr int VIES_ENNEMI = 2;
+constexpr int VIES_CHEF = 8;            // le gros tank qui garde le cratère : une mine ou un méga-obus en enlève 3
+constexpr float RAYON_CHEF_EN_PLUS = 3;  // px : plus gros à toucher
+constexpr float ECART_TIRS_CHEF = 0.3f;  // rad : il tire trois obus en éventail
+constexpr float VITESSE_CHEF = 0.7f;     // part de celle des autres
 constexpr uint32_t CHANCE_CHASSEUR = 40;  // % des ennemis
 constexpr int TANKS_EMBUSCADE = 3, VIES_EMBUSCADE = 1;  // arrivent ensemble, détruits d'un seul obus
 constexpr int MINES_PONTS = 4;  // posées près des ponts (miner()), en même temps
@@ -57,7 +61,8 @@ constexpr int TRACE_OBUS = arenecombat::RAYON_TRACE_OBUS, TRACE_MINE = arenecomb
 // Ce qui s'est passé pendant le dernier actualiser()
 enum EvenementCombat : uint16_t {
   EVT_TIR_ENNEMI = 1, EVT_IMPACT = 2, EVT_TOUCHE = 4, EVT_DETRUIT = 8, EVT_MINE = 16, EVT_COUP = 32, EVT_COEUR = 64,
-  EVT_CAISSE = 128, EVT_MEGA = 256, EVT_RAFALE = 512  // un coup de mitraillette
+  EVT_CAISSE = 128, EVT_MEGA = 256, EVT_RAFALE = 512,  // un coup de mitraillette
+  EVT_CHEF = 1024    // le gros tank chef est détruit
 };
 
 // Forcer un arbre freine un tank, joueur ou ennemi
@@ -77,6 +82,7 @@ struct Ennemi {
   bool gardien = false;        // fait sa ronde autour du cristal
   bool alerte = false;         // gardien qui a repéré le joueur
   bool sentinelle = false, fixe = false;  // d'un poste ; fixe : à son poste
+  bool chef = false;           // le gros tank du volcan (un gardien)
   uint8_t numero = 0;          // du gardien, dans son parcours
   uint8_t versRonde = 0;       // prochain bout de sa ronde
   float rx[2] = {}, ry[2] = {};
@@ -100,6 +106,7 @@ class Combat {
   }
   void poursuite(bool active) { poursuite_ = active; }
   void ajouterGardien(int numero, float x0, float y0, float x1, float y1);  // et sa ronde, de (x0, y0) à (x1, y1)
+  void ajouterChef(float x0, float y0, float x1, float y1);  // et sa ronde ; compte comme un gardien
   uint8_t retirerGardiens();  // un bit par gardien encore là
   bool ajouterSentinelle(float x, float y, float angle);  // false : plus de place
   void retirerSentinelle();        // celle qui est à son poste
@@ -112,6 +119,7 @@ class Combat {
     recharger();
   }
   const Limites& limites() const { return limites_; }
+  bool chefVivant() const;
   int nbGardiens() const;
   int nbArrives() const { return nbEnnemis() - nbGardiens() - sentinelle(); }  // ni gardiens ni sentinelle à son poste
   bool manque() const { return obus_ < limites_.obus || mines_ < limites_.mines; }

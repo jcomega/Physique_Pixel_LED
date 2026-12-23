@@ -73,6 +73,7 @@ class JeuAventure : public noyau::Jeu {
   void creerSonVide();
   void sonsDuCombat(uint16_t evenements, bool effetPris);
   void sonsDeLaLave(float dt);
+  void sonDesBoules();
   void nuit(int32_t ox, int32_t oy);  // assombrit le sol, puis phares et lumières des postes
   void sirene();  // de la police, à la place du grondement de la lave (même voix)
   void dessinerMunitions();
@@ -120,7 +121,9 @@ class JeuAventure : public noyau::Jeu {
   telecommande::Poussees levier_;  // une action par poussée du levier
 
   noyau::Son sonMoteur_, sonBrulure_, sonMort_, sonVictoire_, sonCanon_, sonTirEnnemi_, sonImpact_, sonMur_, sonMine_,
-      sonPosee_, sonCoeur_, sonVide_, sonDepannage_, sonCaisse_, sonLave_, sonVapeur_, sonArbre_, sonPerdu_, sonSirene_;
+      sonPosee_, sonCoeur_, sonVide_, sonDepannage_, sonCaisse_, sonLave_, sonVapeur_, sonArbre_, sonPerdu_, sonSirene_, sonBoule_, sonChef_, sonMonde_;
+  uint32_t finBoule_ = 0, finChef_ = 0;
+  float partBoule_ = 1;
   bool sirene_ = false;
   float volumeLave_ = 0;
 

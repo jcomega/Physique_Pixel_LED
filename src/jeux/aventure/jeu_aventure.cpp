@@ -33,6 +33,10 @@ const char* const SON_ARBRE = "/sons/arbre.wav";            // un arbre tombe so
 const char* const SON_VAPEUR = "/sons/vapeur.wav";          // un cœur perdu dans la lave (avec la brûlure)
 const char* const SON_SIRENE = "/sons/sirene.wav";          // police, en ville (comme Pixel Road)
 const char* const SON_PERDU = "/sons/perdu.wav";            // dernière vie perdue
+const char* const SON_BOULE = "/sons/boule_feu.wav";          // volcan : une boule de feu tombe
+const char* const SON_CHEF = "/sons/chef_detruit.wav";
+const char* const SON_MONDE = "/sons/monde_sauve.wav";
+constexpr uint32_t DUREE_BOULE_MS = 1300, DUREE_CHEF_MS = 1800;  // le temps que ces sons gardent leur voix
 constexpr uint8_t VOIX_ARME = 0, VOIX_MOTEUR = 1, VOIX_EFFET = 2, VOIX_LAVE = 3;  // tirs ennemis : VOIX_EFFET
 constexpr float LAVE_AUDIBLE = 64;  // px : grondement de la lave à partir de cette distance
 // Inclinaison : mêmes réglages que Pixel Road
@@ -96,6 +100,9 @@ void JeuAventure::init(noyau::Contexte& contexte) {
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_LAVE, sonLave_);
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_VAPEUR, sonVapeur_);
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_ARBRE, sonArbre_);
+  noyau::sons::charger(*c_->stockage, *c_->arene, SON_BOULE, sonBoule_);
+  noyau::sons::charger(*c_->stockage, *c_->arene, SON_CHEF, sonChef_);
+  noyau::sons::charger(*c_->stockage, *c_->arene, SON_MONDE, sonMonde_);
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_PERDU, sonPerdu_);
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_SIRENE, sonSirene_);
   creerSonVide();
@@ -121,6 +128,18 @@ void JeuAventure::jouerSon(const noyau::Son& son, uint8_t voix, float volume) {
 }
 
 void JeuAventure::fin() { c_->audio->arreter(); }  // les sons viennent de l'arène
+
+// Au volcan, un son à chaque nouvelle boule de feu annoncée
+void JeuAventure::sonDesBoules() {
+  float recente = 1;  // part de l'annonce déjà passée, de la dernière boule
+  partie_.lave().jetsAnnonces([&](float, float, float part) { recente = fminf(recente, part); });
+  const uint32_t t = millis();
+  if (partie_.auVolcan() && recente < partBoule_ && (int32_t)(finChef_ - t) <= 0) {
+    jouerSon(sonBoule_, VOIX_EFFET, 1.0f);
+    finBoule_ = t + DUREE_BOULE_MS;
+  }
+  partBoule_ = recente;
+}
 
 // Grondement de plus en plus fort près de la lave (au carré de la proximité, lissé)
 void JeuAventure::sonsDeLaLave(float dt) {
@@ -277,7 +296,7 @@ void JeuAventure::sauverLeMonde() {
   finPhase_ = millis() + DUREE_PLONGEON_MS;
   c_->audio->arreterVoix(VOIX_MOTEUR);
   c_->audio->arreterVoix(VOIX_LAVE);
-  noyau::sons::jouer(*c_->audio, sonVictoire_);
+  noyau::sons::jouer(*c_->audio, sonMonde_);
   c_->reseau->texteTous("Monde sauvé ! Valider = accueil");
   noyau::journal.printf("[aventure] MONDE SAUVE a %.1f s : %d vie(s), %d ennemi(s) detruit(s), %d retour(s) a la base%s\n",
                         partie_.duree(), partie_.vies(), partie_.combat().detruits(), partie_.retours(), essai_ ? " (essai)" : "");
@@ -443,13 +462,20 @@ void JeuAventure::utiliser(bool canon) {
 void JeuAventure::sonsDuCombat(uint16_t evt, bool effetPris) {
   using namespace aventure;
   if (evt & EVT_RAFALE) jouerSon(sonCanon_, VOIX_ARME, 0.6f);
+  const uint32_t t = millis();
+  const bool siffle = (int32_t)(finBoule_ - t) > 0;  // une boule de feu : les petits bruits se taisent
+  if (evt & EVT_CHEF) {
+    jouerSon(sonChef_, VOIX_EFFET, 1.0f);
+    finChef_ = t + DUREE_CHEF_MS;
+  }
   // Un seul son d'effet à la fois : le plus important
-  if (!effetPris) {
+  if (!effetPris && (int32_t)(finChef_ - t) <= 0) {
     if (evt & EVT_MEGA) jouerSon(sonMine_, VOIX_EFFET, 1.0f);
     else if (evt & EVT_DETRUIT) jouerSon(sonMort_, VOIX_EFFET, 0.9f);
     else if (evt & EVT_MINE) jouerSon(sonMine_, VOIX_EFFET, 1.0f);
     else if (evt & (EVT_COUP | EVT_TOUCHE)) jouerSon(sonImpact_, VOIX_EFFET, evt & EVT_COUP ? 1.0f : 0.8f);
-    else if (evt & EVT_IMPACT) jouerSon(sonMur_, VOIX_EFFET, 0.5f);
+    else if (siffle) {
+    } else if (evt & EVT_IMPACT) jouerSon(sonMur_, VOIX_EFFET, 0.5f);
     else if (evt & EVT_TIR_ENNEMI) jouerSon(sonTirEnnemi_, VOIX_EFFET, 0.5f);
   }
   if (evt & EVT_COEUR) jouerSon(sonCoeur_, VOIX_ARME, 0.8f);
@@ -528,6 +554,7 @@ void JeuAventure::actualiser(uint32_t dtMs) {
         noyau::journal.printf("[aventure] brule a %.1f s : %d vie(s), %d cases de lave\n", partie_.duree(), partie_.vies(),
                       partie_.lave().nbBrulantes());
       }
+      sonDesBoules();
       if (evt & aventure::EVT_DEPART || partie_.etat() != aventure::Etat::ATTENTE)
         sonsDuCombat(partie_.combat().evenements(), evt & aventure::EVT_BRULE);
       sonsDeLaLave(dt);

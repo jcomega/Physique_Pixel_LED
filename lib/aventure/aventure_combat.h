@@ -60,6 +60,9 @@ enum EvenementCombat : uint16_t {
   EVT_CAISSE = 128, EVT_MEGA = 256, EVT_RAFALE = 512  // un coup de mitraillette
 };
 
+// Forcer un arbre freine un tank, joueur ou ennemi
+constexpr float RALENTI_ARBRE_S = 0.6f, ARBRE_RALENTIT = 0.3f;  // durée, part de la vitesse gardée
+
 struct Ennemi {
   pixelroad::Voiture tank;
   bool actif = false;
@@ -68,6 +71,7 @@ struct Ennemi {
   bool vise = false;           // s'arrête et se tourne vers le joueur
   float recharge = 0, mine = 0, brulure = 0, touche = 0;  // touche : clignote après un coup
   float distance = 0;          // chenilles
+  float ralenti = 0;           // s : un arbre vient de tomber sous lui
   bool voleur = false;         // porte une caisse
   bool chasseur = false;       // va chercher les caisses (sans tirer) jusqu'à en avoir une
   bool gardien = false;        // fait sa ronde autour du cristal
@@ -130,6 +134,7 @@ class Combat {
     embuscade_ = TANKS_EMBUSCADE;
     finEmbuscade_ = 1;
   }
+  void freiner(int k);  // l'ennemi k vient d'écraser un arbre
   bool miner(float x, float y);  // une mine ennemie là ; false : MINES_PONTS mines ennemies ou plus déjà posées
   // Patrouilles que les obus et les mines du joueur détruisent (nullptr : aucune). Après commencer()
   void surveiller(pixelroad::Police* police) { police_ = police; }

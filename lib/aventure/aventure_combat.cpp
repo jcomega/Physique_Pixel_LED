@@ -260,6 +260,16 @@ bool Combat::poser(const Voiture& v, Decor& decor, const Lave& lave) {
   return false;
 }
 
+void Combat::freiner(int k) {
+  Ennemi& e = ennemis_[k];
+  if (e.ralenti <= 0) {
+    e.vitesse *= ARBRE_RALENTIT;
+    e.tank.vx *= ARBRE_RALENTIT;
+    e.tank.vy *= ARBRE_RALENTIT;
+  }
+  e.ralenti = RALENTI_ARBRE_S;
+}
+
 bool Combat::miner(float x, float y) {
   int deja = 0;
   Mine* place = nullptr;
@@ -464,7 +474,9 @@ void Combat::conduire(Ennemi& e, float dt, const Monde& monde, Decor& decor, con
   }
   const float voulue = arret || fabsf(ecart) > 0.9f ? 0 : entre(VITESSE_DEBUT, VITESSE_FIN, t) * (brule ? 0.6f : 1) * (e.gardien && !e.alerte ? 0.5f : 1);
   const float dv = 90 * dt;
-  e.vitesse += fmaxf(-dv, fminf(dv, voulue - e.vitesse));
+  e.ralenti = fmaxf(0, e.ralenti - dt);
+  const float gardee = e.ralenti > 0 ? ARBRE_RALENTIT : 1;
+  e.vitesse += fmaxf(-dv, fminf(dv, voulue * gardee - e.vitesse));
   e.tank.vx = e.vitesse * sinf(e.tank.angle);
   e.tank.vy = -e.vitesse * cosf(e.tank.angle);
   const float nx = e.tank.x + e.tank.vx * dt, ny = e.tank.y + e.tank.vy * dt;

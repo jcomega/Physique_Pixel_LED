@@ -1,21 +1,22 @@
 fichier,categorie,duree_s,niveau_db,utilise_par,projet,microsd,source,licence,note
-applause.wav,victoire,4.90,-16,evasion labyrinthe laverush pixelroad plateau,oui,oui,création de l'auteur du projet,libre de droits,applaudissements
+applause.wav,victoire,4.90,-16,aventure evasion labyrinthe laverush pixelroad plateau quiz,oui,oui,création de l'auteur du projet,libre de droits,applaudissements
+arbre.wav,ambiance,1.10,-19,aventure,oui,?,calculé par tools/sons_arbre.py,libre de droits,arbre écrasé : le tronc craque puis l'arbre tombe
 balles.wav,bille,0.12,-23,balles,oui,oui,https://opengameart.org/content/interface-sounds (glass_002),CC0,"rebond, renforcé"
 barriere.wav,choc,0.50,-26,arenecombat,oui,oui,https://opengameart.org/content/sci-fi-sounds (doorClose_002),CC0,barrière qui se ferme
 bille_mur.wav,bille,0.19,-20,labyrinthe,oui,oui,https://opengameart.org/content/interface-sounds (drop_002),CC0,"choc contre un mur, renforcé"
 bille_roule.wav,bille,2.10,-19,labyrinthe,oui,oui,https://opengameart.org/content/bowling-ball-rolling (nofadeout),CC0,"roulement, en boucle de 2,1 s"
 blip01.wav,interface,0.52,-16,,oui,oui,création de l'auteur du projet,libre de droits,bip (jugé trop « buzzer » pour le menu)
-bonus.wav,bonus,0.54,-15,arenecombat laverush plateau,oui,oui,https://opengameart.org/content/interface-sounds (confirmation_002),CC0,bonus ramassé
-brulure.wav,lave,1.10,-20,laverush,oui,?,calculé par tools/sons_lave.py,libre de droits,flamme et grésillement : tank dans la lave
-canon_a.wav,arme,0.90,-16,arenecombat laverush,oui,oui,https://opengameart.org/content/25-cc0-bang-firework-sfx (cannon_01),CC0,tir de canon
-canon_b.wav,arme,0.80,-16,laverush,oui,oui,https://opengameart.org/content/25-cc0-bang-firework-sfx (bang_07),CC0,tir de canon
+bonus.wav,bonus,0.54,-15,arenecombat aventure laverush plateau,oui,oui,https://opengameart.org/content/interface-sounds (confirmation_002),CC0,bonus ramassé
+brulure.wav,lave,1.10,-20,aventure laverush,oui,?,calculé par tools/sons_lave.py,libre de droits,flamme et grésillement : tank dans la lave
+canon_a.wav,arme,0.90,-16,arenecombat aventure laverush,oui,oui,https://opengameart.org/content/25-cc0-bang-firework-sfx (cannon_01),CC0,tir de canon
+canon_b.wav,arme,0.80,-16,aventure laverush,oui,oui,https://opengameart.org/content/25-cc0-bang-firework-sfx (bang_07),CC0,tir de canon
 canon_c.wav,arme,1.30,-26,,oui,oui,https://opengameart.org/content/battle-at-sea (cannon_fire_1),CC0,"tir de canon, plus ample"
 choc.wav,choc,0.69,-37,,oui,oui,https://opengameart.org/content/sci-fi-sounds (impactMetal_001),CC0,tôle ; trop faible sur la table
-coin01.wav,bonus,0.41,-18,laverush pixelroad,oui,oui,création de l'auteur du projet,libre de droits,pièce
+coin01.wav,bonus,0.41,-18,aventure laverush pixelroad,oui,oui,création de l'auteur du projet,libre de droits,pièce
 collision.wav,choc,0.34,-28,arenecombat pixelroad,oui,oui,création de l'auteur du projet,libre de droits,choc de voiture
 correct_answer1.wav,victoire,1.54,-11,,oui,oui,création de l'auteur du projet,libre de droits,bonne réponse
 correct_answer3.wav,victoire,2.45,-13,,oui,oui,création de l'auteur du projet,libre de droits,"bonne réponse, plus longue"
-detruite.wav,explosion,1.98,-22,arenecombat laverush,oui,oui,https://opengameart.org/content/sci-fi-sounds (explosionCrunch_004),CC0,voiture détruite
+detruite.wav,explosion,1.98,-22,arenecombat aventure laverush,oui,oui,https://opengameart.org/content/sci-fi-sounds (explosionCrunch_004),CC0,voiture détruite
 dice1.wav,jeu de plateau,4.12,-22,plateau test,oui,oui,création de l'auteur du projet,libre de droits,lancer de dé
 ennemi.wav,ambiance,0.46,-23,evasion,oui,oui,https://opengameart.org/content/interface-sounds (error_005),CC0,"ennemi ajouté, renforcé"
 heartbeats1.wav,ambiance,8.24,-18,evasion,oui,oui,création de l'auteur du projet,libre de droits,battements de cœur lents
@@ -27,34 +28,34 @@ jingle_nes.wav,victoire,0.59,-19,evasion labyrinthe pixelroad,oui,oui,https://op
 jingle_sax.wav,victoire,0.35,-18,,oui,oui,https://opengameart.org/content/85-short-music-jingles (jingles_SAX08),CC0,"petit air, saxophone"
 jingle_steel.wav,victoire,0.78,-16,,oui,oui,https://opengameart.org/content/85-short-music-jingles (jingles_STEEL08),CC0,"petit air, steel drum"
 laser1.wav,interface,0.42,-11,,oui,oui,création de l'auteur du projet,libre de droits,laser (jugé désagréable pour le menu)
-lave_grondement.wav,lave,3.00,-20,laverush,oui,?,calculé par tools/sons_lave.py,libre de droits,"grondement grave un peu saturé et bulles qui éclatent, boucle de 3 s, plus fort près de la lave"
+lave_grondement.wav,lave,3.00,-20,aventure laverush,oui,?,calculé par tools/sons_lave.py,libre de droits,"grondement grave un peu saturé et bulles qui éclatent, boucle de 3 s, plus fort près de la lave"
 menu_1_bois.wav,interface,0.28,-15,,oui,oui,créé par calcul pour le projet,libre de droits,"marimba, une note"
 menu_2_bois_double.wav,interface,0.35,-12,,oui,oui,créé par calcul pour le projet,libre de droits,"marimba, deux notes"
 menu_3_goutte.wav,interface,0.16,-15,,oui,oui,créé par calcul pour le projet,libre de droits,goutte d'eau
 menu_4_clochette.wav,interface,0.40,-10,,oui,oui,créé par calcul pour le projet,libre de droits,clochette
 menu_5_pop.wav,interface,0.13,-18,,oui,oui,créé par calcul pour le projet,libre de droits,pop rond
 menu_6_clic_bois.wav,interface,0.12,-25,,oui,oui,créé par calcul pour le projet,libre de droits,claquement de bois
-menu_7_harpe.wav,interface,0.35,-12,evasion labyrinthe menu pixelroad reglages,oui,oui,créé par calcul pour le projet,libre de droits,corde pincée (choisi le 2026-12-18)
+menu_7_harpe.wav,interface,0.35,-12,evasion labyrinthe menu pixelroad quiz reglages,oui,oui,créé par calcul pour le projet,libre de droits,corde pincée (choisi le 2026-12-18)
 menu_a.wav,interface,0.14,-27,,oui,oui,https://opengameart.org/content/interface-sounds (toggle_001),CC0,clic ; inaudible sur la table
 menu_b.wav,interface,0.37,-22,labyrinthe,oui,oui,https://opengameart.org/content/interface-sounds (select_003),CC0,sélection
-mine_a.wav,explosion,1.50,-21,arenecombat laverush,oui,oui,https://opengameart.org/content/sci-fi-sounds (explosionCrunch_003),CC0,mine
+mine_a.wav,explosion,1.50,-21,arenecombat aventure laverush,oui,oui,https://opengameart.org/content/sci-fi-sounds (explosionCrunch_003),CC0,mine
 mine_b.wav,explosion,1.80,-24,,oui,oui,https://opengameart.org/content/sci-fi-sounds (lowFrequency_explosion_000),CC0,mine
-mine_posee.wav,arme,0.50,-21,arenecombat laverush,oui,oui,https://opengameart.org/content/sci-fi-sounds (doorClose_000),CC0,mine posée
-moteur.wav,véhicule,0.75,-30,arenecombat laverush pixelroad test,oui,oui,création de l'auteur du projet,libre de droits,"moteur, en boucle"
-mur.wav,choc,0.90,-21,arenecombat laverush,oui,oui,https://opengameart.org/content/battle-at-sea (cannon_hit_wall_no_splash),CC0,obus contre un mur
-perdu.wav,defaite,1.80,-15,laverush,oui,?,calculé par tools/sons_lave.py,libre de droits,"wa-wa-wa-waaa (dent de scie, vibrato) : dernière vie perdue"
+mine_posee.wav,arme,0.50,-21,arenecombat aventure laverush,oui,oui,https://opengameart.org/content/sci-fi-sounds (doorClose_000),CC0,mine posée
+moteur.wav,véhicule,0.75,-30,arenecombat aventure laverush pixelroad test,oui,oui,création de l'auteur du projet,libre de droits,"moteur, en boucle"
+mur.wav,choc,0.90,-21,arenecombat aventure laverush,oui,oui,https://opengameart.org/content/battle-at-sea (cannon_hit_wall_no_splash),CC0,obus contre un mur
+perdu.wav,defaite,1.80,-15,aventure laverush,oui,?,calculé par tools/sons_lave.py,libre de droits,"wa-wa-wa-waaa (dent de scie, vibrato) : dernière vie perdue"
 pion_a.wav,jeu de plateau,0.28,-26,,oui,oui,https://opengameart.org/content/interface-sounds (drop_004),CC0,pion posé ; trop faible sur la table
 pion_b.wav,jeu de plateau,0.29,-21,plateau,oui,oui,https://opengameart.org/content/interface-sounds (confirmation_001),CC0,pion posé
 secousse.wav,interface,,,test,non,non,,,facultatif : sans ce fichier le jeu Test fabrique un bip
-sirene.wav,véhicule,2.00,-16,pixelroad,oui,oui,création de l'auteur du projet,libre de droits,"sirène de police, en boucle"
+sirene.wav,véhicule,2.00,-16,aventure pixelroad,oui,oui,création de l'auteur du projet,libre de droits,"sirène de police, en boucle"
 snoring.wav,ambiance,3.69,-20,evasion,oui,oui,création de l'auteur du projet,libre de droits,ronflement
 temps.wav,bonus,0.38,-22,pixelroad,oui,oui,https://opengameart.org/content/interface-sounds (maximize_006),CC0,bonus de temps
-test.wav,véhicule,0.37,-14,arenecombat laverush pixelroad,oui,oui,création de l'auteur du projet,libre de droits,dépannage
+test.wav,véhicule,0.37,-14,arenecombat aventure laverush pixelroad,oui,oui,création de l'auteur du projet,libre de droits,dépannage
 tic.wav,interface,0.05,-41,,oui,oui,https://opengameart.org/content/interface-sounds (tick_004),CC0,tic ; trop faible sur la table
-touche_a.wav,explosion,0.78,-22,arenecombat laverush,oui,oui,https://opengameart.org/content/sci-fi-sounds (explosionCrunch_000),CC0,obus sur une voiture
+touche_a.wav,explosion,0.78,-22,arenecombat aventure laverush,oui,oui,https://opengameart.org/content/sci-fi-sounds (explosionCrunch_000),CC0,obus sur une voiture
 touche_b.wav,explosion,1.00,-17,,oui,oui,https://opengameart.org/content/battle-at-sea (cannon_hit_cannon_1),CC0,obus sur une voiture
 valider.wav,interface,0.49,-17,menu,oui,oui,https://opengameart.org/content/interface-sounds (confirmation_004),CC0,confirmation
-vapeur.wav,lave,0.82,-13,laverush,oui,?,calculé par tools/sons_lave.py,libre de droits,jet de vapeur puis son qui tombe : cœur perdu dans la lave
+vapeur.wav,lave,0.82,-13,aventure laverush,oui,?,calculé par tools/sons_lave.py,libre de droits,jet de vapeur puis son qui tombe : cœur perdu dans la lave
 vide.wav,arme,0.48,-28,,oui,oui,https://opengameart.org/content/interface-sounds (error_006),CC0,plus de munitions
 bibliotheque/bataille/cannon_fire_1.wav,explosion,3.58,-26,,non,oui,https://opengameart.org/content/battle-at-sea,CC0,
 bibliotheque/bataille/cannon_hit_1.wav,explosion,4.94,-19,,non,oui,https://opengameart.org/content/battle-at-sea,CC0,

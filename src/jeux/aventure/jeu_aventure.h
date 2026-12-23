@@ -19,6 +19,7 @@
 // Image entière préparée en mémoire puis envoyée (pleinEcran()). Mesures sur le port série toutes les 2 s.
 #include "camera.h"
 #include "aventure_chenilles.h"
+#include "aventure_gardes.h"
 #include "aventure_jour.h"
 #include "effets.h"
 #include "jeu.h"
@@ -80,6 +81,9 @@ class JeuAventure : public noyau::Jeu {
   pixelroad::Monde monde_;
   aventure::Partie partie_;
   aventure::RechercheLieu recherche_;
+  aventure::LieuxGardes gardes_;
+  bool lieuxGardes_ = false;  // ceux de ce monde sont déjà dans la mémoire
+  void garderLieux();
   aventure::Postes postes_;  // de contrôle, sur les grandes routes
   pixelroad::Tuiles tuiles_;
   pixelroad::Camera camera_;
@@ -105,7 +109,7 @@ class JeuAventure : public noyau::Jeu {
   telecommande::Poussees levier_;  // une action par poussée du levier
 
   noyau::Son sonMoteur_, sonBrulure_, sonMort_, sonVictoire_, sonCanon_, sonTirEnnemi_, sonImpact_, sonMur_, sonMine_,
-      sonPosee_, sonCoeur_, sonVide_, sonDepannage_, sonCaisse_, sonLave_, sonVapeur_, sonPerdu_, sonSirene_;
+      sonPosee_, sonCoeur_, sonVide_, sonDepannage_, sonCaisse_, sonLave_, sonVapeur_, sonArbre_, sonPerdu_, sonSirene_;
   bool sirene_ = false;
   float volumeLave_ = 0;
 

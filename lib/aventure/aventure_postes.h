@@ -34,6 +34,8 @@ class Postes {
   bool commence() const { return monde_ != nullptr; }
   // Le monde doit rester valable pendant la recherche
   void commencer(const pixelroad::Monde& monde, float xBase, float yBase, const Lieu* lieux, int nbLieux);
+  // Postes déjà placés (gardés avec la sauvegarde), tous refermés : plus rien à chercher
+  void reprendre(const pixelroad::Monde& monde, const Poste* postes, int nb);
   bool avancer();  // un petit bout de la recherche ; false : finie
   int nb() const { return nb_; }
   const Poste& poste(int k) const { return postes_[k]; }

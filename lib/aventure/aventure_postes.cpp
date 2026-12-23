@@ -53,6 +53,18 @@ void Postes::commencer(const Monde& monde, float xBase, float yBase, const Lieu*
   rang_ = 0;
 }
 
+void Postes::reprendre(const Monde& monde, const Poste* postes, int nb) {
+  monde_ = &monde;
+  lieux_ = nullptr;
+  nbLieux_ = 0;
+  nb_ = nb;
+  anneau_ = ANNEAU_POSTES + 1;
+  for (int k = 0; k < nb; k++) {
+    postes_[k] = postes[k];
+    postes_[k].ouvert = false;
+  }
+}
+
 bool Postes::placer(const Route& r, float u) {
   Poste p;
   p.horizontale = r.axe == HORIZONTALE;

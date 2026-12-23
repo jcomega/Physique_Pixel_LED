@@ -741,7 +741,8 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
       seconde selon la poussée, pièce posée encore déplaçable 0,3 s ; flèche du téléphone
       inchangée (25 rangées par seconde).
     - Commandes : ◀ ▶ déplacer, ▼ descendre vite, ▲ ou Valider tourner, dé ou levier vers le
-      haut = chute directe, joystick droit = tourner dans un sens ou l'autre.
+      haut = chute directe, joystick droit = tourner dans un sens ou l'autre. À la télécommande (2026-12-22), le joystick
+      gauche vers le haut ne tourne plus la pièce (▲ : téléphones seulement) : on la tournait en visant.
     - Sons calculés en mémoire au lancement : rien à copier sur la SD, sauf
       `sdcard/jeux/courtcircuit/` pour l'icône.
     - Musiques (2026-12-19, 3 morceaux originaux de 57 à 65 s) : au début de la manche, Rétro
@@ -1011,6 +1012,13 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
         n'est repeint dans les tuiles. Phares du joueur, des ennemis, des gardiens et de la police, lumière aux postes de contrôle,
         allumés peu à peu ; tanks, lave, cristaux et textes gardent leurs couleurs. Coût estimé à 3 ou 4 ms par image, à
         mesurer (journal : « nuit … % … ms »). Pas de fenêtres allumées en ville.
+      - Reprise plus rapide (2026-12-22, codée, à essayer) : les lieux des cristaux, leurs parcours et les postes de
+        contrôle sont gardés avec la sauvegarde (aventure_gardes.h, ~3 Ko en NVS). Avant : ~11 s d'attente après
+        CONTINUER. VERSION_LIEUX à augmenter si le monde ou les lieux changent.
+      - Arbres écrasables (demandé le 2026-12-22, codé, à essayer) : arbres et sapins tombent sous les tanks, restent
+        couchés (tronc et feuillage aplati) et ne retiennent plus les obus ; le tank du joueur est ralenti (0,6 s à 30 %)
+        avec un son (/sons/arbre.wav, variante B de tools/sons_arbre.py). Ennemis ralentis de même (demandé ensuite), sans son.
+        Écran de chargement : « AVENTURE », « CHARGEMENT... » (points animés) et les cristaux.
       - E. Le volcan et la fin.
       - F. Icône, sons, documentation.
     - **Pas prévu** : jouer à deux, personnages, magasins, plusieurs sauvegardes, énigmes du quiz.

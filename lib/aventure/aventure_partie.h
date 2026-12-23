@@ -69,7 +69,8 @@ enum Evenement : uint16_t {
   EVT_RECHARGE = 64,                                                 // vies et munitions, à la base
   EVT_POSTE = 128,                                                   // un poste de contrôle vient de s'ouvrir
   EVT_EMBUSCADE = 256,
-  EVT_ARRETE = 512                                                   // touché par la police : une vie de moins
+  EVT_ARRETE = 512,                                                   // touché par la police : une vie de moins
+  EVT_ARBRE = 1024                                                   // le joueur vient d'écraser un arbre
 };
 
 class Partie {
@@ -120,10 +121,10 @@ class Partie {
   uint16_t evenements() const { return evenements_; }
 
   bool libre(float x, float y) { return decor_.libre(x, y, lave_); }  // le tank tient en (x, y)
-  // Cactus et buissons écrasés pendant le dernier actualiser() : ecrase(x, y, buisson) pour chacun (son centre)
+  // Cactus, arbres et buissons écrasés pendant le dernier actualiser() : ecrase(x, y, type) pour chacun (son centre)
   template <class Ecrase>
   void ecrases(Ecrase ecrase) const {
-    for (int k = 0; k < nbEcrases_; k++) ecrase(ecrasesX_[k], ecrasesY_[k], ecrasesBuisson_[k]);
+    for (int k = 0; k < nbEcrases_; k++) ecrase(ecrasesX_[k], ecrasesY_[k], ecrasesType_[k]);
   }
   // Tests
   void placer(float x, float y, float angle);
@@ -132,7 +133,7 @@ class Partie {
 
  private:
   void perdreVie();
-  void ecraser(float x, float y);
+  bool ecraser(float x, float y);  // true : un arbre vient de tomber
   bool dansZone() const;  // du lieu actif
   void choisirLieu();      // le plus proche
   void suivrePoste();
@@ -189,7 +190,8 @@ class Partie {
   int coupsBarriere_ = 0;
   static constexpr int MAX_ECRASES_IMAGE = 8;
   float ecrasesX_[MAX_ECRASES_IMAGE] = {}, ecrasesY_[MAX_ECRASES_IMAGE] = {};
-  bool ecrasesBuisson_[MAX_ECRASES_IMAGE] = {};
+  pixelroad::TypeObjet ecrasesType_[MAX_ECRASES_IMAGE] = {};
+  float ralenti_ = 0;  // s : un arbre vient de tomber sous le tank du joueur
   int nbEcrases_ = 0;
 };
 

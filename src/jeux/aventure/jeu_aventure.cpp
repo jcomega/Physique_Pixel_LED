@@ -29,6 +29,7 @@ const char* const SON_COEUR = "/sons/bonus.wav";
 const char* const SON_DEPANNAGE = "/sons/test.wav";  // comme Pixel Road
 const char* const SON_CAISSE = "/sons/coin01.wav";
 const char* const SON_LAVE = "/sons/lave_grondement.wav";  // en boucle, plus fort près de la lave
+const char* const SON_ARBRE = "/sons/arbre.wav";            // un arbre tombe sous le tank du joueur
 const char* const SON_VAPEUR = "/sons/vapeur.wav";          // un cœur perdu dans la lave (avec la brûlure)
 const char* const SON_SIRENE = "/sons/sirene.wav";          // police, en ville (comme Pixel Road)
 const char* const SON_PERDU = "/sons/perdu.wav";            // dernière vie perdue
@@ -93,6 +94,7 @@ void JeuAventure::init(noyau::Contexte& contexte) {
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_CAISSE, sonCaisse_);
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_LAVE, sonLave_);
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_VAPEUR, sonVapeur_);
+  noyau::sons::charger(*c_->stockage, *c_->arene, SON_ARBRE, sonArbre_);
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_PERDU, sonPerdu_);
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_SIRENE, sonSirene_);
   creerSonVide();
@@ -166,6 +168,8 @@ void JeuAventure::nouveauMonde(uint32_t graine, uint8_t cristaux) {
   const bool placee = aventure::placerBase(monde_, base);
   partie_.commencer(monde_, graine_, nullptr, 0, cristaux_, base);
   recherche_.commencer(monde_, base.dx, base.dy);
+  lieuxGardes_ = cristaux_ != 0 && chargerLieux(gardes_) && aventure::reprendre(gardes_, monde_, recherche_, postes_);
+  if (lieuxGardes_) noyau::journal.println("[aventure] lieux et postes repris de la sauvegarde");
   noyau::journal.printf("[aventure] monde %lu, %d cristal(aux), base en x %.0f y %.0f%s (%lu ms)\n", (unsigned long)graine_,
                         aventure::nbCristaux(cristaux_), base.x, base.y, placee ? "" : " (faute de place)",
                         (unsigned long)(millis() - t0));
@@ -223,6 +227,7 @@ void JeuAventure::commencer(uint8_t pilote) {
                           aventure::nomRegion(k), l.x, l.y, hypotf(l.x - partie_.base().dx, l.y - partie_.base().dy),
                           l.parcours.longueur, partie_.enPlace(k) ? "" : ", gagne");
   }
+  if (cristaux_ != 0) garderLieux();  // sauvegarde d'avant : la prochaine reprise sera rapide
   partie_.surveiller(&postes_);
   noyau::journal.printf("[aventure] %d postes de controle\n", postes_.nb());
   phase_ = Phase::Course;
@@ -237,8 +242,16 @@ void JeuAventure::gagner() {
   sauvegarde_.cristaux = cristaux_;
   sauvegarde_.finie = cristaux_ == aventure::TOUS_LES_CRISTAUX;
   const bool ecrite = enregistrerAventure(sauvegarde_);
+  garderLieux();
   noyau::journal.printf("[aventure] cristal %s : %d sur 6, %s, sauvegarde %s\n", aventure::nomRegion(region),
                         aventure::nbCristaux(cristaux_), aventure::nomAmelioration(region), ecrite ? "ecrite" : "RATEE");
+}
+
+void JeuAventure::garderLieux() {
+  if (lieuxGardes_) return;
+  aventure::garder(gardes_, graine_, recherche_, postes_);
+  lieuxGardes_ = enregistrerLieux(gardes_);
+  noyau::journal.printf("[aventure] lieux et postes %s\n", lieuxGardes_ ? "gardes" : "NON GARDES");
 }
 
 // Changement de région : son nom s'affiche quand on y reste un peu
@@ -445,7 +458,7 @@ void JeuAventure::actualiser(uint32_t dtMs) {
       traces_.avancer(v, partie_.sol(), dt,
                       [this](float x, float y, pixelroad::GenreTrace g) { tuiles_.marquer(x, y, g); });
       partie_.combatModifiable().traces([this](float x, float y, int r) { tuiles_.noircir(x, y, r); });
-      partie_.ecrases([this](float x, float y, bool buisson) { tuiles_.ecraser(x, y, buisson); });
+      partie_.ecrases([this](float x, float y, TypeObjet type) { tuiles_.ecraser(x, y, type); });
       const uint16_t evt = partie_.evenements();
       if (evt & aventure::EVT_BRULE) {
         camera_.secouer();
@@ -465,6 +478,7 @@ void JeuAventure::actualiser(uint32_t dtMs) {
         jouerSon(sonCoeur_, VOIX_ARME, 1.0f);
         noyau::journal.printf("[aventure] cristal pris a %.1f s, %d vie(s)\n", partie_.duree(), partie_.vies());
       }
+      if (evt & aventure::EVT_ARBRE) jouerSon(sonArbre_, VOIX_EFFET, 1.0f);
       if (evt & aventure::EVT_ARRETE) {
         camera_.secouer();
         annonces_.ajouter(v.x, v.y - 12, "POLICE !", rgb565(110, 170, 255));
@@ -680,11 +694,16 @@ void JeuAventure::dessiner() {
     texteCentre(74, "Valider : oui", GRIS);
     texteCentre(84, "fleche : non", GRIS);
   } else if (phase_ == Phase::Preparation) {
-    cadre(46, 36);
-    texteCentre(52, "EXPLORATION...", ORANGE);
+    cadre(28, 62);
+    toile_.setTextSize(2);
+    texteCentre(34, "AVENTURE", ORANGE);
+    toile_.setTextSize(1);
+    // Les points avancent avec l'heure ; le mot, lui, ne bouge pas
+    snprintf(texte, sizeof(texte), "CHARGEMENT%-3.*s", (int)(millis() / 400 % 4), "...");
+    texteCentre(54, texte, BLANC);
     for (int k = 0; k < aventure::NB_CRISTAUX; k++) {
       const bool trouve = !(recherche_.manquent() >> k & 1);
-      aventure::dessinerCristal(image_, L, H, 29 + 14 * k, 71, trouve ? COULEURS_REGION[k] : GRIS, 0);
+      aventure::dessinerCristal(image_, L, H, 29 + 14 * k, 75, trouve ? COULEURS_REGION[k] : GRIS, 0);
     }
   } else if (phase_ == Phase::Pause) {
     cadre(48, 32);

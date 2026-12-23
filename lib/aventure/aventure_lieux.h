@@ -33,6 +33,13 @@ class RechercheLieu {
     }
     return trouve();
   }
+  // Lieux déjà trouvés (gardés avec la sauvegarde) : plus rien à chercher
+  void reprendre(const pixelroad::Monde& monde, const Lieu* lieux) {
+    monde_ = &monde;
+    voulues_ = TOUTES_LES_REGIONS;
+    manquent_ = 0;
+    for (int k = 0; k < NB_REGIONS; k++) lieux_[k] = lieux[k];
+  }
   bool trouve() const { return monde_ && manquent_ == 0; }  // tous
   uint8_t manquent() const { return manquent_; }
   const Lieu& lieu(pixelroad::Region r = pixelroad::Region::CAMPAGNE) const { return lieux_[(int)r]; }

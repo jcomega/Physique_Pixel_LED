@@ -109,10 +109,10 @@ class Tuiles {
   void marquer(float x, float y, GenreTrace genre);
   // Trace d'explosion de rayon r px autour de (x, y) du monde (noircirPixel), dans les tuiles prêtes
   void noircir(float x, float y, int r);
-  // Cactus (ou buisson, AVENTURE) de centre (x, y) écrasé : peint aplati, et le reste quand sa tuile est repeinte
+  // Cactus (ou buisson, arbre : AVENTURE) de centre (x, y) écrasé : peint aplati, et le reste quand sa tuile est repeinte
   // (les MAX_ECRASES derniers ; vider() les oublie)
-  void ecraser(float x, float y, bool buisson = false);
-  static constexpr int MAX_ECRASES = 64;
+  void ecraser(float x, float y, TypeObjet type = TypeObjet::CACTUS);
+  static constexpr int MAX_ECRASES = 192;
 
   uint32_t nbFinies() const { return nbFinies_; }  // tuiles terminées depuis initialiser()
 
@@ -131,7 +131,7 @@ class Tuiles {
   Tuile* place(int32_t i, int32_t j);  // emplacement pour (i, j) : libre ou hors de la fenêtre
   bool dansFenetre(int32_t i, int32_t j) const;
   void morceau(Tuile& t);              // une étape (quelques lignes de sol ou un morceau de peinture)
-  void peindreEcrase(float x, float y, bool buisson);
+  void peindreEcrase(float x, float y, TypeObjet type);
   void reprendreEcrases(const Tuile& t);
 
   const Monde* monde_ = nullptr;
@@ -144,7 +144,7 @@ class Tuiles {
   int32_t ci_ = 0, cj_ = 0;
   uint32_t nbFinies_ = 0;
   float ecrasesX_[MAX_ECRASES] = {}, ecrasesY_[MAX_ECRASES] = {};
-  bool ecrasesBuisson_[MAX_ECRASES] = {};
+  TypeObjet ecrasesType_[MAX_ECRASES] = {};
   int nbEcrases_ = 0, prochainEcrase_ = 0;
 };
 

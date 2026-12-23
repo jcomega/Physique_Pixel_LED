@@ -8,6 +8,7 @@
 #include <initializer_list>
 #include <queue>
 
+#include "aventure_gardes.h"
 #include "aventure_jour.h"
 #include "nuit.h"
 #include "aventure_chenilles.h"
@@ -850,7 +851,7 @@ void test_buisson_ecrase() {
         lave.commencer(1, o.x, o.y);
         decor.commencer(monde, o.x, o.y);
         int nb = 0;
-        auto compter = [&](float cx, float cy, bool buisson) { nb += buisson && cx == o.x && cy == o.y; };
+        auto compter = [&](float cx, float cy, pixelroad::TypeObjet type) { nb += type == pixelroad::TypeObjet::BUISSON && cx == o.x && cy == o.y; };
         decor.ecraser(o.x + 20, o.y, compter);
         TEST_ASSERT_EQUAL(0, nb);
         decor.ecraser(o.x + 5, o.y, compter);
@@ -860,7 +861,7 @@ void test_buisson_ecrase() {
         tuiles.fenetre(i, j);
         static uint16_t avant[4096], apres[4096];
         std::copy_n(tuiles.exiger(i, j), 4096, avant);
-        tuiles.ecraser(o.x, o.y, true);
+        tuiles.ecraser(o.x, o.y, pixelroad::TypeObjet::BUISSON);
         std::copy_n(tuiles.pixels(i, j), 4096, apres);
         int changes = 0;
         for (int p = 0; p < 4096; p++) {
@@ -869,7 +870,7 @@ void test_buisson_ecrase() {
           TEST_ASSERT_TRUE(abs(p % 64 - lx) <= 5 && abs(p / 64 - ly) <= 5);  // le reste ne bouge pas
         }
         TEST_ASSERT_GREATER_THAN(8, changes);
-        tuiles.ecraser(o.x, o.y, true);  // refaire ne change rien
+        tuiles.ecraser(o.x, o.y, pixelroad::TypeObjet::BUISSON);  // refaire ne change rien
         TEST_ASSERT_EQUAL_HEX16_ARRAY(apres, tuiles.pixels(i, j), 4096);
       }
     }
@@ -941,6 +942,105 @@ void test_jour_et_nuit() {
   eclairerHalo(image, 64, 64, 60, 32, 20, 1);  // coupé par le bord
   TEST_ASSERT_GREATER_THAN(sombre, image[32 * 64 + 60]);
   TEST_ASSERT_EQUAL_HEX16(sombre, image[32 * 64 + 30]);
+}
+
+// Lieux gardés : repris à l'identique, postes refermés ; refusés pour un autre monde ou une autre version
+void test_lieux_gardes() {
+  static Monde autre;
+  static RechercheLieu r, repris;
+  static Postes po, poRepris;
+  static LieuxGardes g;
+  monde.initialiser(4107514405u, false, true);
+  Base b;
+  placerBase(monde, b);
+  r.commencer(monde, b.dx, b.dy);
+  TEST_ASSERT_TRUE(r.terminer());
+  po.commencer(monde, b.dx, b.dy, r.lieux(), NB_CRISTAUX);
+  while (po.avancer()) {
+  }
+  po.ouvrir(0);
+  garder(g, monde.graine(), r, po);
+  poRepris.vider();
+  TEST_ASSERT_TRUE(reprendre(g, monde, repris, poRepris));
+  TEST_ASSERT_TRUE(repris.trouve());
+  TEST_ASSERT_FALSE(repris.avancer());
+  TEST_ASSERT_FALSE(poRepris.avancer());
+  TEST_ASSERT_EQUAL_MEMORY(r.lieux(), repris.lieux(), NB_REGIONS * sizeof(Lieu));
+  TEST_ASSERT_EQUAL(po.nb(), poRepris.nb());
+  TEST_ASSERT_GREATER_THAN(0, po.nb());
+  TEST_ASSERT_EQUAL_FLOAT(po.poste(po.nb() - 1).tx, poRepris.poste(po.nb() - 1).tx);
+  TEST_ASSERT_FALSE(poRepris.poste(0).ouvert);
+  autre.initialiser(7, false, true);
+  TEST_ASSERT_FALSE(reprendre(g, autre, repris, poRepris));
+  g.graine = autre.graine();  // lieux d'un autre monde sous le bon numéro : plus sur leur route
+  TEST_ASSERT_FALSE(reprendre(g, autre, repris, poRepris));
+  g.graine = monde.graine();
+  g.version++;
+  TEST_ASSERT_FALSE(reprendre(g, monde, repris, poRepris));
+}
+
+// Un arbre gêne une place à prendre, pas un tank qui roule : écrasé, les obus passent et il est peint couché ;
+// le joueur est ralenti, avec l'événement pour le son
+void test_arbre_ecrase() {
+  static Decor decor;
+  static Lave lave;
+  static std::vector<uint8_t> mem(pixelroad::Tuiles::tailleMemoire());
+  static pixelroad::Tuiles tuiles;
+  monde.initialiser(7919, false, true);
+  tuiles.initialiser(&monde, mem.data());
+  static pixelroad::Objet objets[pixelroad::MAX_OBJETS];
+  int essais = 0, sapins = 0, arbres = 0;
+  for (int32_t j = -15; j <= 15; j++)
+    for (int32_t i = -15; i <= 15; i++) {
+      const int n = monde.objets(i, j, objets);
+      for (int k = 0; k < n && essais < 40; k++) {
+        const pixelroad::Objet o = objets[k];
+        if (o.type != pixelroad::TypeObjet::ARBRE && o.type != pixelroad::TypeObjet::SAPIN) continue;
+        const int lx = (int)floorf(o.x) - i * 64, ly = (int)floorf(o.y) - j * 64;
+        if (lx < 8 || ly < 8 || lx > 55 || ly > 55 || monde.sol(o.x, o.y) == Sol::EAU) continue;
+        essais++;
+        (o.type == pixelroad::TypeObjet::SAPIN ? sapins : arbres)++;
+        lave.commencer(1, o.x, o.y);
+        decor.commencer(monde, o.x, o.y);
+        TEST_ASSERT_FALSE(decor.libre(o.x, o.y, lave));
+        TEST_ASSERT_TRUE(decor.arreteObus(o.x, o.y, lave));
+        int nb = 0;
+        decor.ecraser(o.x, o.y, [&](float cx, float cy, pixelroad::TypeObjet type) { nb += type == o.type && cx == o.x && cy == o.y; });
+        TEST_ASSERT_EQUAL(1, nb);
+        TEST_ASSERT_FALSE(decor.arreteObus(o.x, o.y, lave));
+        tuiles.fenetre(i, j);
+        static uint16_t avant[4096], apres[4096];
+        tuiles.exiger(i, j);
+        memcpy(avant, tuiles.pixels(i, j), sizeof(avant));
+        tuiles.ecraser(o.x, o.y, o.type);
+        memcpy(apres, tuiles.pixels(i, j), sizeof(apres));
+        TEST_ASSERT_TRUE(memcmp(avant, apres, sizeof(avant)) != 0);
+        tuiles.ecraser(o.x, o.y, o.type);
+        TEST_ASSERT_EQUAL_MEMORY(apres, tuiles.pixels(i, j), sizeof(apres));
+      }
+    }
+  TEST_ASSERT_GREATER_THAN(0, arbres);
+  TEST_ASSERT_GREATER_THAN(0, sapins);
+}
+
+// Un ennemi qui force un arbre est freiné d'un coup, comme le joueur
+void test_ennemi_freine() {
+  debuter(1);
+  Combat& c = const_cast<Combat&>(partie.combat());
+  for (float t = 0; t < 40 && !c.nbEnnemis(); t += 0.1f) {
+    Commande d;
+    d.volant = 1;
+    partie.actualiser(0.1f, d);
+  }
+  int k = 0;
+  while (k < MAX_ENNEMIS && !c.ennemi(k).actif) k++;
+  TEST_ASSERT_LESS_THAN(MAX_ENNEMIS, k);
+  const float avant = c.ennemi(k).vitesse;
+  c.freiner(k);
+  TEST_ASSERT_EQUAL_FLOAT(avant * ARBRE_RALENTIT, c.ennemi(k).vitesse);
+  c.freiner(k);  // pas deux fois de suite
+  TEST_ASSERT_EQUAL_FLOAT(avant * ARBRE_RALENTIT, c.ennemi(k).vitesse);
+  TEST_ASSERT_EQUAL_FLOAT(RALENTI_ARBRE_S, c.ennemi(k).ralenti);
 }
 
 // À la base : jamais d'ennemi dans la zone de paix, même s'il en arrive autour, et le joueur ne perd rien
@@ -1508,7 +1608,7 @@ void test_cactus_ecrase() {
   TEST_ASSERT_TRUE(decor.arreteObus(c.x, c.y, lave));
   int n = 0;
   float ex = 0, ey = 0;
-  auto compter = [&](float x, float y, bool) {
+  auto compter = [&](float x, float y, pixelroad::TypeObjet) {
     n++;
     ex = x;
     ey = y;
@@ -1584,6 +1684,9 @@ int main() {
   RUN_TEST(test_buisson_ecrase);
   RUN_TEST(test_ponts_mines);
   RUN_TEST(test_jour_et_nuit);
+  RUN_TEST(test_lieux_gardes);
+  RUN_TEST(test_arbre_ecrase);
+  RUN_TEST(test_ennemi_freine);
   RUN_TEST(test_grandes_regions);
   RUN_TEST(test_postes_places);
   RUN_TEST(test_poste_ferme);

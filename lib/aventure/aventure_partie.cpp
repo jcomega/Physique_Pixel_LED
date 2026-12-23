@@ -344,6 +344,7 @@ void Partie::pas(const Commande& c) {
   depuisCoup_ += PAS_S;
   depuisContact_ += PAS_S;
   depuisDepannage_ += PAS_S;
+  ralenti_ = fmaxf(0, ralenti_ - PAS_S);
   sol_ = monde_->sol(tank_.x, tank_.y);
   dansLaLave_ = lave_.brule(tank_.x, tank_.y);
   if (dansLaLave_ && depuisBrulure_ >= ameliorations_.brulure) {
@@ -353,7 +354,7 @@ void Partie::pas(const Commande& c) {
     if (etat_ == Etat::FINI) return;
   }
   tank_.angle = fmodf(tank_.angle + c.volant * ROTATION_TANK * PAS_S, 2 * 3.14159265f);
-  const float voulue = c.gaz * vitesseTank(sol_) * ameliorations_.vitesse * (dansLaLave_ ? LAVE_RALENTIT : 1) * (c.gaz < 0 ? RECUL_TANK : 1);
+  const float voulue = c.gaz * vitesseTank(sol_) * ameliorations_.vitesse * (dansLaLave_ ? LAVE_RALENTIT : 1) * (ralenti_ > 0 ? ARBRE_RALENTIT : 1) * (c.gaz < 0 ? RECUL_TANK : 1);
   const float dv = ACCELERATION_TANK * PAS_S;
   vitesse_ += fmaxf(-dv, fminf(dv, voulue - vitesse_));
   const float suit = !glisse_ ? 1 : fminf(1, PAS_S * (estRoute(sol_) ? ADHERENCE_VERGLAS : ADHERENCE_NEIGE));
@@ -382,20 +383,24 @@ void Partie::pas(const Commande& c) {
   tank_.y = ny;
 }
 
-// Cactus et buissons sous le tank (x, y) : écrasés, gardés pour le dessin (ecrases())
-void Partie::ecraser(float x, float y) {
-  decor_.ecraser(x, y, [this](float cx, float cy, bool buisson) {
+// Cactus, arbres et buissons sous le tank (x, y) : écrasés, gardés pour le dessin (ecrases())
+bool Partie::ecraser(float x, float y) {
+  bool arbre = false;
+  decor_.ecraser(x, y, [this, &arbre](float cx, float cy, TypeObjet type) {
+    arbre |= type == TypeObjet::ARBRE || type == TypeObjet::SAPIN;
     if (nbEcrases_ == MAX_ECRASES_IMAGE) return;
-    ecrasesBuisson_[nbEcrases_] = buisson;
+    ecrasesType_[nbEcrases_] = type;
     ecrasesX_[nbEcrases_] = cx;
     ecrasesY_[nbEcrases_++] = cy;
   });
+  return arbre;
 }
 
 void Partie::actualiser(float dt, const Commande& commande) {
   evenements_ = 0;
   nbEcrases_ = 0;
   if (!monde_) return;
+  if (etat_ != Etat::COURSE) ralenti_ = 0;
   if (dt > 0.1f) dt = 0.1f;
   region_ = monde_->region(tank_.x, tank_.y);
   glisse_ = region_ == Region::NEIGE && !dansZone();
@@ -405,7 +410,15 @@ void Partie::actualiser(float dt, const Commande& commande) {
     reste_ -= PAS_S;
   }
   decor_.suivre(tank_.x, tank_.y);
-  ecraser(tank_.x, tank_.y);
+  if (ecraser(tank_.x, tank_.y)) {
+    if (ralenti_ <= 0) {
+      vitesse_ *= ARBRE_RALENTIT;
+      tank_.vx *= ARBRE_RALENTIT;
+      tank_.vy *= ARBRE_RALENTIT;
+    }
+    ralenti_ = RALENTI_ARBRE_S;
+    evenements_ |= EVT_ARBRE;
+  }
   if (etat_ == Etat::GAGNEE) lave_.actualiser(dt, *monde_, tank_.x, tank_.y, 0, 0);
   if (etat_ != Etat::COURSE) return;
   lave_.actualiser(dt, *monde_, tank_.x, tank_.y, tank_.vx, tank_.vy);
@@ -464,7 +477,7 @@ void Partie::actualiser(float dt, const Commande& commande) {
   suivrePolice(dt, calme);
   if (region_ == Region::LACS && !calme) minerPonts();
   for (int k = 0; k < MAX_ENNEMIS; k++)
-    if (combat_.ennemi(k).actif) ecraser(combat_.ennemi(k).tank.x, combat_.ennemi(k).tank.y);
+    if (combat_.ennemi(k).actif && ecraser(combat_.ennemi(k).tank.x, combat_.ennemi(k).tank.y)) combat_.freiner(k);
   if ((combat_.evenements() & EVT_COEUR) && vies_ < ameliorations_.limites.vies) vies_++;
   if (combat_.evenements() & EVT_COUP) {
     depuisCoup_ = 0;

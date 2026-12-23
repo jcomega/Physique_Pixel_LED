@@ -262,7 +262,11 @@ void JeuCourtCircuit::evenement(const noyau::Evenement& e) {
       switch (e.type) {
         case TypeEvenement::Gauche: p.action(Action::GAUCHE); break;
         case TypeEvenement::Droite: p.action(Action::DROITE); break;
-        case TypeEvenement::Haut:
+        case TypeEvenement::Haut: {  // téléphone seulement : à la télécommande, tourner = joystick droit
+          telecommande::Analogique manette;  // (le gauche poussé un peu vers le haut en visant tournait la pièce)
+          if (!c_->entrees->analogique(e.joueur, manette)) p.action(Action::TOURNER);
+          break;
+        }
         case TypeEvenement::Valider: p.action(Action::TOURNER); break;
         case TypeEvenement::De: p.action(Action::LACHER); break;
         default: break;

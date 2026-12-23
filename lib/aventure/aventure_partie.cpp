@@ -1,0 +1,517 @@
+// Optimisé pour la vitesse sur l'ESP32 (le projet est compilé en -Os)
+#if defined(ESP_PLATFORM)
+#pragma GCC optimize("O2")
+#endif
+#include "aventure_partie.h"
+
+#include <cmath>
+#include <initializer_list>
+
+namespace aventure {
+
+using namespace pixelroad;
+
+namespace {
+constexpr float ECART_LIEUX = 40;  // px : un autre lieu devient actif quand il est nettement plus proche
+}
+
+float vitesseTank(Sol sol) {
+  switch (sol) {
+    case Sol::GRANDE_ROUTE: return 54;
+    case Sol::ROUTE:
+    case Sol::PONT: return 52;
+    case Sol::CHEMIN:
+    case Sol::BETON: return 50;
+    case Sol::SABLE:
+    case Sol::NEIGE: return 43;
+    default: return 46;
+  }
+}
+
+void Partie::commencer(const Monde& monde, uint32_t graine, const Lieu* lieux, int nb, uint8_t gagnes, const Base& base) {
+  monde_ = &monde;
+  lieux_ = lieux;
+  postes_ = nullptr;
+  nb_ = nb;
+  gagnes_ = gagnes;
+  nbGardiens_ = -1;
+  base_ = base;
+  sorti_ = -1;
+  etatCristal_ = EtatCristal::EN_PLACE;
+  decor_.murs(base.x, base.y, BASE_DEMI_L, BASE_DEMI_H);
+  volcan_ = volcanEteint_ = false;
+  graine_ = graine;
+  duree_ = 0;
+  retours_ = -1;
+  repartir();
+}
+
+void Partie::commencer(const Monde& monde, uint32_t graine, const Lieu& cristal, const Base& base, int nbGardiens) {
+  unique_ = cristal;
+  commencer(monde, graine, &unique_, 1, 0, base);
+  nbGardiens_ = nbGardiens > MAX_GARDIENS ? MAX_GARDIENS : nbGardiens;
+  combat_.retirerGardiens();
+  gardiens_[0] = 0xFF;
+  activer(0);
+}
+
+void Partie::viserVolcan(const Lieu& volcan) {
+  unique_ = volcan;
+  lieux_ = &unique_;
+  nb_ = 1;
+  volcan_ = true;
+  volcanEteint_ = surCratere_ = false;
+  combat_.retirerGardiens();
+  gardiens_[0] = 0xFF;
+  actif_ = sorti_ = -1;
+  etatCristal_ = EtatCristal::EN_PLACE;
+  choisirLieu();
+}
+
+void Partie::continuer() {
+  if (etat_ != Etat::GAGNEE) return;
+  etat_ = Etat::COURSE;
+  etatCristal_ = EtatCristal::EN_PLACE;
+  depuisDepart_ = 0;
+  combat_.retirerGardiens();  // ceux du cristal gagné
+  combat_.poursuite(false);
+  combat_.zone(0, 0, 0);
+  actif_ = -1;
+  lave_.commencer(graine_ + retours_, tank_.x, tank_.y);
+  choisirLieu();
+}
+
+float Partie::distanceCristal() const { return hypotf(tank_.x - cristal_.x, tank_.y - cristal_.y); }
+float Partie::distanceBase() const { return hypotf(tank_.x - base_.dx, tank_.y - base_.dy); }
+
+void Partie::repartir() {
+  retours_++;
+  if (cristalPorte()) {
+    if (enFuite()) {
+      sorti_ = -1;
+      etatCristal_ = EtatCristal::EN_PLACE;
+    } else {
+      etatCristal_ = EtatCristal::TOMBE;
+      cristal_.x = tank_.x;
+      cristal_.y = tank_.y;
+    }
+  }
+  ameliorations_ = ameliorations(gagnes_);
+  etat_ = Etat::ATTENTE;
+  vies_ = ameliorations_.limites.vies;
+  reste_ = depuisDepart_ = 0;
+  avantEmbuscade_ = PREMIERE_EMBUSCADE_S;
+  depuisBrulure_ = depuisCoup_ = 100;
+  depuisDepannage_ = 100;
+  depannages_ = 0;
+  contactConnu_ = false;
+  dansLaLave_ = false;
+  evenements_ = 0;
+  placer(base_.dx, base_.dy, 3.14159265f);  // dos au château
+  lave_.commencer(graine_ + retours_, tank_.x, tank_.y);
+  combat_.commencer(graine_ + retours_);
+  combat_.paix(base_.dx, base_.dy, RAYON_PAIX);
+  combat_.limites(ameliorations_.limites);
+  police_.commencer(*monde_);
+  combat_.surveiller(&police_);
+  enVille_ = 0;
+  for (auto& x : pontsX_) x = 1e9f;
+  quitterPoste();
+  for (auto& g : gardiens_) g = 0xFF;
+  actif_ = -1;
+  choisirLieu();
+}
+
+void Partie::quitterPoste() {
+  poste_ = -1;
+  coupsBarriere_ = 0;
+  decor_.barriere(0, 0, 0, 0);
+  combat_.retirerSentinelle();
+}
+
+void Partie::minerPonts() {
+  constexpr int COTE = 5, PAS = 16;  // cases autour du tank ; points le long d'une route
+  caseMinee_ = (caseMinee_ + 1) % (COTE * COTE);
+  const int32_t i = (int32_t)floorf(tank_.x / CASE) - COTE / 2 + caseMinee_ % COTE;
+  const int32_t j = (int32_t)floorf(tank_.y / CASE) - COTE / 2 + caseMinee_ / COTE;
+  for (Axe axe : {HORIZONTALE, VERTICALE}) {
+    Route r;
+    if (!monde_->route(i, j, axe, r)) continue;
+    bool avant = false;
+    float ax = 0, ay = 0;
+    for (int n = 0; n <= PAS; n++) {
+      float x, y;
+      Monde::point(r, (float)n / PAS, x, y);
+      const bool pont = monde_->sol(x, y) == Sol::PONT;
+      if (n && pont != avant) {  // une entrée, entre les deux points
+        const float ex = (x + ax) / 2, ey = (y + ay) / 2, d = hypotf(x - ax, y - ay) * (pont ? -1 : 1);
+        const float ux = (x - ax) / d, uy = (y - ay) / d;  // en s'éloignant du pont
+        const float cote = ((n ^ i ^ j) & 1) ? MINE_COTE : -MINE_COTE;
+        const float mx = ex + ux * MINE_AVANT_PONT - uy * cote, my = ey + uy * MINE_AVANT_PONT + ux * cote;
+        const float loin = hypotf(mx - tank_.x, my - tank_.y);
+        bool connu = false;
+        for (int k = 0; k < PONTS_CONNUS; k++) connu |= hypotf(ex - pontsX_[k], ey - pontsY_[k]) < 12;
+        const Sol s = monde_->sol(mx, my);
+        if (!connu && loin > MINE_PONT_MIN && loin < MINE_PONT_MAX && s != Sol::EAU && s != Sol::PONT && combat_.miner(mx, my)) {
+          pontsX_[prochainPont_] = ex;
+          pontsY_[prochainPont_] = ey;
+          prochainPont_ = (prochainPont_ + 1) % PONTS_CONNUS;
+        }
+      }
+      avant = pont;
+      ax = x;
+      ay = y;
+    }
+  }
+}
+
+// En ville, sauf dans la zone du cristal et près de la base ; ailleurs, les patrouilles s'en vont
+void Partie::suivrePolice(float dt, bool calme) {
+  if (region_ == Region::VILLE && !calme) {
+    enVille_ += dt;
+  } else {
+    enVille_ = 0;
+    if (police_.nombre() == 0) return;
+    police_.abandonner();
+  }
+  police_.actualiser(dt, tank_, enVille_ > 0 ? enVille_ + PREMIERE_PATROUILLE_S - POLICE_ARRIVE_S : 0);
+  if (depuisCoup_ < INTOUCHABLE_S || etat_ != Etat::COURSE || !police_.capture(tank_)) return;
+  depuisCoup_ = 0;
+  evenements_ |= EVT_ARRETE;
+  perdreVie();
+}
+
+// Le poste fermé le plus proche : sa barrière et sa sentinelle n'existent que quand le tank approche. Sentinelle
+// détruite : la barrière s'ouvre. Barrière détruite : la sentinelle quitte son poste et poursuit le joueur
+void Partie::suivrePoste() {
+  if (!postes_) return;
+  if (poste_ < 0) {
+    const int k = postes_->proche(tank_.x, tank_.y, POSTE_ACTIF);
+    if (k < 0) return;
+    const Poste& p = postes_->poste(k);
+    if (!combat_.ajouterSentinelle(p.tx, p.ty, atan2f(p.x - p.tx, p.ty - p.y))) return;
+    decor_.barriere(p.x, p.y, p.demiL(), p.demiH());
+    poste_ = k;
+    return;
+  }
+  const Poste& p = postes_->poste(poste_);
+  coupsBarriere_ += combat_.coupsBarriere();
+  const bool cassee = coupsBarriere_ >= VIES_BARRIERE;
+  if (cassee || !combat_.sentinelle()) {
+    if (cassee) {
+      combat_.libererSentinelle();
+      combat_.eclater(p.x, p.y);
+    }
+    postes_->ouvrir(poste_);
+    evenements_ |= EVT_POSTE;
+    quitterPoste();
+  } else if (hypotf(tank_.x - p.x, tank_.y - p.y) > POSTE_OUBLIE) {
+    quitterPoste();
+  }
+}
+
+bool Partie::dansZone() const {
+  return actif_ >= 0 && hypotf(tank_.x - lieux_[actif_].x, tank_.y - lieux_[actif_].y) <= RAYON_ZONE;
+}
+
+void Partie::choisirLieu() {
+  if (cristalPorte() && !horsZone_) return;  // il s'enfuit
+  auto loin = [this](int k) { return hypotf(tank_.x - lieux_[k].x, tank_.y - lieux_[k].y); };
+  int meilleur = -1;
+  for (int k = 0; k < nb_; k++)
+    if ((volcan_ || !(gagnes_ >> (int)lieux_[k].region & 1)) && (meilleur < 0 || loin(k) < loin(meilleur))) meilleur = k;
+  if (meilleur < 0 || meilleur == actif_ || (actif_ >= 0 && loin(meilleur) > loin(actif_) - ECART_LIEUX)) return;
+  activer(meilleur);
+}
+
+void Partie::activer(int k) {
+  if (actif_ >= 0 && actif_ != k) gardiens_[actif_] &= combat_.retirerGardiens();
+  actif_ = k;
+  const Lieu& l = lieux_[k];
+  lave_.garder(l.x, l.y, l.parcours);
+  combat_.zone(l.x, l.y, RAYON_GARDE);
+  combat_.poursuite(k == sorti_);
+  if (k == sorti_) {  // cristal pris : la lave y reste réveillée
+    lave_.eveiller();
+    return;
+  }
+  if (sorti_ < 0) cristal_ = l;
+  const int nb = volcan_ ? MAX_GARDIENS : nbGardiens_ >= 0 ? nbGardiens_ : gardiensPour(gagnes_);
+  for (int g = 0; g < nb; g++) {
+    const Point* p = l.parcours.postes[g];
+    if (gardiens_[k] >> g & 1) combat_.ajouterGardien(g, p[0].x, p[0].y, p[1].x, p[1].y);
+  }
+  if (volcan_) combat_.ajouterChef(l.x - RONDE_CHEF, l.y, l.x + RONDE_CHEF, l.y);
+}
+
+void Partie::placer(float x, float y, float angle) {
+  tank_ = Voiture();
+  tank_.x = x;
+  tank_.y = y;
+  tank_.angle = angle;
+  vitesse_ = 0;
+  sol_ = monde_->sol(x, y);
+  decor_.commencer(*monde_, x, y);
+}
+
+void Partie::perdreVie() {
+  if (--vies_ > 0) return;
+  etat_ = Etat::FINI;
+  evenements_ |= EVT_FIN;
+  tank_.vx = tank_.vy = vitesse_ = 0;
+}
+
+bool Partie::tirer() { return etat_ == Etat::COURSE && combat_.tirer(tank_); }
+bool Partie::poserMine() { return etat_ == Etat::COURSE && combat_.poser(tank_, decor_, lave_); }
+
+bool Partie::memeCote(float x, float y) const {
+  const float dx = x - tank_.x, dy = y - tank_.y, d = hypotf(dx, dy);
+  for (float r = 8; r < d; r += 4)  // le tank peut être au bord de la lave
+    if (lave_.brule(tank_.x + dx * r / d, tank_.y + dy * r / d)) return false;
+  return true;
+}
+
+bool Partie::sur(float x, float y, int marge) {
+  // Dans un parcours : ne fait pas passer un mur
+  if (lave_.mode() == ModeLave::GARDE && dansZone() && !memeCote(x, y)) return false;
+  if (enFuite() && hypotf(x - lieux_[actif_].x, y - lieux_[actif_].y) > RAYON_ZONE - 16) return false;  // pas pour s'enfuir
+  if (poste_ >= 0 && !postes_->poste(poste_).memeCote(tank_.x, tank_.y, x, y)) return false;  // ne fait pas passer la barrière
+  const int32_t ci = Lave::caseDe(x), cj = Lave::caseDe(y);
+  for (int32_t j = -marge; j <= marge; j++)
+    for (int32_t i = -marge; i <= marge; i++)
+      if (lave_.etat(ci + i, cj + j) >= Lave::ANNONCEE) return false;
+  if (!combat_.degage(x, y)) return false;
+  constexpr float D = 4;  // la place de repartir
+  return libre(x, y) && libre(x + D, y) && libre(x - D, y) && libre(x, y + D) && libre(x, y - D);
+}
+
+bool Partie::depanner() {
+  if (etat_ != Etat::COURSE || !contactConnu_ || depuisDepannage_ < DELAI_DEPANNAGE_S) return false;
+  if (depuisContact_ > DEPANNAGE_APRES_CONTACT_S &&
+      hypotf(tank_.x - xContact_, tank_.y - yContact_) >= DEPANNAGE_PRES_DU_CHOC)
+    return false;
+  // Redemandé peu après : plus loin du point précédent à chaque fois
+  const bool encore = depannages_ > 0 && depuisDepannage_ < DEPANNAGE_REPETE_S;
+  const float ecart = encore ? fminf(depannages_ * ECART_DEPANNAGES, ECART_DEPANNAGES_MAX) : 0;
+  auto tropPres = [&](float x, float y) { return ecart > 0 && hypotf(x - xDepannage_, y - yDepannage_) < ecart; };
+  auto poser = [this, encore](float x, float y, float angle) {
+    const float ecart = remainderf(angle - tank_.angle, 2 * 3.14159265f);  // sens de la route le plus proche du sien
+    if (fabsf(ecart) > 1.5707963f) angle += 3.14159265f;
+    placer(x, y, angle);
+    xDepannage_ = x;
+    yDepannage_ = y;
+    depannages_ = encore ? depannages_ + 1 : 1;
+    depuisDepannage_ = 0;
+    contactConnu_ = false;
+  };
+  const int32_t ci = (int32_t)floorf(tank_.x / CASE), cj = (int32_t)floorf(tank_.y / CASE);
+  constexpr int POINTS = 8;  // par route : environ tous les 8 px
+  // Du plus proche au plus loin, par anneaux de 8 px : d'abord le milieu d'une route (pas un pont)
+  auto surRoute = [&](float debut, float fin) {
+    const int32_t rayon = (int32_t)ceilf(fin / CASE);
+    for (float r = debut; r < fin; r += 8)
+      for (int32_t j = cj - rayon; j <= cj + rayon; j++)
+        for (int32_t i = ci - rayon; i <= ci + rayon; i++)
+          for (Axe axe : {HORIZONTALE, VERTICALE}) {
+            Route route;
+            if (!monde_->route(i, j, axe, route)) continue;
+            for (int n = 0; n <= POINTS; n++) {
+              const float u = (float)n / POINTS;
+              float x, y, ax, ay, bx, by;
+              Monde::point(route, u, x, y);
+              const float d = hypotf(x - tank_.x, y - tank_.y);
+              if (d < r || d >= r + 8 || tropPres(x, y)) continue;
+              const Sol s = monde_->sol(x, y);
+              if (!estRoute(s) || s == Sol::PONT || !sur(x, y, MARGE_LAVE_DEPANNAGE)) continue;
+              Monde::point(route, fmaxf(0, u - 0.03f), ax, ay);
+              Monde::point(route, fminf(1, u + 0.03f), bx, by);
+              poser(x, y, atan2f(bx - ax, ay - by));
+              return true;
+            }
+          }
+    return false;
+  };
+  auto partout = [&](float debut, float fin, int marge) {  // n'importe quel endroit sûr
+    for (float r = debut; r < fin; r += 8)
+      for (int k = 0; k < 16; k++) {
+        const float a = k * 3.14159265f / 8, x = tank_.x + r * sinf(a), y = tank_.y - r * cosf(a);
+        if (tropPres(x, y) || !sur(x, y, marge)) continue;
+        poser(x, y, a);
+        return true;
+      }
+    return false;
+  };
+  return surRoute(DEPANNAGE_MIN, DEPANNAGE_MAX) || partout(DEPANNAGE_MIN, DEPANNAGE_MAX, MARGE_LAVE_DEPANNAGE) ||
+         surRoute(DEPANNAGE_MAX, DEPANNAGE_LOIN) || partout(DEPANNAGE_MAX, DEPANNAGE_LOIN, MARGE_LAVE_DEPANNAGE) ||
+         partout(DEPANNAGE_MIN, DEPANNAGE_LOIN, 1);
+}
+
+void Partie::pas(const Commande& c) {
+  if (etat_ == Etat::FINI || etat_ == Etat::GAGNEE) return;
+  if (etat_ == Etat::ATTENTE) {
+    if (fabsf(c.gaz) <= 0.1f && fabsf(c.volant) <= 0.1f) return;
+    etat_ = Etat::COURSE;
+    evenements_ |= EVT_DEPART;
+  }
+  duree_ += PAS_S;
+  depuisDepart_ += PAS_S;
+  depuisBrulure_ += PAS_S;
+  depuisCoup_ += PAS_S;
+  depuisContact_ += PAS_S;
+  depuisDepannage_ += PAS_S;
+  ralenti_ = fmaxf(0, ralenti_ - PAS_S);
+  sol_ = monde_->sol(tank_.x, tank_.y);
+  dansLaLave_ = lave_.brule(tank_.x, tank_.y);
+  if (dansLaLave_ && depuisBrulure_ >= ameliorations_.brulure) {
+    depuisBrulure_ = 0;
+    evenements_ |= EVT_BRULE;
+    perdreVie();
+    if (etat_ == Etat::FINI) return;
+  }
+  tank_.angle = fmodf(tank_.angle + c.volant * ROTATION_TANK * PAS_S, 2 * 3.14159265f);
+  const float voulue = c.gaz * vitesseTank(sol_) * ameliorations_.vitesse * (dansLaLave_ ? LAVE_RALENTIT : 1) * (ralenti_ > 0 ? ARBRE_RALENTIT : 1) * (c.gaz < 0 ? RECUL_TANK : 1);
+  const float dv = ACCELERATION_TANK * PAS_S;
+  vitesse_ += fmaxf(-dv, fminf(dv, voulue - vitesse_));
+  const float suit = !glisse_ ? 1 : fminf(1, PAS_S * (estRoute(sol_) ? ADHERENCE_VERGLAS : ADHERENCE_NEIGE));
+  tank_.vx += (vitesse_ * sinf(tank_.angle) - tank_.vx) * suit;
+  tank_.vy += (-vitesse_ * cosf(tank_.angle) - tank_.vy) * suit;
+  if (tank_.vx * tank_.vx + tank_.vy * tank_.vy < 0.25f) return;
+  float nx = tank_.x + tank_.vx * PAS_S, ny = tank_.y + tank_.vy * PAS_S;
+  auto passe = [this](float x, float y) { return !combat_.gene(tank_.x, tank_.y, x, y) && decor_.libre(x, y, lave_, true); };
+  if (!passe(nx, ny)) {  // glisse le long de l'obstacle, en x ou en y
+    xContact_ = tank_.x;
+    yContact_ = tank_.y;
+    depuisContact_ = 0;
+    contactConnu_ = true;
+    if (passe(nx, tank_.y)) {
+      ny = tank_.y;
+      tank_.vy = 0;
+    } else if (passe(tank_.x, ny)) {
+      nx = tank_.x;
+      tank_.vx = 0;
+    } else {
+      tank_.vx = tank_.vy = vitesse_ = 0;
+      return;
+    }
+  }
+  tank_.x = nx;
+  tank_.y = ny;
+}
+
+// Cactus, arbres et buissons sous le tank (x, y) : écrasés, gardés pour le dessin (ecrases())
+bool Partie::ecraser(float x, float y) {
+  bool arbre = false;
+  decor_.ecraser(x, y, [this, &arbre](float cx, float cy, TypeObjet type) {
+    arbre |= type == TypeObjet::ARBRE || type == TypeObjet::SAPIN;
+    if (nbEcrases_ == MAX_ECRASES_IMAGE) return;
+    ecrasesType_[nbEcrases_] = type;
+    ecrasesX_[nbEcrases_] = cx;
+    ecrasesY_[nbEcrases_++] = cy;
+  });
+  return arbre;
+}
+
+void Partie::actualiser(float dt, const Commande& commande) {
+  evenements_ = 0;
+  nbEcrases_ = 0;
+  if (!monde_) return;
+  if (etat_ != Etat::COURSE) ralenti_ = 0;
+  if (dt > 0.1f) dt = 0.1f;
+  region_ = monde_->region(tank_.x, tank_.y);
+  glisse_ = region_ == Region::NEIGE && !dansZone();
+  reste_ += dt;
+  while (reste_ >= PAS_S) {
+    pas(commande);
+    reste_ -= PAS_S;
+  }
+  decor_.suivre(tank_.x, tank_.y);
+  if (ecraser(tank_.x, tank_.y)) {
+    if (ralenti_ <= 0) {
+      vitesse_ *= ARBRE_RALENTIT;
+      tank_.vx *= ARBRE_RALENTIT;
+      tank_.vy *= ARBRE_RALENTIT;
+    }
+    ralenti_ = RALENTI_ARBRE_S;
+    evenements_ |= EVT_ARBRE;
+  }
+  if (etat_ == Etat::GAGNEE) lave_.actualiser(dt, *monde_, tank_.x, tank_.y, 0, 0);
+  if (etat_ != Etat::COURSE) return;
+  lave_.actualiser(dt, *monde_, tank_.x, tank_.y, tank_.vx, tank_.vy);
+  choisirLieu();
+  const float dBase = distanceBase();
+  if (volcan_ && distanceCristal() < RAYON_ZONE)  // les boules de feu
+    lave_.jaillir(dt, *monde_, tank_.x, tank_.y, tank_.vx, tank_.vy, true);
+  else if (region_ == Region::DESERT && dBase > RAYON_PAIX + JET_MAX)
+    lave_.jaillir(dt, *monde_, tank_.x, tank_.y, tank_.vx, tank_.vy);
+  const bool cratere = volcan_ && distanceCristal() < RAYON_TANK + RAYON_CRATERE;
+  if (cratere && !surCratere_ && combat_.chefVivant()) evenements_ |= EVT_CRATERE_FERME;
+  surCratere_ = cratere;
+  if (cratere && !combat_.chefVivant()) {
+    etat_ = Etat::GAGNEE;
+    volcanEteint_ = true;
+    lave_.eteindre();
+    combat_.retirerGardiens();
+    tank_.vx = tank_.vy = vitesse_ = 0;
+    evenements_ |= EVT_VOLCAN;
+    return;
+  }
+  const auto touche = [this](const Lieu& l) { return hypotf(tank_.x - l.x, tank_.y - l.y) < RAYON_TANK + TOUCHE_CRISTAL; };
+  if (etatCristal_ == EtatCristal::TOMBE && touche(cristal_)) {
+    etatCristal_ = EtatCristal::PORTE;
+    cristal_ = lieux_[sorti_];
+    horsZone_ = true;
+    evenements_ |= EVT_CRISTAL_PRIS;
+  } else if (!volcan_ && !cristalPorte() && actif_ >= 0 && enPlace(actif_) && touche(lieux_[actif_])) {
+    sorti_ = actif_;
+    cristal_ = lieux_[actif_];
+    etatCristal_ = EtatCristal::PORTE;
+    horsZone_ = false;
+    lave_.eveiller();
+    combat_.poursuite(true);
+    evenements_ |= EVT_CRISTAL_PRIS;
+  } else if (cristalPorte() && !horsZone_ && !dansZone()) {  // la lave reste réveillée derrière lui
+    horsZone_ = true;
+    evenements_ |= EVT_SORTI;
+  }
+  if (dBase < RAYON_DEPOT) {
+    if (cristalPorte()) {
+      etatCristal_ = EtatCristal::DEPOSE;
+      etat_ = Etat::GAGNEE;
+      gagnes_ |= 1 << (int)cristal_.region;
+      sorti_ = -1;
+      ameliorations_ = ameliorations(gagnes_);
+      combat_.limites(ameliorations_.limites);
+      vies_ = 0;  // rechargées juste après
+      lave_.eteindre();
+      tank_.vx = tank_.vy = vitesse_ = 0;
+      evenements_ |= EVT_CRISTAL_GAGNE;
+    }
+    if (vies_ < ameliorations_.limites.vies || combat_.manque()) {
+      vies_ = ameliorations_.limites.vies;
+      combat_.recharger();
+      evenements_ |= EVT_RECHARGE;
+    }
+    if (etat_ == Etat::GAGNEE) return;
+  }
+  const bool paix = dBase < RAYON_PAIX;
+  const bool calme = paix || dansZone() || depuisDepart_ < PREMIER_ENNEMI_S;
+  const int ennemis = calme ? 0 : 1 + cristalPorte() + (nbCristaux(gagnes_) >= 3);  // porté : on veut le lui reprendre
+  if (region_ == Region::FORET && !calme && (avantEmbuscade_ -= dt) <= 0 && combat_.nbArrives() <= 1) {
+    avantEmbuscade_ = ENTRE_EMBUSCADES_S;
+    combat_.embuscade();
+    evenements_ |= EVT_EMBUSCADE;
+  }
+  combat_.actualiser(dt, *monde_, decor_, lave_, tank_, vies_, ennemis, 0, paix || depuisCoup_ < INTOUCHABLE_S);
+  suivrePoste();
+  suivrePolice(dt, calme);
+  if (region_ == Region::LACS && !calme) minerPonts();
+  for (int k = 0; k < MAX_ENNEMIS; k++)
+    if (combat_.ennemi(k).actif && ecraser(combat_.ennemi(k).tank.x, combat_.ennemi(k).tank.y)) combat_.freiner(k);
+  if ((combat_.evenements() & EVT_COEUR) && vies_ < ameliorations_.limites.vies) vies_++;
+  if (combat_.evenements() & EVT_COUP) {
+    depuisCoup_ = 0;
+    perdreVie();
+  }
+}
+
+}  // namespace aventure

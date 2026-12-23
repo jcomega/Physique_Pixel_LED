@@ -195,6 +195,11 @@ reprennent après.
 | `lave_grondement.wav` | 3,0 s | LAVE RUSH : grondement de la lave en boucle (voix 3), plus fort près de la lave |
 | `brulure.wav`, `vapeur.wav` | 1,1 s, 0,8 s | LAVE RUSH : cœur perdu dans la lave (voix 2 et 0) |
 | `perdu.wav` | 1,8 s | LAVE RUSH : fin du tour (dernière vie perdue) |
+| `arbre.wav` | 1,1 s | AVENTURE : un arbre tombe sous le tank du joueur |
+| `boule_feu.wav`, `chef_detruit.wav` | 1,6 s, 2,0 s | AVENTURE, au volcan : boule de feu qui tombe, tank chef détruit (voix 2) |
+| `monde_sauve.wav` | 3,6 s | AVENTURE : victoire au volcan |
+
+AVENTURE reprend aussi les sons de LAVE RUSH (lave, moteur, armes, caisses) et la sirène de Pixel Road.
 
 **Base de données des sons** : `sdcard/sons/catalogue.csv` (s'ouvre dans un tableur) : catégorie, durée,
 niveau sur petit haut-parleur, jeux qui l'utilisent, présence dans le projet et sur la microSD, source,
@@ -741,7 +746,8 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
       seconde selon la poussée, pièce posée encore déplaçable 0,3 s ; flèche du téléphone
       inchangée (25 rangées par seconde).
     - Commandes : ◀ ▶ déplacer, ▼ descendre vite, ▲ ou Valider tourner, dé ou levier vers le
-      haut = chute directe, joystick droit = tourner dans un sens ou l'autre.
+      haut = chute directe, joystick droit = tourner dans un sens ou l'autre. À la télécommande (2026-12-22), le joystick
+      gauche vers le haut ne tourne plus la pièce (▲ : téléphones seulement) : on la tournait en visant.
     - Sons calculés en mémoire au lancement : rien à copier sur la SD, sauf
       `sdcard/jeux/courtcircuit/` pour l'icône.
     - Musiques (2026-12-19, 3 morceaux originaux de 57 à 65 s) : au début de la manche, Rétro
@@ -902,6 +908,137 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
       questions déjà posées (casse, accents et ponctuation ignorés). Fin de partie : Valider = retour à l'accueil.
     - Idées suivantes : sujets tirés au hasard par la table (les questions suivent toujours les mêmes modèles :
       double de, moitié de, multiplié par) ; indice de transcription avec la réponse attendue (écarté pour l'instant).
+18. **AVENTURE** (idée retenue et plan validé le 2026-12-22) : explorer un monde en tank et sauver ce monde
+    d'un volcan. Nouveau jeu fait à partir d'une copie de LAVE RUSH, qui reste tel quel (record et difficulté).
+    - **Histoire** : un volcan menace le monde. Un cristal est caché dans chacune des six zones (campagne,
+      forêt, ville, lacs, désert, neige). Les six réunis éteignent le volcan.
+    - **Règles** :
+      - Un seul tank, une seule aventure à la fois ; conduit par le joueur qui a appuyé sur Valider. Mêmes
+        commandes que LAVE RUSH, 5 vies. Pas de chrono ni de score.
+      - Zones dans l'ordre qu'on veut. Flèche au bord de l'écran vers le cristal manquant le plus proche, à la
+        couleur de sa zone ; nom de la zone affiché en y entrant ; six points en haut = cristaux trouvés.
+      - **Mission** (décidée le 2026-12-22, après l'essai de l'étape B) : partir de sa base, un petit château au départ,
+        atteindre le cristal (difficile), puis le ramener à la base, où il est gagné et s'allume dans un des six
+        emplacements. À la base : pas d'ennemi, tank intouchable, vies et munitions rechargées.
+      - Zone du cristal : 200 px de large au moins, dans un seul biome (un biome différent par cristal). Un petit
+        parcours entre deux murs de lave aux ouvertures décalées mène au cristal, gardé par 2 à 6 tanks gardiens (2 au
+        premier cristal, de plus en plus ensuite) : ils patrouillent, attaquent quand on approche, retournent à
+        leur poste ; détruits, ils ne reviennent pas avant un retour à la base. Couleur à eux. Pas d'autre ennemi
+        dans la zone.
+      - Prendre le cristal réveille la lave et les gardiens encore vivants : il faut s'enfuir.
+      - Plus de vies : retour à la base, 5 vies, cristaux gagnés gardés. Un cristal porté tombe là où le tank a été
+        détruit (à aller rechercher) ; dans la zone de lave, il revient à sa place.
+      - Ailleurs, pas de lave (sauf le désert). Tanks ennemis et caisses comme dans LAVE RUSH, mais le nombre
+        d'ennemis dépend de la zone et des cristaux gagnés (4 au plus), plus du temps qui passe.
+      - Les six cristaux gagnés, la flèche mène au volcan : traverser sa lave et atteindre le cratère = victoire.
+    - **Zones** (valeurs de départ, à régler en jouant) :
+
+      | Zone | Danger | Son cristal améliore le tank |
+      |---|---|---|
+      | Campagne | aucun en plus : on apprend | une vie de plus (6) |
+      | Forêt | embuscade : 3 tanks arrivent ensemble | 2 obus de plus |
+      | Ville | plus de tanks | obus qui reviennent plus vite |
+      | Lacs | mines ennemies près des ponts | 2 mines de plus |
+      | Désert | la lave jaillit au hasard, comme dans LAVE RUSH | la lave brûle moins vite |
+      | Neige | le tank glisse | tank plus rapide |
+
+    - **Sauvegarde** : une seule, dans la NVS (espace « aventure ») : graine du monde, cristaux gagnés,
+      aventure finie ou non. Écrite seulement quand un cristal est gagné et à la victoire. Accueil : CONTINUER (si une
+      aventure est en cours) ou NOUVELLE AVENTURE (demande confirmation, elle efface l'autre).
+    - **Mesuré avant d'écrire ce plan** (simulation sur le Mac, 200 mondes) : les six zones existent à moins de
+      2000 px du départ dans tous les mondes ; plus de 99 % de la terre ferme est reliée au départ
+      (20 mondes, sans compter le décor). Mais la zone la plus proche de chaque type est souvent
+      à 260-540 px, soit 5 à 10 s de route : trop court pour une aventure. Les cristaux seront donc placés
+      à 500 px au moins du départ et à 500 px au moins les uns des autres (vérifié en simulation).
+    - **Technique** :
+      - `src/jeux/laverush/` copié en `src/jeux/aventure/`, `lib/laverush/` en `lib/aventure/` (namespace aventure),
+        sans le record. Fichiers renommés `aventure_….h/.cpp` : deux `lave.h` dans deux bibliothèques se
+        confondraient à la compilation. Le reste (monde, tuiles, armes) est partagé, pas copié, et pas modifié.
+      - Nouveau dans `lib/aventure`, testé en native : lieux des cristaux et du volcan calculés à partir de la
+        graine (rien d'autre à sauvegarder), lave autour d'un lieu au lieu du tank, quête (cristaux, refuge, fin).
+      - La lave oublie déjà ce qui sort de sa fenêtre de 512 px : le terrain est propre quand on revient.
+      - Calcul des lieux long (recherche dans le monde) : fait sur l'écran d'accueil, par petits morceaux.
+    - **Étapes** (une à la fois : tests, essai sur la table, accord, puis la suivante) :
+      - A. La copie : « AVENTURE » au menu, joue exactement comme LAVE RUSH ; icône provisoire. Vérifier que LAVE
+        RUSH n'a pas changé et que son record est intact. ✅ 2026-12-22, essayée sur la table : une partie de
+        ~40 s, 31 à 44 images/s, aucune erreur (record de LAVE RUSH pas encore revérifié à l'écran).
+      - B. Le premier cristal (campagne) : lieu, flèche, lave qui garde puis poursuit, fuite, retour au refuge.
+        Plus de chrono, de score, de tours ni de classement. **C'est l'étape qui dit si le jeu est amusant.** Test :
+        cristal toujours atteignable, décor compris, sur 200 mondes.
+        Codée le 2026-12-22, pas encore essayée sur la table. Cristal au milieu d'une petite route de la campagne (547 px
+        du départ en médiane, 1081 au plus) ; l'anneau de lave épargne les routes = le passage. Zone de lave de
+        200 px. Simulation de la fuite sur 200 mondes : un robot prudent réussit 183 fois (4,7 s), un robot qui fonce
+        tout droit 70 fois, immobile jamais. Pilote déconnecté = pause.
+        ✅ essayée sur la table : cristal pris à 14,7 s, sorti de la lave à 26,3 s avec 3 vies.
+      - B2. Le château et le retour du cristal à la base. ✅ 2026-12-22, essayé sur la table : cristal pris à 32 s, sorti de
+        la lave à 40 s avec 2 vies, déposé à 80 s ; 28 à 49 images/s. Château placé par le programme près du départ (208 px
+        en médiane, 624 au plus, toujours une place sur 200 mondes, parvis agrandi à l'étape B3).
+      - B3. La zone de 200 px, le parcours de lave et les gardiens (2 pour ce premier cristal). ✅ 2026-12-22, essayé
+        sur la table : 1er essai perdu dans la lave (cristal pris à 71 s, 4 brûlures de suite), 2e réussi (pris à 109 s,
+        sorti à 117 s avec 2 vies, déposé à 190 s) ; 36 images/s en médiane. Zone : 6 points sur 48 d'un autre biome tolérés (sans tolérance, pas de forêt dans
+        53 mondes sur 200). Parcours (aventure_parcours.h) : deux murs ronds ou carrés à 38 et 88 px du cristal, une
+        ouverture chacun presque à l'opposé, une cloison qui oblige à faire le tour ; environ 400 px à rouler. Gardiens
+        couleur acier : ronde, attaque à 72 px, retour à leur poste. Demandé en plus par l'utilisateur : la lave reste
+        réveillée dans la zone jusqu'au dépôt du cristal (elle s'éteignait dès la sortie).
+        Simulé sur 200 mondes : base et cristal toujours reliés. Fuite d'un robot parfait parti avec 5 vies, sans
+        tirer : 188 réussites avec 2 gardiens (6,5 s, 1 à 2 vies perdues), 169 avec 6. Une recherche
+        de cristal a pris 1,2 s d'un coup au lancement.
+      - C. Les six cristaux, les améliorations, la sauvegarde, l'accueil. Essayé sur la table le 2026-12-22 : six
+        cristaux placés à 520-1395 px, un cristal gagné (ville, déposé en 32 s, sauvegarde écrite) pour trois défaites,
+        toutes dans les secondes qui suivent la prise du cristal ; 35 images/s en médiane. Reste à vérifier : couper le
+        courant et reprendre. Cristaux à 500 px au moins de la base et les uns des autres, à
+        2300 px au plus dans chaque axe ; un monde sur six n'a pas les six régions à cette portée : le jeu en tire un
+        autre. Recherche étalée derrière un écran « EXPLORATION... » (estimée à 2 à 5 s sur la carte, plus si le monde
+        est écarté). Un seul lieu actif à la fois (murs, lave, gardiens). Chemin cherché de 4 en 4 px (forêt dense).
+        Gardiens : 2, 3, 3, 4, 5, 6. Après 3 cristaux, un ennemi de plus. Sauvegarde écrite seulement quand un cristal est
+        gagné : une nouvelle aventure n'efface l'ancienne qu'à ce moment. Les six gagnés : le volcan (étape E).
+      - D. Les dangers des zones, une ou deux zones par essai. Neige et désert ✅ 2026-12-22, essayés sur la table
+        (partie finie, voir D bis). Neige : le tank glisse (moins sur les routes), sauf dans la zone du cristal (en glissant aussi dans le
+        parcours, le robot perdait 52 fuites sur 200 au lieu de 4). Désert : croix de 5 cases de lave à 34-80 px du
+        tank, annoncées 1,2 s, brûlantes 3 s, une au plus toutes les 1,3 s, jamais dans la zone du cristal ni près de la
+        base. Danger écrit sous le nom de la région. Forêt, ville et lacs codés
+        ensuite, pas encore essayés sur la table. Forêt : trois tanks arrivent ensemble (détruits d'un seul obus), 5 s
+        après l'entrée puis toutes les 30 s au plus tôt. Ville : la police de Pixel Road
+        (demandée par l'utilisateur) arrive par les rues après 5 s, une 2e patrouille 25 s plus tard ; la toucher coûte
+        une vie, puis elle s'en va ; un obus ou une mine la détruit ; la suivante attend 15 s ; elle abandonne hors de la
+        ville. Les buissons s'écrasent comme les cactus (AVENTURE seulement). Lacs : mines ennemies aux entrées des ponts,
+        hors de l'écran quand elles sont posées, 4 au plus, d'un seul côté de la route. Les six zones sont faites.
+      - D bis (demandé par l'utilisateur). ✅ 2026-12-22, essayé sur la table avec la neige et le désert : les six
+        cristaux gagnés en 698 s de jeu, avec 4 retours forcés à la base ; 30 à 45 images/s, logique 14 ms au plus. Grandes régions : environ
+        700 px chacune, d'un seul tenant (Monde::initialiser(graine, false, true), AVENTURE seulement ; les autres jeux
+        gardent leur monde), le sable reste au bord de l'eau ; l'ancienne sauvegarde ne sert plus. Postes de contrôle
+        (aventure_postes.h) : sur les grandes routes, à la frontière de deux régions, à 400 px au moins les uns des
+        autres (47 par monde en moyenne, 5 à 6 à moins de 1000 px de la base), une barrière rouge et blanche et un tank
+        immobile qui tire. Tank détruit : la barrière s'ouvre. Barrière détruite (2 obus) : le tank quitte son poste et
+        poursuit le joueur. Contourner reste possible. Simulé sur 400 mondes : base et six cristaux toujours placés.
+      - D ter (demandé par l'utilisateur). Codé le 2026-12-22, pas encore essayé sur la table. Cycle jour / nuit
+        (aventure_jour.h) : 2 min de jour, 30 s de dégradé, 2 min de nuit, 30 s de dégradé (cycle de 5 min), selon la
+        durée de jeu. L'image assemblée est assombrie à chaque image par trois petites tables (couleurs de enNuit()), rien
+        n'est repeint dans les tuiles. Phares du joueur, des ennemis, des gardiens et de la police, lumière aux postes de contrôle,
+        allumés peu à peu ; tanks, lave, cristaux et textes gardent leurs couleurs. Coût estimé à 3 ou 4 ms par image, à
+        mesurer (journal : « nuit … % … ms »). Pas de fenêtres allumées en ville.
+      - Reprise plus rapide (2026-12-22, codée, à essayer) : les lieux des cristaux, leurs parcours et les postes de
+        contrôle sont gardés avec la sauvegarde (aventure_gardes.h, ~3 Ko en NVS). Avant : ~11 s d'attente après
+        CONTINUER. VERSION_LIEUX à augmenter si le monde ou les lieux changent.
+      - Arbres écrasables (demandé le 2026-12-22, codé, à essayer) : arbres et sapins tombent sous les tanks, restent
+        couchés (tronc et feuillage aplati) et ne retiennent plus les obus ; le tank du joueur est ralenti (0,6 s à 30 %)
+        avec un son (/sons/arbre.wav, variante B de tools/sons_arbre.py). Ennemis ralentis de même (demandé ensuite), sans son.
+        Écran de chargement : « AVENTURE », « CHARGEMENT... » (points animés) et les cristaux.
+      - E. Le volcan et la fin. Codé le 2026-12-23. Le sixième cristal posé, la flèche
+        mène au volcan, à 800 px de la base au moins (816 dans le monde d'essai) et à 500 px des cristaux, calculé à partir
+        de la graine (rien de plus dans la sauvegarde). Deux murs de lave et 6 gardiens comme pour un cristal, plus un
+        **gros tank chef** au cratère (demandé par l'utilisateur) : 8 vies (barre au-dessus), une mine ou un méga-obus lui
+        en enlève 3, trois obus en éventail, plus lent, la lave ne le brûle pas. Boules de feu : des jets de lave annoncés
+        autour du tank, avec la boule qui tombe. Essayé sur la table le 2026-12-23 : boules de feu et difficulté du chef validées. Le cratère reste fermé tant que le
+        chef est en vie (demandé après l'essai) ; ensuite, cratère atteint = victoire : les six
+        cristaux plongent, « MONDE SAUVE ! », puis accueil. Détruit avant : retour à la base avec les six cristaux, gardiens
+        et chef revenus. La sauvegarde n'est marquée « finie » qu'à la victoire.
+        Essayé et validé sur la table le 2026-12-23. Sur l'accueil, **ESSAI VOLCAN** (gardé ensuite, à la demande de l'utilisateur, pour s'entraîner) : les six cristaux d'emblée, dans le
+        monde de la partie sauvegardée s'il y en a une, sans rien écrire dans la mémoire.
+      - F. Icône, sons, documentation. ✅ 2026-12-23. Icône : volcan, cristal et tank. Trois sons au volcan, choisis à
+        l'écoute (tools/sons_volcan.py) : boule de feu (boule_feu.wav), chef détruit (chef_detruit.wav), monde sauvé
+        (monde_sauve.wav, à la place des applaudissements). Essayés sur la table.
+    - **Pas prévu** : jouer à deux, personnages, magasins, plusieurs sauvegardes, énigmes du quiz.
 
 ### Configuration de l'écran (décidée le 2026-12-06)
 

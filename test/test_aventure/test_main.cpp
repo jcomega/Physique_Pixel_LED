@@ -1,0 +1,1836 @@
+// Tests unitaires de lib/aventure (lave, tank, partie). Sur le Mac : pio test -e native
+#include <unity.h>
+
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <functional>
+#include <initializer_list>
+#include <queue>
+
+#include "aventure_gardes.h"
+#include "aventure_jour.h"
+#include "nuit.h"
+#include "aventure_chenilles.h"
+#include "aventure_dessin_lave.h"
+#include "aventure_partie.h"
+#include "tuiles.h"
+#include <vector>
+
+using namespace aventure;
+using pixelroad::Commande;
+using pixelroad::Monde;
+using pixelroad::Sol;
+
+void setUp() {}
+void tearDown() {}
+
+namespace {
+Monde monde;
+Partie partie;
+Atelier atelier;
+constexpr float DT = 0.02f;
+Lieu lieuEn(float x, float y) {
+  Lieu l;
+  l.x = x;
+  l.y = y;
+  return l;
+}
+const Lieu LOIN_DE_TOUT = lieuEn(1e5f, 1e5f);  // cristal hors d'atteinte : pas de lave
+// Partie sans base (très loin), le tank au départ du monde
+void debuter(uint32_t graine, const Lieu& cristal = LOIN_DE_TOUT) {
+  Base b;
+  b.x = b.y = b.dx = b.dy = -1e5f;
+  partie.commencer(monde, graine, cristal, b);
+  const pixelroad::Depart d = monde.depart();
+  partie.placer(d.x, d.y, d.angle);
+}
+bool enCours() { return partie.etat() == Etat::ATTENTE || partie.etat() == Etat::COURSE; }
+}  // namespace
+
+// Réveillée, la lave est toujours annoncée, jamais tout près du tank ni hors de sa zone ; l'eau seule l'arrête.
+// Éteinte, elle disparaît entièrement
+void test_lave_eveillee() {
+  static Lave lave, avant;
+  monde.initialiser(7, false, true);
+  lave.commencer(1, 0, 0);
+  static Parcours parcours;
+  preparerParcours(monde, 0, 0, parcours, atelier);
+  lave.garder(0, 0, parcours);
+  lave.actualiser(DT, monde, 0, 0, 0, 0);
+  const int anneau = lave.nbBrulantes();
+  for (int k = 0; k < 100; k++) lave.actualiser(DT, monde, 0, 0, 0, 0);
+  TEST_ASSERT_EQUAL(anneau, lave.nbBrulantes());  // immobile tant que le cristal est là
+  lave.eveiller();
+  for (int k = 0; k < 1500; k++) {
+    avant = lave;
+    lave.actualiser(DT, monde, 0, 0, 0, 0);
+    for (int32_t j = -Lave::N / 2; j < Lave::N / 2; j++)
+      for (int32_t i = -Lave::N / 2; i < Lave::N / 2; i++) {
+        const Lave::Etat a = avant.etat(i, j), b = lave.etat(i, j);
+        if (b == Lave::BRULANTE && a != b) TEST_ASSERT_EQUAL(Lave::ANNONCEE, a);
+        if (a == Lave::BRULANTE) TEST_ASSERT_EQUAL(Lave::BRULANTE, b);
+        if (b == Lave::EAU) TEST_ASSERT_TRUE(monde.sol((i + 0.5f) * 8, (j + 0.5f) * 8) == Sol::EAU);
+        if (b >= Lave::ANNONCEE) TEST_ASSERT_TRUE(hypotf((i + 0.5f) * 8, (j + 0.5f) * 8) < RAYON_ZONE);
+      }
+  }
+  TEST_ASSERT_GREATER_THAN(1000, lave.nbBrulantes());
+  lave.eteindre();
+  for (int k = 0; k < 1500 && lave.mode() != ModeLave::CALME; k++) lave.actualiser(DT, monde, 0, 0, 0, 0);
+  TEST_ASSERT_TRUE(lave.mode() == ModeLave::CALME);
+  TEST_ASSERT_EQUAL(0, lave.nbBrulantes());
+}
+
+// La fenêtre suit le tank : la lave proche reste à sa place, celle qui sort est oubliée
+void test_fenetre() {
+  static Lave lave;
+  monde.initialiser(7, false, true);
+  lave.commencer(1, 0, 0);
+  lave.poser(5, -3, Lave::BRULANTE);
+  lave.poser(-30, 0, Lave::BRULANTE);
+  for (float x = 0; x <= 100; x += 4) lave.actualiser(0, monde, x, 0, 0, 0);
+  TEST_ASSERT_TRUE(lave.brule(5 * 8 + 1, -3 * 8 + 1));
+  TEST_ASSERT_EQUAL(Lave::RIEN, lave.etat(-30, 0));
+  lave.actualiser(0, monde, 0, 0, 0, 0);
+  TEST_ASSERT_EQUAL(Lave::RIEN, lave.etat(-30, 0));  // oubliée, même en revenant
+  lave.actualiser(0, monde, 50000, -50000, 0, 0);
+  TEST_ASSERT_EQUAL(0, lave.nbBrulantes());
+}
+
+void test_depart_et_brulures() {
+  monde.initialiser(7, false, true);
+  debuter(1);
+  for (int k = 0; k < 200; k++) partie.actualiser(DT, {});
+  TEST_ASSERT_TRUE(partie.etat() == Etat::ATTENTE);  // rien ne commence sans le joueur
+  TEST_ASSERT_EQUAL(0, partie.lave().nbBrulantes());
+  Commande c;
+  c.volant = 1;
+  partie.actualiser(DT, c);
+  TEST_ASSERT_TRUE(partie.evenements() & EVT_DEPART);
+  // Dans la lave : une vie tout de suite, puis une toutes les ameliorations(0).brulure
+  const int32_t i = Lave::caseDe(partie.tank().x), j = Lave::caseDe(partie.tank().y);
+  for (int32_t dj = -1; dj <= 1; dj++)
+    for (int32_t di = -1; di <= 1; di++) partie.laveModifiable().poser(i + di, j + dj, Lave::BRULANTE);
+  partie.actualiser(DT, {});
+  TEST_ASSERT_EQUAL(VIES - 1, partie.vies());
+  for (float t = 0; t < ameliorations(0).brulure - 0.1f; t += DT) partie.actualiser(DT, {});
+  TEST_ASSERT_EQUAL(VIES - 1, partie.vies());
+  int fins = 0;
+  for (float t = 0; t < ameliorations(0).brulure * VIES; t += DT) {
+    partie.actualiser(DT, {});
+    fins += (partie.evenements() & EVT_FIN) != 0;
+  }
+  TEST_ASSERT_TRUE(partie.etat() == Etat::FINI);
+  TEST_ASSERT_EQUAL(1, fins);
+  const float duree = partie.duree();
+  partie.actualiser(DT, c);
+  TEST_ASSERT_EQUAL_FLOAT(duree, partie.duree());
+}
+
+// Jamais dans l'eau ni dans le décor, et jamais coincé : après une conduite au hasard, une des 8
+// directions au moins permet de repartir
+void test_jamais_coince() {
+  uint32_t h = 5;
+  auto tirer = [&](uint32_t n) {
+    h = h * 1664525u + 1013904223u;
+    return (h >> 8) % n;
+  };
+  int verifies = 0;
+  for (int g = 0; g < 12; g++) {
+    monde.initialiser(900 + g * 17, false, true);
+    debuter(1);
+    Commande c;
+    for (int k = 0; k < 1500; k++) {
+      if (k % 25 == 0) c = {tirer(5) ? 1.0f : -1.0f, (float)((int)tirer(3) - 1), 0};
+      partie.actualiser(DT, c);
+      if (partie.etat() == Etat::FINI) break;
+      if (k % 300 != 299) continue;
+      const float x = partie.tank().x, y = partie.tank().y;
+      TEST_ASSERT_TRUE(partie.libre(x, y));
+      bool sortie = false;
+      for (int o = 0; o < 8 && !sortie; o++) {
+        bool passe = true;
+        for (int d = 1; d <= 5 && passe; d++) passe = partie.libre(x + d * sinf(o * 0.7854f), y - d * cosf(o * 0.7854f));
+        sortie = passe;
+      }
+      TEST_ASSERT_TRUE_MESSAGE(sortie, "tank coince");
+      verifies++;
+    }
+  }
+  TEST_ASSERT_GREATER_THAN(20, verifies);
+}
+
+namespace {
+RechercheLieu recherche;
+Base base;
+bool chercher(uint32_t graine) {
+  monde.initialiser(graine, false, true);
+  if (!placerBase(monde, base)) return false;
+  recherche.commencer(monde, base.dx, base.dy, 1);
+  return recherche.terminer();
+}
+// Un tank peut aller du cristal à la base : recherche de proche en proche, tous les PAS px, décor et parcours compris
+bool atteignableParPas(const Lieu& l, int PAS) {
+  const int N = 2500 / PAS, COTE = 2 * N + 1;
+  static Lave lave;
+  static Decor decor;
+  static std::vector<uint8_t> vu;
+  lave.commencer(1, l.x, l.y);
+  lave.garder(l.x, l.y, l.parcours);
+  lave.actualiser(0, monde, l.x, l.y, 0, 0);
+  decor.murs(base.x, base.y, BASE_DEMI_L, BASE_DEMI_H);
+  decor.commencer(monde, l.x, l.y);
+  vu.assign(COTE * COTE, 0);
+  using Point = std::pair<float, int>;  // distance à la base, place
+  std::priority_queue<Point, std::vector<Point>, std::greater<Point>> file;
+  file.push({0, N * COTE + N});
+  while (!file.empty()) {
+    const int p = file.top().second;
+    file.pop();
+    const int i = p % COTE - N, j = p / COTE - N;
+    if (hypotf(l.x + i * PAS - base.dx, l.y + j * PAS - base.dy) < 10) return true;
+    for (int k = 0; k < 4; k++) {
+      const int a = i + (k == 0) - (k == 1), b = j + (k == 2) - (k == 3), q = (b + N) * COTE + a + N;
+      if (abs(a) >= N || abs(b) >= N || vu[q]) continue;
+      vu[q] = 1;
+      const float x = l.x + a * PAS, y = l.y + b * PAS;
+      if (lave.brule(x, y)) continue;
+      decor.suivre(x, y);
+      if (decor.libre(x, y, lave, true)) file.push({hypotf(x - base.dx, y - base.dy), q});
+    }
+  }
+  return false;
+}
+// Une maille de 5 px manque parfois un passage étroit : refait tous les 2 px
+bool atteignable(const Lieu& l) { return atteignableParPas(l, 5) || atteignableParPas(l, 2); }
+}  // namespace
+
+// Chaque monde a sa base (hors de l'eau, le tank y tient) et son cristal : dans la campagne, assez loin, toujours
+// le même, et on peut toujours aller de l'une à l'autre
+void test_lieu_du_cristal() {
+  float max = 0;
+  for (uint32_t g = 1; g <= 200; g++) {
+    TEST_ASSERT_TRUE_MESSAGE(chercher(g * 7919), "pas de lieu");
+    const Lieu l = recherche.lieu();
+    const float distance = hypotf(l.x - base.dx, l.y - base.dy);
+    TEST_ASSERT_TRUE(distance >= DISTANCE_MIN);
+    TEST_ASSERT_TRUE(monde.region(l.x, l.y) == pixelroad::Region::CAMPAGNE);
+    TEST_ASSERT_TRUE(pixelroad::estRoute(monde.sol(l.x, l.y)));
+    TEST_ASSERT_TRUE_MESSAGE(atteignable(l), "cristal inaccessible");
+    TEST_ASSERT_GREATER_OR_EQUAL(144, l.parcours.longueur);
+    for (const auto& ronde : l.parcours.postes)
+      for (const Point& p : ronde) {
+        TEST_ASSERT_FALSE(l.parcours.mur(Lave::caseDe(p.x), Lave::caseDe(p.y)));
+        TEST_ASSERT_TRUE(hypotf(p.x - l.x, p.y - l.y) < 180);
+      }
+    max = fmaxf(max, distance);
+    if (g > 5) continue;
+    TEST_ASSERT_TRUE(chercher(g * 7919));
+    TEST_ASSERT_EQUAL_FLOAT(l.x, recherche.lieu().x);
+    TEST_ASSERT_EQUAL_FLOAT(l.y, recherche.lieu().y);
+  }
+  printf("  cristal a %.0f px au plus\n", max);
+}
+
+// Les murs du parcours : oubliés de loin, remis à l'identique en approchant
+void test_murs() {
+  static Lave lave;
+  TEST_ASSERT_TRUE(chercher(7919));
+  const Lieu l = recherche.lieu();
+  lave.commencer(1, l.x - 500, l.y);
+  lave.garder(l.x, l.y, l.parcours);
+  lave.actualiser(DT, monde, l.x - 500, l.y, 0, 0);
+  TEST_ASSERT_EQUAL(0, lave.nbBrulantes());
+  for (float dx = 500; dx >= 100; dx -= 1) lave.actualiser(DT, monde, l.x - dx, l.y, 0, 0);
+  const int n = lave.nbBrulantes();
+  TEST_ASSERT_GREATER_THAN(80, n);
+  TEST_ASSERT_FALSE(lave.brule(l.x, l.y));
+  for (float dx = 100; dx <= 500; dx += 1) lave.actualiser(DT, monde, l.x - dx, l.y, 0, 0);
+  TEST_ASSERT_EQUAL(0, lave.nbBrulantes());
+  for (float dx = 500; dx >= 0; dx -= 1) lave.actualiser(DT, monde, l.x - dx, l.y, 0, 0);
+  TEST_ASSERT_EQUAL(n, lave.nbBrulantes());
+}
+
+// Pris puis mort dans la lave : retour à la base, cristal remis à sa place. Sorti de la zone puis mort : il est tombé
+// là. La lave reste réveillée jusqu'au bout. Ramassé et déposé à la base : gagné
+void test_mission() {
+  TEST_ASSERT_TRUE(chercher(7919));
+  const Lieu l = recherche.lieu();
+  Commande c;
+  c.volant = 0.2f;
+  partie.commencer(monde, 1, l, base);
+  TEST_ASSERT_TRUE(partie.libre(base.dx, base.dy));
+  TEST_ASSERT_FALSE(partie.libre(base.x, base.y));  // murs pleins
+  partie.actualiser(DT, c);
+  auto prendre = [&](float x, float y) {
+    partie.placer(x, y, 0);
+    partie.actualiser(DT, c);
+    TEST_ASSERT_TRUE(partie.evenements() & EVT_CRISTAL_PRIS);
+    TEST_ASSERT_TRUE(partie.cristalPorte());
+  };
+  auto mourir = [&] {
+    const int32_t i = Lave::caseDe(partie.tank().x), j = Lave::caseDe(partie.tank().y);
+    for (int k = 0; k < 2000 && enCours(); k++) {
+      partie.laveModifiable().poser(i, j, Lave::BRULANTE);
+      partie.actualiser(DT, c);
+    }
+    TEST_ASSERT_TRUE(partie.etat() == Etat::FINI);
+    partie.repartir();
+    TEST_ASSERT_TRUE(partie.etat() == Etat::ATTENTE);
+    TEST_ASSERT_EQUAL(VIES, partie.vies());
+    TEST_ASSERT_EQUAL_FLOAT(base.dx, partie.tank().x);
+    TEST_ASSERT_EQUAL_FLOAT(base.dy, partie.tank().y);
+    partie.actualiser(DT, c);
+  };
+  prendre(l.x, l.y);
+  while (enCours() && partie.duree() < 120) partie.actualiser(DT, c);  // immobile : la lave le prend toujours
+  TEST_ASSERT_TRUE(partie.etat() == Etat::FINI);
+  mourir();
+  TEST_ASSERT_EQUAL(1, partie.retours());
+  TEST_ASSERT_TRUE(partie.etatCristal() == EtatCristal::EN_PLACE);
+  TEST_ASSERT_EQUAL_FLOAT(l.x, partie.cristal().x);
+
+  prendre(l.x, l.y);
+  const float sx = l.x + RAYON_ZONE + 2, sy = l.y;
+  partie.placer(sx, sy, 0);
+  partie.actualiser(DT, c);
+  TEST_ASSERT_TRUE(partie.evenements() & EVT_SORTI);
+  TEST_ASSERT_TRUE(partie.etat() == Etat::COURSE);  // pas encore gagné
+  TEST_ASSERT_FALSE(partie.enFuite());
+  TEST_ASSERT_TRUE(partie.lave().mode() == ModeLave::EVEILLEE);
+  partie.placer(l.x + 150, l.y, 0);  // il y retourne : la lave revient, et on ne ressort qu'une fois
+  partie.actualiser(DT, c);
+  TEST_ASSERT_TRUE(partie.enFuite());
+  partie.placer(sx, sy, 0);
+  partie.actualiser(DT, c);
+  TEST_ASSERT_FALSE(partie.evenements() & EVT_SORTI);
+  mourir();
+  TEST_ASSERT_TRUE(partie.etatCristal() == EtatCristal::TOMBE);
+  TEST_ASSERT_FLOAT_WITHIN(1, sx, partie.cristal().x);
+
+  prendre(partie.cristal().x, partie.cristal().y);
+  TEST_ASSERT_TRUE(partie.lave().mode() == ModeLave::EVEILLEE);
+  partie.tirer();
+  partie.placer(base.dx, base.dy, 0);
+  partie.actualiser(DT, c);
+  TEST_ASSERT_TRUE(partie.evenements() & EVT_CRISTAL_GAGNE);
+  TEST_ASSERT_TRUE(partie.evenements() & EVT_RECHARGE);
+  TEST_ASSERT_EQUAL(OBUS_MAX, partie.combat().obus());
+  TEST_ASSERT_TRUE(partie.etat() == Etat::GAGNEE);
+  TEST_ASSERT_TRUE(partie.etatCristal() == EtatCristal::DEPOSE);
+  for (int k = 0; k < 2000 && partie.lave().mode() != ModeLave::CALME; k++) partie.actualiser(DT, {});
+  TEST_ASSERT_TRUE(partie.lave().mode() == ModeLave::CALME);
+}
+
+// Gardiens : présents dès le départ, dans leur coin tant que le joueur est loin, jamais dans la lave ; ils attaquent
+// quand il approche ; détruits, ils ne reviennent qu'après un retour à la base. Aucun autre ennemi dans la zone
+void test_gardiens() {
+  Commande c;
+  c.volant = 0.2f;
+  int touches = 0;
+  for (int g = 1; g <= 12; g++) {
+    TEST_ASSERT_TRUE(chercher(g * 7919));
+    const Lieu l = recherche.lieu();
+    partie.commencer(monde, g, l, base, MAX_GARDIENS);
+    TEST_ASSERT_EQUAL(MAX_GARDIENS, partie.combat().nbGardiens());
+    // Assez près pour qu'ils bougent, pas assez pour être vu
+    partie.placer(l.x + 105 + 80, l.y, 0);
+    for (int k = 0; k < 1000 && enCours(); k++) {
+      partie.actualiser(DT, c);
+      TEST_ASSERT_EQUAL(0, partie.combat().nbEnnemis() - partie.combat().nbGardiens());
+      for (int e = 0; e < MAX_ENNEMIS; e++) {
+        const Ennemi& n = partie.combat().ennemi(e);
+        if (!n.actif) continue;
+        TEST_ASSERT_TRUE(n.gardien);
+        TEST_ASSERT_FALSE(partie.lave().brule(n.tank.x, n.tank.y));
+        TEST_ASSERT_TRUE(hypotf(n.tank.x - (n.rx[0] + n.rx[1]) / 2, n.tank.y - (n.ry[0] + n.ry[1]) / 2) < 110);
+      }
+    }
+    TEST_ASSERT_EQUAL(MAX_GARDIENS, partie.combat().nbGardiens());
+    const Point p = l.parcours.postes[1][0];  // au milieu d'eux : ils tirent
+    partie.placer(p.x, p.y, 0);
+    for (int k = 0; k < 1500 && enCours(); k++) partie.actualiser(DT, c);
+    touches += VIES - partie.vies();
+    partie.repartir();
+    TEST_ASSERT_EQUAL(MAX_GARDIENS, partie.combat().nbGardiens());
+  }
+  TEST_ASSERT_GREATER_THAN(20, touches);
+}
+
+// Six cristaux : un par région, assez éloignés les uns des autres, atteignables ; même graine = mêmes lieux. Quelques
+// mondes n'ont pas les six à portée : le jeu en tire un autre
+void test_six_cristaux() {
+  static RechercheLieu autre;
+  int incomplets = 0;
+  for (uint32_t g = 1; g <= 60; g++) {
+    monde.initialiser(g * 7919, false, true);
+    placerBase(monde, base);
+    recherche.commencer(monde, base.dx, base.dy);
+    if (!recherche.terminer()) {
+      incomplets++;
+      continue;
+    }
+    for (int k = 0; k < NB_CRISTAUX; k++) {
+      const Lieu& l = recherche.lieux()[k];
+      TEST_ASSERT_EQUAL(k, (int)l.region);
+      TEST_ASSERT_TRUE(monde.region(l.x, l.y) == l.region);
+      TEST_ASSERT_TRUE(hypotf(l.x - base.dx, l.y - base.dy) >= DISTANCE_MIN);
+      for (int m = 0; m < k; m++)
+        TEST_ASSERT_TRUE(hypotf(l.x - recherche.lieux()[m].x, l.y - recherche.lieux()[m].y) >= ENTRE_CRISTAUX);
+    }
+    if (g > 5) continue;
+    autre.commencer(monde, base.dx, base.dy);
+    TEST_ASSERT_TRUE(autre.terminer());
+    for (int k = 0; k < NB_CRISTAUX; k++) {
+      TEST_ASSERT_EQUAL_FLOAT(recherche.lieux()[k].x, autre.lieux()[k].x);
+      TEST_ASSERT_EQUAL_MEMORY(recherche.lieux()[k].parcours.murs, autre.lieux()[k].parcours.murs, sizeof(Parcours::murs));
+    }
+  }
+  printf("  %d mondes incomplets sur 60\n", incomplets);
+  TEST_ASSERT_LESS_THAN(20, incomplets);
+}
+
+// Toute l'aventure : le plus proche d'abord, chaque cristal ramené améliore le tank et ne revient pas
+void test_aventure_complete() {
+  for (uint32_t g = 1;; g++) {
+    TEST_ASSERT_LESS_THAN(20, g);
+    monde.initialiser(g * 7919, false, true);
+    placerBase(monde, base);
+    recherche.commencer(monde, base.dx, base.dy);
+    if (recherche.terminer()) break;
+  }
+  Commande c;
+  c.volant = 0.2f;
+  partie.commencer(monde, 3, recherche.lieux(), NB_CRISTAUX, 0, base);
+  partie.actualiser(DT, c);
+  for (int n = 0; n < NB_CRISTAUX; n++) {
+    TEST_ASSERT_EQUAL(n, nbCristaux(partie.gagnes()));
+    const Lieu l = partie.cristal();
+    float min = 1e9f;
+    for (int k = 0; k < NB_CRISTAUX; k++)
+      if (partie.enPlace(k)) min = fminf(min, hypotf(partie.lieu(k).x - base.dx, partie.lieu(k).y - base.dy));
+    TEST_ASSERT_FLOAT_WITHIN(1, min, hypotf(l.x - base.dx, l.y - base.dy));
+    TEST_ASSERT_EQUAL(gardiensPour(partie.gagnes()), partie.combat().nbGardiens());
+    partie.placer(l.x, l.y, 0);
+    partie.actualiser(DT, c);
+    TEST_ASSERT_TRUE(partie.cristalPorte());
+    partie.placer(base.dx, base.dy, 0);  // sorti, puis déposé à l'image suivante
+    for (int k = 0; k < 2 && partie.etat() == Etat::COURSE; k++) partie.actualiser(DT, c);
+    TEST_ASSERT_TRUE(partie.etat() == Etat::GAGNEE);
+    TEST_ASSERT_TRUE(partie.gagnes() >> (int)l.region & 1);
+    TEST_ASSERT_EQUAL(ameliorations(partie.gagnes()).limites.vies, partie.vies());
+    TEST_ASSERT_EQUAL(ameliorations(partie.gagnes()).limites.obus, partie.combat().obus());
+    partie.continuer();
+    partie.actualiser(DT, c);
+    TEST_ASSERT_TRUE(partie.etat() == Etat::COURSE);
+  }
+  TEST_ASSERT_EQUAL(TOUS_LES_CRISTAUX, partie.gagnes());
+  TEST_ASSERT_EQUAL(6, partie.vies());
+  for (int k = 0; k < 500; k++) partie.actualiser(DT, c);  // plus rien à chercher : ni lave ni gardien
+  TEST_ASSERT_EQUAL(0, partie.lave().nbBrulantes());
+  TEST_ASSERT_EQUAL(0, partie.combat().nbGardiens());
+}
+
+// Un gardien détruit ne revient pas quand on passe d'un lieu à l'autre, seulement après une défaite. Avec un cristal,
+// on n'en prend pas un deuxième
+void test_changement_de_lieu() {
+  Commande c;
+  c.volant = 0.2f;
+  partie.commencer(monde, 3, recherche.lieux(), NB_CRISTAUX, 0, base);  // le monde du test précédent
+  partie.actualiser(DT, c);
+  const Lieu a = partie.cristal();
+  const Lieu& b = partie.lieu(((int)a.region + 1) % NB_CRISTAUX);
+  auto aller = [&](const Lieu& l, float dx) {
+    partie.placer(l.x + dx, l.y, 0);
+    partie.actualiser(DT, c);
+  };
+  TEST_ASSERT_EQUAL(2, partie.combat().nbGardiens());
+  for (int k = 0; k < MAX_ENNEMIS && partie.combat().nbGardiens() == 2; k++) {
+    const Ennemi e = partie.combat().ennemi(k);
+    if (!e.actif) continue;
+    for (int n = 0; n < 400 && partie.combat().nbGardiens() == 2; n++) {
+      const Ennemi& m = partie.combat().ennemi(k);
+      partie.laveModifiable().poser(Lave::caseDe(m.tank.x), Lave::caseDe(m.tank.y), Lave::BRULANTE);
+      partie.placer(m.tank.x + 100, m.tank.y, 0);
+      partie.actualiser(DT, c);
+    }
+  }
+  TEST_ASSERT_EQUAL(1, partie.combat().nbGardiens());
+  aller(b, 150);
+  TEST_ASSERT_TRUE(partie.cristal().region == b.region);
+  TEST_ASSERT_EQUAL(2, partie.combat().nbGardiens());
+  aller(a, 150);
+  TEST_ASSERT_EQUAL(1, partie.combat().nbGardiens());
+  aller(a, 0);
+  TEST_ASSERT_TRUE(partie.cristalPorte());
+  aller(b, 0);
+  aller(b, 0);
+  TEST_ASSERT_TRUE(partie.cristalPorte());
+  TEST_ASSERT_TRUE(partie.cristal().region == a.region);
+  TEST_ASSERT_TRUE(partie.enPlace((int)b.region));
+  partie.repartir();  // tombé près de b
+  TEST_ASSERT_TRUE(partie.etatCristal() == EtatCristal::TOMBE);
+  TEST_ASSERT_TRUE(partie.cristal().region == a.region);
+}
+
+void test_ameliorations() {
+  TEST_ASSERT_EQUAL(VIES, ameliorations(0).limites.vies);
+  const Ameliorations a = ameliorations(TOUS_LES_CRISTAUX);
+  TEST_ASSERT_EQUAL(VIES + 1, a.limites.vies);
+  TEST_ASSERT_EQUAL(OBUS_MAX_AMELIORE, a.limites.obus);
+  TEST_ASSERT_EQUAL(MINES_MAX_AMELIORE, a.limites.mines);
+  TEST_ASSERT_TRUE(a.limites.retourObus < RETOUR_OBUS_S && a.brulure > 1 && a.vitesse > 1);
+  TEST_ASSERT_EQUAL(2, gardiensPour(0));
+  TEST_ASSERT_EQUAL(6, gardiensPour(0x1F));
+  Sauvegarde s;
+  TEST_ASSERT_FALSE(s.aContinuer());
+  s.cristaux = 5;
+  TEST_ASSERT_TRUE(s.aContinuer());
+  s.finie = 1;
+  TEST_ASSERT_FALSE(s.aContinuer());
+}
+
+namespace {
+// Un endroit sans obstacle ni route sur 60 px, au milieu d'une région
+bool placeDans(pixelroad::Region region, float& x, float& y, int marge = 40) {
+  static Lave vide;
+  static Decor decor;
+  for (uint32_t g = 1; g < 30; g++) {
+    monde.initialiser(g * 7919, false, true);
+    for (int k = 0; k < 3000; k++) {
+      x = (k % 60 - 30) * 40;
+      y = (k / 60 - 25) * 40;
+      if (monde.region(x, y) != region) continue;
+      decor.commencer(monde, x, y);
+      vide.commencer(1, x, y);
+      bool bon = true;
+      for (int d = -marge; d <= marge && bon; d += 5)
+        for (int e = -marge; e <= marge && bon; e += 5) {
+          decor.suivre(x + d, y + e);
+          bon = monde.region(x + d, y + e) == region && !pixelroad::estRoute(monde.sol(x + d, y + e)) &&
+                decor.libre(x + d, y + e, vide, true);
+        }
+      if (bon) return true;
+    }
+  }
+  return false;
+}
+}  // namespace
+
+// Neige : lancé vers le haut puis tourné à droite, le tank glisse encore vers le haut ; ailleurs, non
+void test_neige_glisse() {
+  float derive[2];
+  const pixelroad::Region regions[2] = {pixelroad::Region::NEIGE, pixelroad::Region::DESERT};
+  for (int n = 0; n < 2; n++) {
+    float x, y;
+    TEST_ASSERT_TRUE(placeDans(regions[n], x, y));
+    debuter(1);
+    partie.placer(x, y + 35, 0);
+    Commande c;
+    c.gaz = 1;
+    for (int k = 0; k < 40; k++) partie.actualiser(DT, c);
+    TEST_ASSERT_TRUE(partie.region() == regions[n]);
+    c.volant = 1;
+    while (partie.tank().angle < 1.5f) partie.actualiser(DT, c);
+    derive[n] = -partie.tank().vy;
+    c = {};
+    for (int k = 0; k < 150; k++) partie.actualiser(DT, c);
+    TEST_ASSERT_TRUE(hypotf(partie.tank().vx, partie.tank().vy) < 1);  // il finit par s'arrêter
+  }
+  TEST_ASSERT_GREATER_THAN(8, derive[0]);
+  TEST_ASSERT_LESS_THAN(6, derive[1]);
+}
+
+// Désert : des jets annoncés, jamais tout près du tank, qui s'éteignent ; rien ailleurs
+void test_desert_jaillit() {
+  static Lave lave, avant;
+  float x, y;
+  TEST_ASSERT_TRUE(placeDans(pixelroad::Region::DESERT, x, y));
+  lave.commencer(1, x, y);
+  int allumees = 0, max = 0;
+  for (int k = 0; k < 3000; k++) {
+    avant = lave;
+    lave.actualiser(DT, monde, x, y, 0, 0);
+    lave.jaillir(DT, monde, x, y, 0, 0);
+    const int32_t ci = Lave::caseDe(x), cj = Lave::caseDe(y);
+    for (int32_t j = cj - 14; j <= cj + 14; j++)
+      for (int32_t i = ci - 14; i <= ci + 14; i++) {
+        if (lave.etat(i, j) < Lave::ANNONCEE) continue;
+        TEST_ASSERT_TRUE(hypotf((i + 0.5f) * 8 - x, (j + 0.5f) * 8 - y) > 16);
+        if (lave.etat(i, j) == Lave::BRULANTE && avant.etat(i, j) != Lave::BRULANTE) {
+          TEST_ASSERT_EQUAL(Lave::ANNONCEE, avant.etat(i, j));
+          allumees++;
+        }
+      }
+    if (lave.nbBrulantes() > max) max = lave.nbBrulantes();
+  }
+  TEST_ASSERT_GREATER_THAN(50, allumees);
+  TEST_ASSERT_LESS_OR_EQUAL(25, max);
+  for (int k = 0; k < 300; k++) lave.actualiser(DT, monde, x, y, 0, 0);
+  TEST_ASSERT_EQUAL(0, lave.nbBrulantes());
+  TEST_ASSERT_TRUE(placeDans(pixelroad::Region::NEIGE, x, y));
+  lave.commencer(1, x, y);
+  for (int k = 0; k < 1000; k++) {
+    lave.actualiser(DT, monde, x, y, 0, 0);
+    lave.jaillir(DT, monde, x, y, 0, 0);
+  }
+  TEST_ASSERT_EQUAL(0, lave.nbBrulantes());
+}
+
+// Grandes régions : les six à portée, peu de frontières
+void test_grandes_regions() {
+  int changements = 0, points = 0;
+  for (uint32_t g = 1; g <= 20; g++) {
+    monde.initialiser(g * 7919, false, true);
+    uint8_t vues = 0;
+    for (int j = -40; j <= 40; j++)
+      for (int i = -40; i <= 40; i++) {
+        const pixelroad::Region r = monde.region(i * 40, j * 40);
+        vues |= 1 << (int)r;
+        points++;
+        changements += monde.region(i * 40 + 40, j * 40) != r;
+      }
+    TEST_ASSERT_EQUAL_HEX8(TOUS_LES_CRISTAUX, vues);
+  }
+  TEST_ASSERT_LESS_THAN(points / 10, changements);  // une frontière tous les 400 px au moins, en moyenne
+}
+
+namespace {
+Postes postes;
+bool placerPostes(uint32_t graine) {
+  static RechercheLieu six;
+  monde.initialiser(graine, false, true);
+  placerBase(monde, base);
+  six.commencer(monde, base.dx, base.dy);
+  if (!six.terminer()) return false;
+  postes.commencer(monde, base.dx, base.dy, six.lieux(), NB_CRISTAUX);
+  while (postes.avancer()) {
+  }
+  for (int k = 0; k < postes.nb(); k++)
+    for (int l = 0; l < NB_CRISTAUX; l++)
+      TEST_ASSERT_TRUE(hypotf(postes.poste(k).x - six.lieux()[l].x, postes.poste(k).y - six.lieux()[l].y) > 270);
+  return true;
+}
+// Partie devant le poste k, le tank à d px de la barrière sur la route
+const Poste& devant(int k, float d) {
+  debuter(1);
+  partie.surveiller(&postes);
+  const Poste& p = postes.poste(k);
+  p.horizontale ? partie.placer(p.x - d, p.y, 1.5707963f) : partie.placer(p.x, p.y + d, 0);
+  return p;
+}
+int sentinelles(bool fixe) {
+  int n = 0;
+  for (int k = 0; k < MAX_ENNEMIS; k++) {
+    const Ennemi& e = partie.combat().ennemi(k);
+    n += e.actif && e.sentinelle && e.fixe == fixe;
+  }
+  return n;
+}
+}  // namespace
+
+// Sur une grande route, à une frontière, espacés, loin de la base ; il y en a toujours
+void test_postes_places() {
+  int faits = 0;
+  for (uint32_t g = 1; g <= 12; g++) {
+    if (!placerPostes(g * 7919)) continue;
+    faits++;
+    TEST_ASSERT_GREATER_THAN(3, postes.nb());
+    for (int k = 0; k < postes.nb(); k++) {
+      const Poste& p = postes.poste(k);
+      TEST_ASSERT_TRUE(monde.sol(p.x, p.y) == Sol::GRANDE_ROUTE);
+      TEST_ASSERT_TRUE(hypotf(p.x - base.dx, p.y - base.dy) > 170);
+      for (int l = 0; l < k; l++) TEST_ASSERT_TRUE(hypotf(p.x - postes.poste(l).x, p.y - postes.poste(l).y) > ENTRE_POSTES);
+    }
+  }
+  TEST_ASSERT_GREATER_THAN(9, faits);
+}
+
+// Fermé : la barrière arrête le tank, la sentinelle ne bouge pas et tire
+void test_poste_ferme() {
+  TEST_ASSERT_TRUE(placerPostes(7919));
+  const Poste& p = devant(0, 45);
+  Commande c;
+  c.volant = 0.2f;
+  partie.actualiser(DT, c);
+  partie.placer(partie.tank().x, partie.tank().y, p.horizontale ? 1.5707963f : 0);
+  c.volant = 0;
+  c.gaz = 1;
+  bool tir = false;
+  for (int k = 0; k < 400 && partie.etat() == Etat::COURSE; k++) {
+    partie.actualiser(DT, c);
+    tir |= (partie.combat().evenements() & EVT_TIR_ENNEMI) != 0;
+    TEST_ASSERT_TRUE(p.memeCote(p.x - 1, p.y + 1, partie.tank().x, partie.tank().y));
+    TEST_ASSERT_EQUAL(1, sentinelles(true));
+    for (int e = 0; e < MAX_ENNEMIS; e++)
+      if (partie.combat().ennemi(e).actif && partie.combat().ennemi(e).fixe) {
+        TEST_ASSERT_EQUAL_FLOAT(p.tx, partie.combat().ennemi(e).tank.x);
+        TEST_ASSERT_EQUAL_FLOAT(p.ty, partie.combat().ennemi(e).tank.y);
+      }
+  }
+  TEST_ASSERT_TRUE(tir);
+  TEST_ASSERT_FALSE(p.ouvert);
+}
+
+// Deux obus sur la barrière : elle s'ouvre, et la sentinelle quitte son poste pour poursuivre le joueur
+void test_barriere_detruite() {
+  TEST_ASSERT_TRUE(placerPostes(7919));
+  const Poste& p = devant(0, 40);
+  Commande c;
+  c.gaz = 0.15f;
+  int ouvertures = 0;
+  for (int k = 0; k < 250; k++) {
+    if (k && !p.ouvert) partie.tirer();
+    partie.actualiser(DT, k ? Commande() : c);
+    ouvertures += (partie.evenements() & EVT_POSTE) != 0;
+    if (p.ouvert) break;
+  }
+  TEST_ASSERT_EQUAL(1, ouvertures);
+  TEST_ASSERT_EQUAL(0, sentinelles(true));
+  TEST_ASSERT_EQUAL(1, sentinelles(false));
+  TEST_ASSERT_TRUE(partie.libre(p.x, p.y));
+  float loin = 0;
+  // Le joueur s'éloigne sur la route
+  p.horizontale ? partie.placer(p.x - 90, partie.tank().y, 1.5707963f) : partie.placer(partie.tank().x, p.y + 90, 0);
+  for (int k = 0; k < 250; k++) {
+    partie.actualiser(DT, {});
+    for (int e = 0; e < MAX_ENNEMIS; e++) {
+      const Ennemi& t = partie.combat().ennemi(e);
+      if (t.actif && t.sentinelle) loin = fmaxf(loin, hypotf(t.tank.x - p.tx, t.tank.y - p.ty));
+    }
+  }
+  TEST_ASSERT_GREATER_THAN(5, loin);  // elle a bougé
+}
+
+// Sentinelle détruite : la barrière s'ouvre et le reste, même en revenant ; loin d'un poste fermé, il se referme entier
+void test_sentinelle_detruite() {
+  TEST_ASSERT_TRUE(placerPostes(7919));
+  const Poste& p = devant(0, 60);
+  Commande c;
+  c.gaz = 0.15f;
+  partie.actualiser(DT, c);
+  partie.actualiser(DT, {});
+  TEST_ASSERT_EQUAL(1, sentinelles(true));
+  TEST_ASSERT_FALSE(partie.libre(p.x, p.y));
+  const float x = partie.tank().x, y = partie.tank().y;
+  partie.placer(x + 1000, y, 0);
+  partie.actualiser(DT, {});
+  TEST_ASSERT_EQUAL(0, sentinelles(true));
+  TEST_ASSERT_FALSE(p.ouvert);
+  partie.placer(x, y, 0);
+  partie.actualiser(DT, {});
+  TEST_ASSERT_EQUAL(1, sentinelles(true));
+  for (int k = 0; k < 500 && !p.ouvert; k++) {
+    // Tire de près, de la route, tourné vers elle
+    const float tx = p.x - (p.horizontale ? 20 : 0), ty = p.y + (p.horizontale ? 0 : 20);
+    partie.placer(tx, ty, atan2f(p.tx - tx, ty - p.ty));
+    partie.tirer();
+    partie.actualiser(DT, {});
+  }
+  TEST_ASSERT_TRUE(p.ouvert);
+  TEST_ASSERT_EQUAL(0, sentinelles(true) + sentinelles(false));
+  TEST_ASSERT_TRUE(partie.libre(p.x, p.y));
+  partie.placer(x + 1000, y, 0);
+  partie.actualiser(DT, {});
+  partie.placer(x, y, 0);
+  partie.actualiser(DT, {});
+  TEST_ASSERT_EQUAL(0, sentinelles(true));
+}
+
+// Forêt : trois tanks d'un coup, puis un long répit. Ailleurs, un seul
+void test_embuscade() {
+  const struct {
+    pixelroad::Region region;
+    int embuscades, ennemis;
+  } CAS[] = {{pixelroad::Region::FORET, 1, TANKS_EMBUSCADE}, {pixelroad::Region::CAMPAGNE, 0, 1}};
+  for (const auto& cas : CAS) {
+    float x, y;
+    TEST_ASSERT_TRUE(placeDans(cas.region, x, y, 10));
+    debuter(3);
+    partie.placer(x, y, 0);
+    Commande c;
+    c.volant = 1;
+    int embuscades = 0, max = 0;
+    for (float t = 0; t < 26 && partie.etat() != Etat::FINI; t += DT) {
+      partie.actualiser(DT, c);
+      embuscades += (partie.evenements() & EVT_EMBUSCADE) != 0;
+      if (partie.combat().nbArrives() > max) max = partie.combat().nbArrives();
+      if (t < PREMIER_ENNEMI_S - 0.1f) TEST_ASSERT_EQUAL(0, max);
+    }
+    TEST_ASSERT_EQUAL(cas.embuscades, embuscades);
+    TEST_ASSERT_GREATER_OR_EQUAL(cas.ennemis, max);
+    TEST_ASSERT_LESS_OR_EQUAL(cas.ennemis + cas.embuscades, max);
+  }
+}
+
+// La police vient en ville seulement, toujours sur une route ; elle prend une vie puis s'en va ; un obus la détruit ;
+// hors de la ville, elle abandonne
+void test_police() {
+  float x, y;
+  Commande c;
+  c.volant = 1;
+  int essais = 0, arrets = 0, detruites = 0;
+  for (uint32_t g = 1; g < 60 && essais < 12; g++) {
+    monde.initialiser(g * 7919, false, true);
+    // Au milieu d'une rue
+    bool trouve = false;
+    pixelroad::Route r;
+    for (int32_t i = -25; i < 25 && !trouve; i++)
+      for (int32_t j = -25; j < 25 && !trouve; j++) {
+        if (!monde.route(i, j, pixelroad::HORIZONTALE, r)) continue;
+        Monde::point(r, 0.5f, x, y);
+        trouve = monde.region(x, y) == pixelroad::Region::VILLE && monde.region(x + 150, y) == pixelroad::Region::VILLE &&
+                 monde.region(x - 150, y) == pixelroad::Region::VILLE && monde.sol(x, y) != Sol::PONT;
+      }
+    if (!trouve) continue;
+    essais++;
+    debuter(g);
+    partie.placer(x, y, 0);
+    bool vue = false, arrete = false;
+    for (float t = 0; t < 60 && partie.etat() != Etat::FINI && !arrete; t += DT) {
+      const int vies = partie.vies();
+      partie.actualiser(DT, c);
+      if (t < POLICE_ARRIVE_S) TEST_ASSERT_EQUAL(0, partie.police().nombre());
+      for (int k = 0; k < pixelroad::MAX_POLICE; k++) {
+        const auto& p = partie.police().patrouille(k);
+        if (!p.active) continue;
+        vue = true;
+        TEST_ASSERT_TRUE(pixelroad::estRoute(monde.sol(p.x, p.y)));
+      }
+      if (partie.evenements() & EVT_ARRETE) {
+        arrete = true;
+        arrets++;
+        TEST_ASSERT_LESS_THAN(vies, partie.vies());
+      }
+    }
+    if (!vue) continue;
+    // Un obus tiré dessus de tout près
+    partie.repartir();
+    partie.placer(x, y, 0);
+    for (float t = 0; t < 40 && partie.etat() != Etat::FINI && partie.police().nombre() == 0; t += DT) partie.actualiser(DT, c);
+    for (int k = 0; k < pixelroad::MAX_POLICE && partie.etat() == Etat::COURSE; k++) {
+      const auto& p = partie.police().patrouille(k);
+      if (!p.active) continue;
+      const int n = partie.combat().detruits();
+      partie.placer(p.x, p.y + 14, 0);
+      if (!partie.tirer()) continue;
+      for (int l = 0; l < 10 && partie.combat().detruits() == n; l++) partie.actualiser(DT, {});
+      detruites += partie.combat().detruits() > n;
+      break;
+    }
+    // Loin de la ville : plus aucune
+    partie.placer(1e4f, 1e4f, 0);
+    for (int k = 0; k < 5; k++) partie.actualiser(DT, {});
+    TEST_ASSERT_EQUAL(0, partie.police().nombre());
+  }
+  printf("  %d villes : %d arrets, %d detruites\n", essais, arrets, detruites);
+  TEST_ASSERT_GREATER_THAN(6, essais);
+  TEST_ASSERT_GREATER_THAN(essais / 3, arrets);
+  TEST_ASSERT_GREATER_THAN(essais / 3, detruites);
+}
+
+// Un buisson s'écrase sous le tank (une seule fois) et se repeint aplati ; il n'a jamais gêné
+void test_buisson_ecrase() {
+  static Decor decor;
+  static Lave lave;
+  static std::vector<uint8_t> mem(pixelroad::Tuiles::tailleMemoire());
+  static pixelroad::Tuiles tuiles;
+  monde.initialiser(7919, false, true);
+  tuiles.initialiser(&monde, mem.data());
+  static pixelroad::Objet objets[pixelroad::MAX_OBJETS];
+  int essais = 0;
+  for (int32_t j = -10; j <= 10; j++)
+    for (int32_t i = -10; i <= 10; i++) {
+      const int n = monde.objets(i, j, objets);
+      for (int k = 0; k < n; k++) {
+        const pixelroad::Objet o = objets[k];
+        if (o.type != pixelroad::TypeObjet::BUISSON) continue;
+        const int lx = (int)floorf(o.x) - i * 64, ly = (int)floorf(o.y) - j * 64;
+        if (lx < 6 || ly < 6 || lx > 57 || ly > 57) continue;
+        essais++;
+        lave.commencer(1, o.x, o.y);
+        decor.commencer(monde, o.x, o.y);
+        int nb = 0;
+        auto compter = [&](float cx, float cy, pixelroad::TypeObjet type) { nb += type == pixelroad::TypeObjet::BUISSON && cx == o.x && cy == o.y; };
+        decor.ecraser(o.x + 20, o.y, compter);
+        TEST_ASSERT_EQUAL(0, nb);
+        decor.ecraser(o.x + 5, o.y, compter);
+        decor.ecraser(o.x, o.y, compter);
+        TEST_ASSERT_EQUAL(1, nb);
+        TEST_ASSERT_FALSE(decor.arreteObus(o.x, o.y, lave));
+        tuiles.fenetre(i, j);
+        static uint16_t avant[4096], apres[4096];
+        std::copy_n(tuiles.exiger(i, j), 4096, avant);
+        tuiles.ecraser(o.x, o.y, pixelroad::TypeObjet::BUISSON);
+        std::copy_n(tuiles.pixels(i, j), 4096, apres);
+        int changes = 0;
+        for (int p = 0; p < 4096; p++) {
+          if (avant[p] == apres[p]) continue;
+          changes++;
+          TEST_ASSERT_TRUE(abs(p % 64 - lx) <= 5 && abs(p / 64 - ly) <= 5);  // le reste ne bouge pas
+        }
+        TEST_ASSERT_GREATER_THAN(8, changes);
+        tuiles.ecraser(o.x, o.y, pixelroad::TypeObjet::BUISSON);  // refaire ne change rien
+        TEST_ASSERT_EQUAL_HEX16_ARRAY(apres, tuiles.pixels(i, j), 4096);
+      }
+    }
+  TEST_ASSERT_GREATER_THAN(10, essais);
+}
+
+// Lacs : en suivant une route, des mines aux entrées des ponts, jamais sur le pont ni à l'écran quand elles sont posées,
+// et toujours la place de passer à côté ; ailleurs, aucune
+void test_ponts_mines() {
+  int posees = 0, essais = 0;
+  for (uint32_t g = 1; g < 40; g++) {
+    monde.initialiser(g * 7919, false, true);
+    for (int32_t j = -20; j < 20; j += 3)
+      for (int32_t i = -20; i < 20; i += 3) {
+        pixelroad::Route r;
+        float x, y;
+        if (!monde.route(i, j, pixelroad::HORIZONTALE, r)) continue;
+        Monde::point(r, 0.5f, x, y);
+        if (monde.region(x, y) != pixelroad::Region::LACS || monde.sol(x, y) == Sol::PONT) continue;
+        if (++essais > 150) continue;
+        debuter(g);
+        partie.placer(x, y, 0);
+        Commande c;
+        c.volant = 1;
+        for (float t = 0; t < PREMIER_ENNEMI_S - 0.5f; t += 0.1f) partie.actualiser(0.1f, c);
+        TEST_ASSERT_EQUAL(0, partie.combat().minesEnnemies());
+        for (int k = 0; k < 60 && partie.etat() == Etat::COURSE; k++) partie.actualiser(DT, c);
+        posees += partie.combat().minesEnnemies();
+        TEST_ASSERT_LESS_OR_EQUAL(MINES_PONTS, partie.combat().minesEnnemies());
+        TEST_ASSERT_FALSE(partie.combat().evenements() & EVT_MINE);
+      }
+  }
+  TEST_ASSERT_GREATER_THAN(50, essais);
+  TEST_ASSERT_GREATER_THAN(20, posees);
+  // Au milieu de la route, du côté libre : le tank passe sans la toucher
+  TEST_ASSERT_TRUE(MINE_COTE + 1 > RAYON_TANK + 2.5f);
+}
+
+// 2 min de jour, 30 s de dégradé, 2 min de nuit, 30 s de dégradé ; jamais de saut
+void test_jour_et_nuit() {
+  TEST_ASSERT_EQUAL_FLOAT(0, partDeNuit(0));
+  TEST_ASSERT_EQUAL_FLOAT(0, partDeNuit(119));
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 0.5f, partDeNuit(135));
+  TEST_ASSERT_EQUAL_FLOAT(1, partDeNuit(151));
+  TEST_ASSERT_EQUAL_FLOAT(1, partDeNuit(269));
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 0.5f, partDeNuit(285));
+  TEST_ASSERT_EQUAL_FLOAT(0, partDeNuit(301));
+  for (float t = 0; t < 900; t += DT) TEST_ASSERT_TRUE(fabsf(partDeNuit(t + DT) - partDeNuit(t)) < 0.002f);
+  Obscurite o;
+  TEST_ASSERT_TRUE(o.jour());
+  int avant[3] = {31, 63, 31};
+  for (int n = 1; n <= 64; n++) {
+    o.regler(n / 64.0f);
+    const uint16_t c = o.vu(0xFFFF);
+    const int v[3] = {c >> 11, (c >> 5) & 63, c & 31};
+    for (int k = 0; k < 3; k++) {
+      TEST_ASSERT_TRUE(v[k] <= avant[k] && avant[k] - v[k] <= 2);
+      avant[k] = v[k];
+    }
+  }
+  // Pleine nuit : les couleurs de Pixel Road, à une nuance près
+  for (uint32_t c = 0; c < 0x10000; c += 7) {
+    const uint16_t a = o.vu(c), b = pixelroad::enNuit(c);
+    TEST_ASSERT_TRUE(abs((a >> 11) - (b >> 11)) <= 1 && abs(((a >> 5) & 63) - ((b >> 5) & 63)) <= 1 && abs((a & 31) - (b & 31)) <= 1);
+  }
+  static uint16_t image[64 * 64];
+  std::fill_n(image, 64 * 64, o.vu(0x4C48));
+  const uint16_t sombre = image[0];
+  eclairerHalo(image, 64, 64, 60, 32, 20, 1);  // coupé par le bord
+  TEST_ASSERT_GREATER_THAN(sombre, image[32 * 64 + 60]);
+  TEST_ASSERT_EQUAL_HEX16(sombre, image[32 * 64 + 30]);
+}
+
+// Lieux gardés : repris à l'identique, postes refermés ; refusés pour un autre monde ou une autre version
+void test_lieux_gardes() {
+  static Monde autre;
+  static RechercheLieu r, repris;
+  static Postes po, poRepris;
+  static LieuxGardes g;
+  monde.initialiser(4107514405u, false, true);
+  Base b;
+  placerBase(monde, b);
+  r.commencer(monde, b.dx, b.dy);
+  TEST_ASSERT_TRUE(r.terminer());
+  po.commencer(monde, b.dx, b.dy, r.lieux(), NB_CRISTAUX);
+  while (po.avancer()) {
+  }
+  po.ouvrir(0);
+  garder(g, monde.graine(), r, po);
+  poRepris.vider();
+  TEST_ASSERT_TRUE(reprendre(g, monde, repris, poRepris));
+  TEST_ASSERT_TRUE(repris.trouve());
+  TEST_ASSERT_FALSE(repris.avancer());
+  TEST_ASSERT_FALSE(poRepris.avancer());
+  TEST_ASSERT_EQUAL_MEMORY(r.lieux(), repris.lieux(), NB_REGIONS * sizeof(Lieu));
+  TEST_ASSERT_EQUAL(po.nb(), poRepris.nb());
+  TEST_ASSERT_GREATER_THAN(0, po.nb());
+  TEST_ASSERT_EQUAL_FLOAT(po.poste(po.nb() - 1).tx, poRepris.poste(po.nb() - 1).tx);
+  TEST_ASSERT_FALSE(poRepris.poste(0).ouvert);
+  autre.initialiser(7, false, true);
+  TEST_ASSERT_FALSE(reprendre(g, autre, repris, poRepris));
+  g.graine = autre.graine();  // lieux d'un autre monde sous le bon numéro : plus sur leur route
+  TEST_ASSERT_FALSE(reprendre(g, autre, repris, poRepris));
+  g.graine = monde.graine();
+  g.version++;
+  TEST_ASSERT_FALSE(reprendre(g, monde, repris, poRepris));
+}
+
+// Un arbre gêne une place à prendre, pas un tank qui roule : écrasé, les obus passent et il est peint couché ;
+// le joueur est ralenti, avec l'événement pour le son
+void test_arbre_ecrase() {
+  static Decor decor;
+  static Lave lave;
+  static std::vector<uint8_t> mem(pixelroad::Tuiles::tailleMemoire());
+  static pixelroad::Tuiles tuiles;
+  monde.initialiser(7919, false, true);
+  tuiles.initialiser(&monde, mem.data());
+  static pixelroad::Objet objets[pixelroad::MAX_OBJETS];
+  int essais = 0, sapins = 0, arbres = 0;
+  for (int32_t j = -15; j <= 15; j++)
+    for (int32_t i = -15; i <= 15; i++) {
+      const int n = monde.objets(i, j, objets);
+      for (int k = 0; k < n && essais < 40; k++) {
+        const pixelroad::Objet o = objets[k];
+        if (o.type != pixelroad::TypeObjet::ARBRE && o.type != pixelroad::TypeObjet::SAPIN) continue;
+        const int lx = (int)floorf(o.x) - i * 64, ly = (int)floorf(o.y) - j * 64;
+        if (lx < 8 || ly < 8 || lx > 55 || ly > 55 || monde.sol(o.x, o.y) == Sol::EAU) continue;
+        essais++;
+        (o.type == pixelroad::TypeObjet::SAPIN ? sapins : arbres)++;
+        lave.commencer(1, o.x, o.y);
+        decor.commencer(monde, o.x, o.y);
+        TEST_ASSERT_FALSE(decor.libre(o.x, o.y, lave));
+        TEST_ASSERT_TRUE(decor.arreteObus(o.x, o.y, lave));
+        int nb = 0;
+        decor.ecraser(o.x, o.y, [&](float cx, float cy, pixelroad::TypeObjet type) { nb += type == o.type && cx == o.x && cy == o.y; });
+        TEST_ASSERT_EQUAL(1, nb);
+        TEST_ASSERT_FALSE(decor.arreteObus(o.x, o.y, lave));
+        tuiles.fenetre(i, j);
+        static uint16_t avant[4096], apres[4096];
+        tuiles.exiger(i, j);
+        memcpy(avant, tuiles.pixels(i, j), sizeof(avant));
+        tuiles.ecraser(o.x, o.y, o.type);
+        memcpy(apres, tuiles.pixels(i, j), sizeof(apres));
+        TEST_ASSERT_TRUE(memcmp(avant, apres, sizeof(avant)) != 0);
+        tuiles.ecraser(o.x, o.y, o.type);
+        TEST_ASSERT_EQUAL_MEMORY(apres, tuiles.pixels(i, j), sizeof(apres));
+      }
+    }
+  TEST_ASSERT_GREATER_THAN(0, arbres);
+  TEST_ASSERT_GREATER_THAN(0, sapins);
+}
+
+// Un ennemi qui force un arbre est freiné d'un coup, comme le joueur
+void test_ennemi_freine() {
+  debuter(1);
+  Combat& c = const_cast<Combat&>(partie.combat());
+  for (float t = 0; t < 40 && !c.nbEnnemis(); t += 0.1f) {
+    Commande d;
+    d.volant = 1;
+    partie.actualiser(0.1f, d);
+  }
+  int k = 0;
+  while (k < MAX_ENNEMIS && !c.ennemi(k).actif) k++;
+  TEST_ASSERT_LESS_THAN(MAX_ENNEMIS, k);
+  const float avant = c.ennemi(k).vitesse;
+  c.freiner(k);
+  TEST_ASSERT_EQUAL_FLOAT(avant * ARBRE_RALENTIT, c.ennemi(k).vitesse);
+  c.freiner(k);  // pas deux fois de suite
+  TEST_ASSERT_EQUAL_FLOAT(avant * ARBRE_RALENTIT, c.ennemi(k).vitesse);
+  TEST_ASSERT_EQUAL_FLOAT(RALENTI_ARBRE_S, c.ennemi(k).ralenti);
+}
+
+// À la base : jamais d'ennemi dans la zone de paix, même s'il en arrive autour, et le joueur ne perd rien
+void test_base_en_paix() {
+  int vus = 0;
+  for (int g = 1; g <= 6; g++) {
+    TEST_ASSERT_TRUE(chercher(g * 7919));
+    partie.commencer(monde, g, LOIN_DE_TOUT, base);
+    Commande c;
+    c.volant = 0.2f;
+    while (partie.duree() < 30) {
+      if ((int)(partie.duree() / DT) % 100 == 0 && partie.combat().nbEnnemis() < 2)
+        partie.combatModifiable().ajouterEnnemi(base.dx, base.dy + RAYON_PAIX + 15, 0);
+      partie.actualiser(DT, c);
+      for (int k = 0; k < MAX_ENNEMIS; k++) {
+        const Ennemi& e = partie.combat().ennemi(k);
+        if (!e.actif) continue;
+        vus++;
+        TEST_ASSERT_TRUE(hypotf(e.tank.x - base.dx, e.tank.y - base.dy) >= RAYON_PAIX - 0.1f);
+      }
+    }
+    TEST_ASSERT_EQUAL(VIES, partie.vies());
+  }
+  TEST_ASSERT_GREATER_THAN(100, vus);
+}
+
+void test_dessin() {
+  static uint16_t image[128 * 128 + 2];
+  memset(image, 0, sizeof(image));
+  image[128 * 128] = 0x1234;
+  static Lave lave;
+  const uint16_t eau[4] = {1, 2, 3, 4};
+  lave.commencer(1, 0, 0);
+  for (int32_t j = -12; j < 12; j++)
+    for (int32_t i = -12; i < 12; i++) lave.poser(i, j, Lave::BRULANTE);
+  image[0] = 2;  // eau : jamais recouverte
+  dessinerLave(image, 128, 128, -64, -64, lave, eau, 1000);
+  TEST_ASSERT_EQUAL(2, image[0]);
+  for (int k = 1; k < 128 * 128; k++) TEST_ASSERT_TRUE(image[k] != 0);
+  const uint8_t vert[3] = {0, 255, 0};
+  for (float x : {-20.0f, 0.0f, 64.0f, 127.0f, 140.0f}) {  // rien n'écrit hors de l'image
+    dessinerTank(image, 128, 128, x, 128 - x, x, x, vert);
+    dessinerCoeur(image, 128, 128, (int)x, (int)x, true);
+    dessinerCristal(image, 128, 128, (int)x, (int)x, 0x07E0, x);
+    Base b;
+    b.x = b.y = x;
+    const uint16_t cristaux[6] = {0x07E0, 0, 0, 0, 0, 0};
+    dessinerBase(image, 128, 128, 0, 0, b, vert, cristaux, x, true);
+  }
+  TEST_ASSERT_EQUAL(0x1234, image[128 * 128]);
+}
+
+// ---------- Combat ----------
+namespace {
+// Terrain dégagé : place libre de 110 px devant (vers la droite), tank posé tourné vers la droite
+bool placeDegagee(float& px, float& py) {
+  monde.initialiser(7, false, true);
+  debuter(1);
+  for (int k = 0; k < 4000; k++) {
+    const float x = (k % 63) * 19 - 600, y = (k / 63) * 19 - 600;
+    partie.placer(x, y, 1.5707963f);
+    bool ok = true;
+    for (int d = -16; d <= 60 && ok; d += 4) ok = partie.libre(x + d, y);
+    if (!ok) continue;
+    px = x;
+    py = y;
+    return true;
+  }
+  return false;
+}
+void demarrer() {
+  Commande c;
+  c.gaz = 0.11f;
+  partie.actualiser(DT, c);
+}
+}  // namespace
+
+void test_tir_et_munitions() {
+  float x, y;
+  TEST_ASSERT_TRUE(placeDegagee(x, y));
+  TEST_ASSERT_FALSE(partie.tirer());  // pas encore partie
+  demarrer();
+  partie.combatModifiable().ajouterEnnemi(x + 40, y, 1.5707963f);  // il tourne le dos
+  TEST_ASSERT_TRUE(partie.tirer());
+  TEST_ASSERT_FALSE(partie.tirer());  // trop tôt
+  TEST_ASSERT_EQUAL(OBUS_MAX - 1, partie.combat().obus());
+  uint16_t evt = 0;
+  for (int k = 0; k < 25; k++) {
+    partie.actualiser(DT, {});
+    evt |= partie.combat().evenements();
+  }
+  TEST_ASSERT_TRUE(evt & EVT_TOUCHE);
+  TEST_ASSERT_EQUAL(1, partie.combat().ennemi(0).vies);
+  partie.combatModifiable().poserCoeur(x, y);  // sur le joueur : ramassé, pas plus de VIES
+  partie.actualiser(DT, {});
+  TEST_ASSERT_TRUE(partie.combat().evenements() & EVT_COEUR);
+  TEST_ASSERT_EQUAL(VIES, partie.vies());
+  static Decor decorVide;
+  decorVide.commencer(monde, x, y);
+  for (int k = 0; k < (int)(RETOUR_OBUS_S / DT) + 5; k++) partie.combatModifiable().actualiser(DT, monde, decorVide, partie.lave(), partie.tank(), 5, 0, 0, true);
+  TEST_ASSERT_EQUAL(OBUS_MAX, partie.combat().obus());
+}
+
+void test_mine_du_joueur() {
+  float x, y;
+  TEST_ASSERT_TRUE(placeDegagee(x, y));
+  demarrer();
+  TEST_ASSERT_TRUE(partie.poserMine());
+  for (int k = 0; k < 60; k++) partie.actualiser(DT, {});
+  TEST_ASSERT_EQUAL(VIES, partie.vies());  // sans danger pour celui qui l'a posée
+  partie.combatModifiable().ajouterEnnemi(partie.tank().x - 10, y, 0);
+  partie.actualiser(DT, {});
+  TEST_ASSERT_TRUE(partie.combat().evenements() & EVT_DETRUIT);  // d'un coup
+  TEST_ASSERT_EQUAL(1, partie.combat().detruits());
+}
+
+void test_ennemi_brule() {
+  float x, y;
+  TEST_ASSERT_TRUE(placeDegagee(x, y));
+  demarrer();
+  partie.combatModifiable().ajouterEnnemi(x + 40, y, 0);
+  for (int32_t j = -6; j <= 6; j++)
+    for (int32_t i = -4; i <= 8; i++)
+      partie.laveModifiable().poser(Lave::caseDe(x + 40) + i, Lave::caseDe(y) + j, i >= -3 ? Lave::BRULANTE : Lave::RIEN);
+  int detruit = 0;
+  for (int k = 0; k < 100; k++) {
+    partie.actualiser(DT, {});
+    detruit += (partie.combat().evenements() & EVT_DETRUIT) != 0;
+  }
+  TEST_ASSERT_EQUAL(1, detruit);
+}
+
+// Longues parties : ennemis jamais dans l'eau ni dans le décor, ni par-dessus le joueur ; ils arrivent
+// hors de l'écran, tirent, et touchent un joueur immobile sans lui enlever 2 vies d'un coup
+void test_ennemis() {
+  int vols = 0, mines = 0, tirs = 0, coups = 0, max = 0, horsLave = 0, images = 0;
+  for (int g = 0; g < 8; g++) {
+    monde.initialiser(500 + g * 31, false, true);
+    debuter(g + 3, lieuEn(monde.depart().x + 230, monde.depart().y));
+    Commande c;
+    c.volant = 0.2f;
+    bool avant[MAX_ENNEMIS] = {};
+    while (enCours() && partie.duree() < 60) {
+      const int vies = partie.vies();
+      partie.actualiser(DT, c);
+      const uint16_t evt = partie.combat().evenements();
+      tirs += (evt & EVT_TIR_ENNEMI) != 0;
+      coups += (evt & EVT_COUP) != 0;
+      TEST_ASSERT_TRUE(partie.vies() >= vies - 2);
+      max = partie.combat().nbEnnemis() > max ? partie.combat().nbEnnemis() : max;
+      for (int k = 0; k < MAX_ENNEMIS; k++) {
+        const Ennemi& e = partie.combat().ennemi(k);
+        if (e.actif) {
+          const float dx = fabsf(e.tank.x - partie.tank().x), dy = fabsf(e.tank.y - partie.tank().y);
+          if (!avant[k]) TEST_ASSERT_TRUE(hypotf(dx, dy) > 95);
+          TEST_ASSERT_TRUE(hypotf(dx, dy) > 8.5f);
+          TEST_ASSERT_TRUE(partie.libre(e.tank.x, e.tank.y));
+          images++;
+          horsLave += !partie.lave().brule(e.tank.x, e.tank.y);
+        }
+        avant[k] = e.actif;
+      }
+    }
+    mines += partie.combat().minesEnnemies();
+    vols += partie.combat().vols();
+  }
+  printf("  %d caisses volees\n", vols);
+  TEST_ASSERT_GREATER_THAN(0, vols);
+  printf("  %d mines ennemies\n", mines);
+  TEST_ASSERT_GREATER_THAN(5, mines);
+  printf("  %d tirs, %d coups, %d ennemis au plus, hors de la lave %d %% du temps\n", tirs, coups, max, 100 * horsLave / images);
+  TEST_ASSERT_GREATER_THAN(10, tirs);
+  TEST_ASSERT_GREATER_THAN(3, coups);
+  TEST_ASSERT_GREATER_THAN(90, 100 * horsLave / images);
+}
+
+// Coincé contre un obstacle : remis ailleurs, en sécurité, et on peut rouler ; refusé sans contact
+void test_depannage() {
+  int faits = 0, demandes = 0, roulent = 0;
+  for (int g = 0; g < 60; g++) {
+    monde.initialiser(900 + g * 17, false, true);
+    debuter(g + 1);
+    TEST_ASSERT_FALSE(partie.depanner());
+    Commande c;
+    c.gaz = 1;
+    c.volant = (g % 5 - 2) * 0.05f;
+    bool bloque = false;
+    float attente = 0;
+    while (enCours() && partie.duree() < 25 && !bloque) {
+      partie.actualiser(DT, c);
+      attente = hypotf(partie.tank().vx, partie.tank().vy) < 1 ? attente + DT : 0;
+      bloque = attente > 0.5f;
+    }
+    if (!bloque || partie.etat() == Etat::FINI) continue;
+    demandes++;
+    const float x = partie.tank().x, y = partie.tank().y;
+    if (!partie.depanner()) continue;
+    faits++;
+    TEST_ASSERT_TRUE(hypotf(partie.tank().x - x, partie.tank().y - y) >= DEPANNAGE_MIN - 0.1f);
+    TEST_ASSERT_TRUE(partie.libre(partie.tank().x, partie.tank().y));
+    TEST_ASSERT_TRUE(partie.lave().etat(Lave::caseDe(partie.tank().x), Lave::caseDe(partie.tank().y)) < Lave::ANNONCEE);
+    TEST_ASSERT_FALSE(partie.depanner());  // pas deux fois de suite
+    const float x2 = partie.tank().x, y2 = partie.tank().y;
+    c.volant = 0;
+    for (int k = 0; k < 40; k++) partie.actualiser(DT, c);
+    roulent += hypotf(partie.tank().x - x2, partie.tank().y - y2) > 12;
+  }
+  printf("  %d coinces, %d depannes, %d repartent tout droit\n", demandes, faits, roulent);
+  TEST_ASSERT_GREATER_THAN(10, demandes);
+  TEST_ASSERT_EQUAL(demandes, faits);
+  TEST_ASSERT_GREATER_THAN(faits * 8 / 10, roulent);
+}
+
+// Le tank revient se coincer au même endroit : la 2e fois, il est remis loin du premier point
+void test_depannage_repete() {
+  int faits = 0;
+  for (int g = 0; g < 30; g++) {
+    monde.initialiser(900 + g * 17, false, true);
+    debuter(g + 1);
+    Commande c;
+    c.gaz = 1;
+    float attente = 0;
+    while (enCours() && partie.duree() < 20 && attente < 0.3f) {
+      partie.actualiser(DT, c);
+      attente = hypotf(partie.tank().vx, partie.tank().vy) < 1 ? attente + DT : 0;
+    }
+    const float x = partie.tank().x, y = partie.tank().y, angle = partie.tank().angle;
+    if (attente < 0.3f || !partie.depanner()) continue;
+    const float ax = partie.tank().x, ay = partie.tank().y;
+    partie.placer(x, y, angle);
+    for (int k = 0; k < 160; k++) partie.actualiser(DT, c);
+    if (partie.etat() == Etat::FINI || !partie.depanner()) continue;
+    faits++;
+    TEST_ASSERT_TRUE(hypotf(partie.tank().x - ax, partie.tank().y - ay) >= ECART_DEPANNAGES);
+  }
+  printf("  %d depannages repetes, tous ailleurs\n", faits);
+  TEST_ASSERT_GREATER_THAN(15, faits);
+}
+
+// Joueur qui roule : les ennemis arrivent surtout devant lui
+void test_arrivees_devant() {
+  int devant = 0, total = 0;
+  for (int g = 0; g < 60; g++) {
+    monde.initialiser(3000 + g * 37, false, true);
+    debuter(g + 1);
+    Commande c;
+    c.gaz = 1;
+    bool avant[MAX_ENNEMIS] = {};
+    while (enCours() && partie.duree() < 40) {
+      const pixelroad::Voiture v = partie.tank();
+      c.volant = hypotf(v.vx, v.vy) < 5 ? 1 : 0;  // tourne quand il est bloqué
+      partie.actualiser(DT, c);
+      for (int k = 0; k < MAX_ENNEMIS; k++) {
+        const Ennemi& e = partie.combat().ennemi(k);
+        if (e.actif && !avant[k] && hypotf(v.vx, v.vy) > 25) {
+          total++;
+          devant += (e.tank.x - v.x) * v.vx + (e.tank.y - v.y) * v.vy > 0;
+        }
+        avant[k] = e.actif;
+      }
+    }
+  }
+  printf("  %d arrivees, %d devant\n", total, devant);
+  TEST_ASSERT_GREATER_THAN(10, total);
+  TEST_ASSERT_GREATER_THAN(total * 7 / 10, devant);
+}
+
+// Caisses : contenu toujours utile, plafonds respectés ; elles apparaissent sur un endroit libre
+void test_caisses() {
+  float x, y;
+  TEST_ASSERT_TRUE(placeDegagee(x, y));
+  demarrer();
+  Combat& c = partie.combatModifiable();
+  c.ouvrir(Contenu::OBUS, VIES);  // tout est plein : des points
+  TEST_ASSERT_TRUE(c.contenu() == Contenu::POINTS);
+  TEST_ASSERT_EQUAL(CAISSE_POINTS, partie.combat().points());
+  c.ouvrir(Contenu::MINES, VIES - 1);  // munitions pleines, une vie de moins : un cœur
+  TEST_ASSERT_TRUE(c.contenu() == Contenu::COEUR);
+  TEST_ASSERT_TRUE(partie.poserMine());
+  c.ouvrir(Contenu::COEUR, VIES);  // toutes ses vies, obus pleins : des mines
+  TEST_ASSERT_TRUE(c.contenu() == Contenu::MINES);
+  TEST_ASSERT_EQUAL(MINES_MAX, partie.combat().mines());
+  TEST_ASSERT_TRUE(partie.tirer());
+  c.ouvrir(Contenu::RECHARGE, 1);
+  TEST_ASSERT_EQUAL(OBUS_MAX, partie.combat().obus());
+  // Ramassée en touchant
+  TEST_ASSERT_TRUE(partie.tirer() || partie.combat().obus() == OBUS_MAX);
+  c.poserCaisse(partie.tank().x, partie.tank().y);
+  partie.actualiser(DT, {});
+  TEST_ASSERT_TRUE(partie.combat().evenements() & EVT_CAISSE);
+  TEST_ASSERT_EQUAL(0, partie.combat().nbCaisses());
+
+  int vues = 0, presLave = 0;
+  for (int g = 0; g < 12; g++) {
+    monde.initialiser(500 + g * 31, false, true);
+    Lieu lieu = lieuEn(monde.depart().x + 70, monde.depart().y);
+    preparerParcours(monde, lieu.x, lieu.y, lieu.parcours, atelier);
+    debuter(g + 3, lieu);
+    Commande cmd;
+    cmd.gaz = 0.5f;
+    cmd.volant = 0.15f;
+    bool avant[PLACES_CAISSES] = {};
+    int image = 0;
+    while (enCours() && partie.duree() < 60) {
+      if (++image % 240 == 0) partie.tirer();  // sans tirer, rien ne manque : pas de caisse
+      partie.actualiser(DT, cmd);
+      for (int k = 0; k < PLACES_CAISSES; k++) {
+        float cx, cy;
+        const bool la = partie.combat().caisse(k, cx, cy);
+        if (la && !avant[k]) {
+          vues++;
+          TEST_ASSERT_TRUE(partie.libre(cx, cy));
+          TEST_ASSERT_FALSE(partie.lave().brule(cx, cy));
+          const int32_t i = Lave::caseDe(cx), j = Lave::caseDe(cy);
+          bool pres = false;
+          for (int b = -3; b <= 3; b++)
+            for (int a = -3; a <= 3; a++) pres |= partie.lave().etat(i + a, j + b) >= Lave::ANNONCEE;
+          presLave += pres;
+        }
+        avant[k] = la;
+      }
+    }
+  }
+  printf("  %d caisses, %d pres de la lave\n", vues, presLave);
+  TEST_ASSERT_GREATER_THAN(20, vues);
+  TEST_ASSERT_GREATER_THAN(2, presLave);
+}
+
+// Un ennemi emporte la caisse sur laquelle il roule, et la lâche quand il est détruit
+void test_voleur() {
+  float x, y;
+  TEST_ASSERT_TRUE(placeDegagee(x, y));
+  demarrer();
+  Combat& c = partie.combatModifiable();
+  c.ajouterEnnemi(x + 40, y, 1.5707963f);
+  c.poserCaisse(x + 40, y);
+  partie.actualiser(DT, {});
+  TEST_ASSERT_TRUE(c.ennemi(0).voleur);
+  TEST_ASSERT_EQUAL(0, c.nbCaisses());
+  for (int n = 0; n < 6 && c.ennemi(0).actif; n++) {  // tirs à bout portant
+    partie.placer(c.ennemi(0).tank.x - 18, c.ennemi(0).tank.y, 1.5707963f);
+    partie.tirer();
+    for (int k = 0; k < 30 && c.ennemi(0).actif; k++) partie.actualiser(DT, {});
+  }
+  TEST_ASSERT_FALSE(c.ennemi(0).actif);
+  TEST_ASSERT_EQUAL(1, c.nbCaisses());
+  // La caisse dorée : super bonus
+  float cx = 0, cy = 0;
+  for (int k = 0; k < PLACES_CAISSES; k++)
+    if (c.caisse(k, cx, cy)) break;
+  partie.placer(cx, cy, 0);
+  partie.actualiser(DT, {});
+  TEST_ASSERT_TRUE((c.evenements() & EVT_CAISSE) && (c.evenements() & EVT_COEUR));
+  TEST_ASSERT_TRUE(c.contenu() == Contenu::SUPER);
+  TEST_ASSERT_TRUE(c.mega() || c.rafale());
+  TEST_ASSERT_EQUAL(OBUS_MAX, c.obus());
+}
+
+// Lave partout jusqu'à 150 px : le dépannage cherche plus loin
+void test_depannage_lave_partout() {
+  int faits = 0, essais = 0;
+  for (int g = 0; g < 20; g++) {
+    monde.initialiser(900 + g * 17, false, true);
+    debuter(g + 1);
+    Commande c;
+    c.gaz = 1;
+    float attente = 0;
+    while (enCours() && partie.duree() < 20 && attente < 0.1f) {
+      partie.actualiser(DT, c);
+      attente = hypotf(partie.tank().vx, partie.tank().vy) < 1 ? attente + DT : 0;
+    }
+    if (attente < 0.1f) continue;
+    essais++;
+    const int32_t ci = Lave::caseDe(partie.tank().x), cj = Lave::caseDe(partie.tank().y);
+    for (int32_t j = -18; j <= 18; j++)
+      for (int32_t i = -18; i <= 18; i++)
+        if (i * i + j * j < 18 * 18) partie.laveModifiable().poser(ci + i, cj + j, Lave::BRULANTE);
+    if (!partie.depanner()) continue;
+    faits++;
+    TEST_ASSERT_FALSE(partie.lave().brule(partie.tank().x, partie.tank().y));
+  }
+  printf("  lave partout : %d depannes sur %d\n", faits, essais);
+  TEST_ASSERT_GREATER_THAN(10, essais);
+  TEST_ASSERT_EQUAL(essais, faits);
+}
+
+// Méga-obus : ne coûte pas d'obus, détruit tous les ennemis proches de l'explosion, pas les autres
+void test_mega_obus() {
+  float x, y;
+  TEST_ASSERT_TRUE(placeDegagee(x, y));
+  demarrer();
+  Combat& c = partie.combatModifiable();
+  c.ouvrir(Contenu::MEGA, VIES);
+  TEST_ASSERT_TRUE(c.contenu() == Contenu::MEGA && c.mega());
+  c.ouvrir(Contenu::MEGA, VIES - 1);  // un seul à la fois
+  TEST_ASSERT_TRUE(c.contenu() == Contenu::COEUR);
+  c.ajouterEnnemi(x + 35, y, 1.5707963f);
+  c.ajouterEnnemi(x + 35, y + 12, 1.5707963f);
+  c.ajouterEnnemi(x - 45, y, -1.5707963f);
+  TEST_ASSERT_TRUE(partie.tirer());
+  TEST_ASSERT_FALSE(c.mega());
+  TEST_ASSERT_EQUAL(OBUS_MAX, c.obus());
+  bool explose = false;
+  for (int k = 0; k < 60 && !explose; k++) {
+    partie.actualiser(DT, {});
+    explose = c.evenements() & EVT_MEGA;
+  }
+  TEST_ASSERT_TRUE(explose);
+  TEST_ASSERT_EQUAL(2, c.detruits());
+  TEST_ASSERT_TRUE(c.ennemi(2).actif);
+  // Traces au sol : une par explosion (méga = centre + 6 autour, 2 par ennemi détruit), une seule fois
+  int traces = 0, grandes = 0;
+  c.traces([&](float, float, int r) {
+    traces++;
+    grandes += r == TRACE_MINE;
+  });
+  TEST_ASSERT_EQUAL(1 + 6 + 2 * 2, traces);
+  TEST_ASSERT_EQUAL(1, grandes);
+  c.traces([&](float, float, int) { traces++; });
+  TEST_ASSERT_EQUAL(11, traces);
+}
+
+// Trace d'explosion : centre noirci, rien hors du rayon, jamais l'eau
+void test_noircir_pixel() {
+  const uint16_t herbe = pixelroad::rgb565(90, 160, 60);
+  uint16_t centre = herbe, loin = herbe, eau = pixelroad::EAU_REPERE;
+  pixelroad::noircirPixel(centre, 10, 10, 0, 0, 5);
+  pixelroad::noircirPixel(loin, 20, 10, 8, 0, 5);
+  pixelroad::noircirPixel(eau, 10, 10, 0, 0, 5);
+  TEST_ASSERT_TRUE((centre >> 5 & 63) < (herbe >> 5 & 63) / 3);
+  TEST_ASSERT_EQUAL_HEX16(herbe, loin);
+  TEST_ASSERT_EQUAL_HEX16(pixelroad::EAU_REPERE, eau);
+}
+
+// Mitraillette : une pression, COUPS_RAFALE coups, aucun obus dépensé ; détruit un ennemi devant
+void test_rafale() {
+  float x, y;
+  TEST_ASSERT_TRUE(placeDegagee(x, y));
+  demarrer();
+  Combat& c = partie.combatModifiable();
+  c.ouvrir(Contenu::RAFALE, VIES);
+  TEST_ASSERT_TRUE(c.rafale());
+  c.ouvrir(Contenu::MEGA, VIES - 1);  // une seule arme spéciale à la fois
+  TEST_ASSERT_FALSE(c.mega());
+  c.ajouterEnnemi(x + 35, y, 1.5707963f);
+  TEST_ASSERT_TRUE(partie.tirer());
+  TEST_ASSERT_FALSE(partie.tirer());  // déjà en train de tirer
+  int coups = 0;
+  for (int k = 0; k < 100; k++) {
+    partie.actualiser(DT, {});
+    coups += (c.evenements() & EVT_RAFALE) != 0;
+  }
+  TEST_ASSERT_EQUAL(COUPS_RAFALE, coups);
+  TEST_ASSERT_EQUAL(OBUS_MAX, c.obus());
+  TEST_ASSERT_FALSE(c.rafale() || c.enRafale());
+  TEST_ASSERT_EQUAL(1, c.detruits());
+}
+
+// Traces des chenilles : sols meubles toujours, route seulement en pivotant ou en dérapant
+void test_chenilles_selon_le_sol() {
+  using pixelroad::GenreTrace;
+  pixelroad::Voiture v;
+  v.vy = -30;  // tout droit vers le haut
+  TEST_ASSERT_EQUAL((int)GenreTrace::LEGERE, (int)traceChenilles(v, Sol::HERBE, 0));
+  TEST_ASSERT_EQUAL((int)GenreTrace::LEGERE, (int)traceChenilles(v, Sol::SABLE, 0));
+  TEST_ASSERT_EQUAL((int)GenreTrace::AUCUNE, (int)traceChenilles(v, Sol::ROUTE, 0));
+  TEST_ASSERT_EQUAL((int)GenreTrace::GOMME, (int)traceChenilles(v, Sol::ROUTE, 3));     // pivote en roulant
+  TEST_ASSERT_EQUAL((int)GenreTrace::GOMME, (int)traceChenilles(v, Sol::HERBE, 3));
+  TEST_ASSERT_EQUAL((int)GenreTrace::AUCUNE, (int)traceChenilles(v, Sol::EAU, 3));
+  TEST_ASSERT_EQUAL((int)GenreTrace::AUCUNE, (int)traceChenilles(v, Sol::PONT, 3));
+  pixelroad::Voiture arret;
+  TEST_ASSERT_EQUAL((int)GenreTrace::AUCUNE, (int)traceChenilles(arret, Sol::HERBE, 0));
+  TEST_ASSERT_EQUAL((int)GenreTrace::GOMME, (int)traceChenilles(arret, Sol::BETON, 3));  // pivote sur place
+  pixelroad::Voiture travers;
+  travers.vx = 20;  // dérape vers la droite (tank tourné vers le haut)
+  TEST_ASSERT_EQUAL((int)GenreTrace::GOMME, (int)traceChenilles(travers, Sol::ROUTE, 0));
+}
+
+// Deux bandes de part et d'autre de l'axe, à l'écartement des chenilles ; saut ou oubli = pas de trait
+void test_chenilles_traits() {
+  TracesChenilles t;
+  pixelroad::Voiture v;
+  v.x = 100;
+  v.y = 100;
+  v.vy = -60;
+  int n = 0, dehors = 0;
+  auto marquer = [&](float x, float, pixelroad::GenreTrace) {
+    n++;
+    const float e = fabsf(x - 100);
+    if (e < ECART_CHENILLE - 1 || e > ECART_CHENILLE + 1) dehors++;
+  };
+  t.avancer(v, Sol::HERBE, 0.02f, marquer);  // première image : rien
+  TEST_ASSERT_EQUAL(0, n);
+  v.y -= 1.2f;
+  t.avancer(v, Sol::HERBE, 0.02f, marquer);
+  TEST_ASSERT_TRUE(n >= 4 * 3);
+  TEST_ASSERT_EQUAL(0, dehors);
+  n = 0;
+  v.y -= 20;  // saut (dépannage)
+  t.avancer(v, Sol::HERBE, 0.02f, marquer);
+  TEST_ASSERT_EQUAL(0, n);
+  t.oublier();
+  v.y -= 1;
+  t.avancer(v, Sol::HERBE, 0.02f, marquer);
+  TEST_ASSERT_EQUAL(0, n);
+  // Pivot sur place sur la route : marque
+  pixelroad::Voiture p;
+  p.x = p.y = 50;
+  TracesChenilles tp;
+  tp.avancer(p, Sol::ROUTE, 0.02f, marquer);
+  p.angle = 0.1f;  // 5 rad/s
+  tp.avancer(p, Sol::ROUTE, 0.02f, marquer);
+  TEST_ASSERT_TRUE(n > 0);
+}
+
+
+// Distance au bord de la case la plus proche d'un état donné
+void test_distance_lave() {
+  static Lave lave;
+  monde.initialiser(7, false, true);
+  lave.commencer(1, 0, 0);
+  TEST_ASSERT_TRUE(lave.distance(4, 4, Lave::BRULANTE, 8) < 0);
+  lave.poser(3, 0, Lave::BRULANTE);  // x de 24 à 32
+  lave.poser(0, 2, Lave::ANNONCEE);  // y de 16 à 24
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 20, lave.distance(4, 4, Lave::BRULANTE, 8));
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 0, lave.distance(26, 4, Lave::BRULANTE, 8));
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 12, lave.distance(4, 4, Lave::ANNONCEE, 8));
+  TEST_ASSERT_TRUE(lave.distance(4, 4, Lave::BRULANTE, 1) < 0);  // trop loin pour la recherche
+}
+
+namespace {
+// Un cactus du monde (cherché autour de l'origine dans quelques mondes)
+bool trouverCactus(pixelroad::Objet& cactus) {
+  for (uint32_t graine = 1; graine < 40; graine++) {
+    monde.initialiser(graine, false, true);
+    pixelroad::Objet objets[pixelroad::MAX_OBJETS];
+    for (int32_t j = -12; j <= 12; j++)
+      for (int32_t i = -12; i <= 12; i++) {
+        const int n = monde.objets(i, j, objets);
+        for (int k = 0; k < n; k++)
+          if (objets[k].type == pixelroad::TypeObjet::CACTUS) {
+            cactus = objets[k];
+            bool seul = fabsf(cactus.x - (i + 0.5f) * 64) < 16 && fabsf(cactus.y - (j + 0.5f) * 64) < 16;
+            for (int l = 0; l < n; l++) seul &= l == k || hypotf(objets[l].x - cactus.x, objets[l].y - cactus.y) > 16;
+            if (!seul) continue;
+            return true;
+          }
+      }
+  }
+  return false;
+}
+}  // namespace
+
+// Un tank roule sur un cactus et l'écrase (une seule fois) : il ne gêne plus, un obus passe dessus.
+// Debout, il gêne la place d'une caisse et arrête les obus
+void test_cactus_ecrase() {
+  static Decor decor;
+  static Lave lave;
+  pixelroad::Objet c;
+  TEST_ASSERT_TRUE(trouverCactus(c));
+  lave.commencer(1, c.x, c.y);
+  decor.commencer(monde, c.x, c.y);
+  TEST_ASSERT_FALSE(decor.libre(c.x, c.y, lave));
+  TEST_ASSERT_TRUE(decor.libre(c.x, c.y, lave, true) || monde.sol(c.x, c.y) == Sol::EAU);
+  TEST_ASSERT_TRUE(decor.arreteObus(c.x, c.y, lave));
+  int n = 0;
+  float ex = 0, ey = 0;
+  auto compter = [&](float x, float y, pixelroad::TypeObjet) {
+    n++;
+    ex = x;
+    ey = y;
+  };
+  decor.ecraser(c.x + 20, c.y, compter);  // trop loin
+  TEST_ASSERT_EQUAL(0, n);
+  decor.ecraser(c.x + RAYON_TANK + 1, c.y, compter);
+  TEST_ASSERT_EQUAL(1, n);
+  TEST_ASSERT_EQUAL_FLOAT(c.x, ex);
+  TEST_ASSERT_EQUAL_FLOAT(c.y, ey);
+  TEST_ASSERT_TRUE(decor.estEcrase(c.x, c.y));
+  TEST_ASSERT_FALSE(decor.arreteObus(c.x, c.y, lave));
+  decor.ecraser(c.x, c.y, compter);
+  TEST_ASSERT_EQUAL(1, n);  // déjà écrasé
+  decor.commencer(monde, c.x, c.y);  // nouveau tour : debout
+  TEST_ASSERT_TRUE(decor.arreteObus(c.x, c.y, lave));
+}
+
+// Dans les tuiles : le cactus écrasé est repeint aplati et le reste quand sa tuile est refaite
+void test_cactus_ecrase_tuiles() {
+  static std::vector<uint8_t> mem(pixelroad::Tuiles::tailleMemoire());
+  static pixelroad::Tuiles tuiles;
+  pixelroad::Objet c;
+  TEST_ASSERT_TRUE(trouverCactus(c));
+  tuiles.initialiser(&monde, mem.data());
+  const int32_t i = (int32_t)floorf(c.x / pixelroad::CASE), j = (int32_t)floorf(c.y / pixelroad::CASE);
+  const int32_t lx = (int32_t)floorf(c.x) - i * pixelroad::CASE, ly = (int32_t)floorf(c.y) - j * pixelroad::CASE;
+  tuiles.fenetre(i, j);
+  const uint16_t debout = tuiles.exiger(i, j)[(ly - 2) * pixelroad::CASE + lx];  // haut du cactus
+  tuiles.ecraser(c.x, c.y);
+  const uint16_t ecrase = tuiles.pixels(i, j)[(ly - 2) * pixelroad::CASE + lx];
+  TEST_ASSERT_NOT_EQUAL(debout, ecrase);
+  tuiles.ecraser(c.x, c.y);  // refaire ne change rien
+  TEST_ASSERT_EQUAL_HEX16(ecrase, tuiles.pixels(i, j)[(ly - 2) * pixelroad::CASE + lx]);
+  // La fenêtre part loin (la tuile est reprise), puis revient : toujours écrasé
+  tuiles.fenetre(i + 20, j);
+  for (int32_t b = -2; b <= 2; b++)
+    for (int32_t a = -2; a <= 2; a++) tuiles.exiger(i + 20 + a, j + b);
+  TEST_ASSERT_NULL(tuiles.pixels(i, j));
+  tuiles.fenetre(i, j);
+  TEST_ASSERT_EQUAL_HEX16(ecrase, tuiles.exiger(i, j)[(ly - 2) * pixelroad::CASE + lx]);
+  tuiles.vider();  // nouveau monde : oublié
+  TEST_ASSERT_EQUAL_HEX16(debout, tuiles.exiger(i, j)[(ly - 2) * pixelroad::CASE + lx]);
+}
+
+// Pas de nouvelle caisse tant que le joueur a tout (munitions et vies) ; il en revient une dès qu'il tire
+void test_caisse_seulement_si_manque() {
+  float x, y;
+  TEST_ASSERT_TRUE(placeDegagee(x, y));
+  demarrer();
+  while (partie.duree() < PREMIERE_CAISSE_S + 5 && partie.vies() == VIES) partie.actualiser(DT, {});
+  TEST_ASSERT_EQUAL(VIES, partie.vies());
+  TEST_ASSERT_EQUAL(0, partie.combat().nbCaisses());
+  TEST_ASSERT_TRUE(partie.tirer());
+  const float debut = partie.duree();
+  while (partie.duree() < debut + 3 && partie.combat().nbCaisses() == 0) partie.actualiser(DT, {});
+  TEST_ASSERT_EQUAL(1, partie.combat().nbCaisses());
+}
+
+// Le volcan : toujours trouvé, au même endroit, loin de la base et des cristaux ; le gros tank chef, les boules de feu ;
+// atteindre le cratère gagne, et une défaite y ramène
+void test_volcan() {
+  static RechercheLieu volcan, autre;
+  int proches = 0, essais = 0;
+  auto chercher = [](RechercheLieu& r) {
+    r.commencer(monde, base.dx, base.dy, TOUTES_LES_REGIONS, DISTANCE_VOLCAN, recherche.lieux(), NB_CRISTAUX);
+    while (!r.premier() && r.avancer()) {
+    }
+    return r.premier();
+  };
+  for (uint32_t g = 1; essais < 20; g++) {
+    monde.initialiser(g * 7919, false, true);
+    placerBase(monde, base);
+    recherche.commencer(monde, base.dx, base.dy);
+    if (!recherche.terminer()) continue;
+    essais++;
+    const Lieu* l = chercher(volcan);
+    if (!l) {
+      proches++;
+      continue;
+    }
+    TEST_ASSERT_TRUE(hypotf(l->x - base.dx, l->y - base.dy) >= DISTANCE_VOLCAN);
+    for (int k = 0; k < NB_CRISTAUX; k++)
+      TEST_ASSERT_TRUE(hypotf(l->x - recherche.lieux()[k].x, l->y - recherche.lieux()[k].y) >= ENTRE_CRISTAUX);
+    if (essais > 3) continue;
+    const Lieu* m = chercher(autre);
+    TEST_ASSERT_EQUAL_FLOAT(l->x, m->x);
+    TEST_ASSERT_EQUAL_FLOAT(l->y, m->y);
+  }
+  TEST_ASSERT_EQUAL(0, proches);
+
+  const Lieu l = *chercher(volcan);
+  Commande c;
+  c.volant = 0.2f;
+  partie.commencer(monde, 3, recherche.lieux(), NB_CRISTAUX, TOUS_LES_CRISTAUX, base);
+  partie.viserVolcan(l);
+  partie.actualiser(DT, c);
+  TEST_ASSERT_TRUE(partie.auVolcan() && !partie.volcanEteint());
+  TEST_ASSERT_EQUAL(MAX_GARDIENS + 1, partie.combat().nbGardiens());
+  TEST_ASSERT_EQUAL_FLOAT(l.x, partie.cristal().x);
+  // Près du cratère : des boules de feu, et le chef est là
+  partie.placer(l.x, l.y + 30, 0);
+  int annonces = 0, chef = 0;
+  for (int k = 0; k < 300 && partie.etat() == Etat::COURSE; k++) {
+    partie.actualiser(DT, Commande());
+    partie.lave().jetsAnnonces([&](float x, float y, float part) {
+      annonces++;
+      TEST_ASSERT_TRUE(part >= 0 && hypotf(x - l.x, y - l.y) > 2 * TAILLE_LAVE);
+    });
+  }
+  TEST_ASSERT_GREATER_THAN(0, annonces);
+  for (int k = 0; k < MAX_ENNEMIS; k++) chef += partie.combat().ennemi(k).actif && partie.combat().ennemi(k).chef;
+  TEST_ASSERT_EQUAL(1, chef);
+  // Défaite : on repart de la base, le volcan reste le but, gardiens et chef revenus
+  partie.repartir();
+  partie.actualiser(DT, c);
+  TEST_ASSERT_TRUE(partie.auVolcan());
+  TEST_ASSERT_EQUAL(MAX_GARDIENS + 1, partie.combat().nbGardiens());
+  TEST_ASSERT_EQUAL(TOUS_LES_CRISTAUX, partie.gagnes());
+  // Le chef en vie, le cratère est fermé (annoncé en arrivant seulement)
+  partie.placer(l.x, l.y, 0);
+  partie.actualiser(DT, c);
+  TEST_ASSERT_TRUE(partie.etat() == Etat::COURSE && !partie.volcanEteint());
+  TEST_ASSERT_TRUE(partie.evenements() & EVT_CRATERE_FERME);
+  partie.actualiser(DT, c);
+  TEST_ASSERT_FALSE(partie.evenements() & EVT_CRATERE_FERME);
+  // Le chef détruit, le cratère s'ouvre
+  partie.combatModifiable().retirerGardiens();
+  partie.placer(l.x, l.y, 0);
+  partie.actualiser(DT, c);
+  TEST_ASSERT_TRUE(partie.etat() == Etat::GAGNEE && partie.volcanEteint());
+  TEST_ASSERT_TRUE(partie.evenements() & EVT_VOLCAN);
+  for (int k = 0; k < 500; k++) partie.actualiser(DT, c);
+  TEST_ASSERT_EQUAL(0, partie.lave().nbBrulantes());
+}
+
+// Le chef encaisse VIES_CHEF obus, la lave ne le brûle pas, une mine lui enlève 3 vies ; il tire en éventail
+void test_chef() {
+  static Combat combat;
+  static Lave lave;
+  static Decor decor;
+  monde.initialiser(7919);
+  const pixelroad::Depart d = monde.depart();
+  decor.commencer(monde, d.x, d.y);
+  lave.commencer(1, d.x, d.y);
+  pixelroad::Voiture j;
+  j.x = d.x;
+  j.y = d.y;
+  combat.commencer(1);
+  combat.ajouterChef(d.x + 30, d.y, d.x + 31, d.y);
+  TEST_ASSERT_EQUAL(1, combat.nbGardiens());
+  TEST_ASSERT_EQUAL(VIES_CHEF, combat.ennemi(0).vies);
+  lave.poser(Lave::caseDe(d.x + 30), Lave::caseDe(d.y), Lave::BRULANTE);
+  combat.actualiser(DT, monde, decor, lave, j, 5, 0, 0, true);
+  TEST_ASSERT_EQUAL(VIES_CHEF, combat.ennemi(0).vies);
+  TEST_ASSERT_TRUE(combat.miner(d.x, d.y));  // une mine ennemie ne le touche pas
+  bool mort = false;
+  int tirs = 0;
+  j.angle = 1.5707963f;  // vers le chef
+  for (int k = 0; k < 3000 && !mort; k++) {
+    j.x = combat.ennemi(0).tank.x - 22;
+    j.y = combat.ennemi(0).tank.y;
+    tirs += combat.tirer(j);
+    combat.actualiser(DT, monde, decor, lave, j, 5, 0, 0, true);
+    mort = combat.evenements() & EVT_CHEF;
+  }
+  TEST_ASSERT_TRUE(mort);
+  TEST_ASSERT_GREATER_OR_EQUAL(VIES_CHEF, tirs);
+  TEST_ASSERT_EQUAL(0, combat.nbGardiens());
+}
+
+int main() {
+  UNITY_BEGIN();
+  RUN_TEST(test_lieu_du_cristal);
+  RUN_TEST(test_murs);
+  RUN_TEST(test_gardiens);
+  RUN_TEST(test_six_cristaux);
+  RUN_TEST(test_aventure_complete);
+  RUN_TEST(test_changement_de_lieu);
+  RUN_TEST(test_ameliorations);
+  RUN_TEST(test_neige_glisse);
+  RUN_TEST(test_desert_jaillit);
+  RUN_TEST(test_embuscade);
+  RUN_TEST(test_police);
+  RUN_TEST(test_buisson_ecrase);
+  RUN_TEST(test_ponts_mines);
+  RUN_TEST(test_jour_et_nuit);
+  RUN_TEST(test_lieux_gardes);
+  RUN_TEST(test_arbre_ecrase);
+  RUN_TEST(test_ennemi_freine);
+  RUN_TEST(test_grandes_regions);
+  RUN_TEST(test_postes_places);
+  RUN_TEST(test_poste_ferme);
+  RUN_TEST(test_barriere_detruite);
+  RUN_TEST(test_sentinelle_detruite);
+  RUN_TEST(test_mission);
+  RUN_TEST(test_base_en_paix);
+  RUN_TEST(test_lave_eveillee);
+  RUN_TEST(test_fenetre);
+  RUN_TEST(test_depart_et_brulures);
+  RUN_TEST(test_jamais_coince);
+  RUN_TEST(test_dessin);
+  RUN_TEST(test_tir_et_munitions);
+  RUN_TEST(test_mine_du_joueur);
+  RUN_TEST(test_ennemi_brule);
+  RUN_TEST(test_ennemis);
+  RUN_TEST(test_depannage);
+  RUN_TEST(test_depannage_repete);
+  RUN_TEST(test_arrivees_devant);
+  RUN_TEST(test_caisses);
+  RUN_TEST(test_voleur);
+  RUN_TEST(test_mega_obus);
+  RUN_TEST(test_rafale);
+  RUN_TEST(test_depannage_lave_partout);
+  RUN_TEST(test_chenilles_selon_le_sol);
+  RUN_TEST(test_chenilles_traits);
+  RUN_TEST(test_distance_lave);
+  RUN_TEST(test_cactus_ecrase);
+  RUN_TEST(test_cactus_ecrase_tuiles);
+  RUN_TEST(test_noircir_pixel);
+  RUN_TEST(test_caisse_seulement_si_manque);
+  RUN_TEST(test_volcan);
+  RUN_TEST(test_chef);
+  return UNITY_END();
+}

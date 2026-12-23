@@ -19,7 +19,8 @@ enum : uint32_t {
   SEL_TEMPERATURE = 1, SEL_HUMIDITE, SEL_URBAIN, SEL_DEFORME_X, SEL_DEFORME_Y,
   SEL_GRANDE_LIGNE, SEL_GRANDE_COLONNE, SEL_PRESENCE, SEL_TYPE, SEL_FORME, SEL_SENS,
   SEL_ROND_POINT, SEL_RIVIERE, SEL_RIVIERE_DETAIL, SEL_LAC, SEL_CHAMP, SEL_TERRE,
-  SEL_OBJET, SEL_PIECE, SEL_TYPE_PIECE, SEL_PLACE_PIECE
+  SEL_OBJET, SEL_PIECE, SEL_TYPE_PIECE, SEL_PLACE_PIECE,
+  SEL_REGION_X = 900, SEL_REGION_Y, SEL_ORDRE_REGIONS
 };
 
 constexpr float LARGEUR_GRANDE = 15, LARGEUR_ROUTE = 11, LARGEUR_CHEMIN = 8;
@@ -91,15 +92,19 @@ Sol solRoute(TypeRoute t) {
 int32_t caseDe(float v) { return (int32_t)floorf(v / CASE); }
 }  // namespace
 
-void Monde::initialiser(uint32_t graine, bool allege) {
+void Monde::initialiser(uint32_t graine, bool allege, bool grandes) {
   graine_ = graine;
   allege_ = allege;
+  grandes_ = grandes;
   for (auto& e : cache_) e.valide = false;
   for (auto& e : cacheChamps_) e.valide = false;
 }
 
 // Monde allégé : les lacs commencent plus haut dans le bruit (bien plus petits)
 constexpr float RETRAIT_LACS = 0.10f;
+
+// Grandes régions : une par cellule de COTE_REGION px (autour d'un centre tiré dans la cellule), bords ondulés
+constexpr float COTE_REGION = 700, ONDULATION_REGION = 90, PERIODE_ONDULATION = 230;
 
 // Champs exacts en un nœud de la maille (12 calculs de bruit)
 Monde::Champs Monde::champsCalcules(int32_t gx, int32_t gy) const {
@@ -108,9 +113,17 @@ Monde::Champs Monde::champsCalcules(int32_t gx, int32_t gy) const {
   // Frontières des régions déformées (±12 px) : les régions s'emboîtent au lieu de se couper net
   const float wx = x + 24 * (bruitValeur(graine_, x, y, 60, SEL_DEFORME_X) - 0.5f);
   const float wy = y + 24 * (bruitValeur(graine_, x, y, 60, SEL_DEFORME_Y) - 0.5f);
-  c.urbain = bruitDouble(graine_, wx, wy, 380, SEL_URBAIN);
-  c.temperature = bruitDouble(graine_, wx, wy, 520, SEL_TEMPERATURE);
-  c.humidite = bruitDouble(graine_, wx, wy, 440, SEL_HUMIDITE);
+  c.region = -1;
+  if (grandes_) {
+    c.urbain = wx + ONDULATION_REGION * (bruitValeur(graine_, x, y, PERIODE_ONDULATION, SEL_DEFORME_X) - 0.5f);
+    c.temperature = wy + ONDULATION_REGION * (bruitValeur(graine_, x, y, PERIODE_ONDULATION, SEL_DEFORME_Y) - 0.5f);
+    c.humidite = 0;
+    c.region = (int8_t)grandeRegion(c.urbain, c.temperature);
+  } else {
+    c.urbain = bruitDouble(graine_, wx, wy, 380, SEL_URBAIN);
+    c.temperature = bruitDouble(graine_, wx, wy, 520, SEL_TEMPERATURE);
+    c.humidite = bruitDouble(graine_, wx, wy, 440, SEL_HUMIDITE);
+  }
   c.riviere = (bruitValeur(graine_, x, y, 260, SEL_RIVIERE) * 3 + bruitValeur(graine_, x, y, 70, SEL_RIVIERE_DETAIL)) / 4;
   c.lac = bruitDouble(graine_, x, y, 150, SEL_LAC);
   if (allege_) c.lac -= RETRAIT_LACS;
@@ -160,10 +173,40 @@ Monde::Champs Monde::interpoler(const Champs* n, float tx, float ty) {
   PIXELROAD_MELANGE(terreForet);
   PIXELROAD_MELANGE(terreDesert);
 #undef PIXELROAD_MELANGE
+  const int8_t reg = n[0].region;
+  r.region = reg == n[1].region && reg == n[2].region && reg == n[3].region ? reg : -1;
   return r;
 }
 
-Region Monde::regionDe(const Champs& c) {
+// Région dont le centre est le plus proche. Les cellules vont par blocs de 3 x 2, qui ont chacun les six régions dans
+// un ordre tiré au hasard : aucune n'est jamais loin
+Region Monde::grandeRegion(float x, float y) const {
+  const int32_t ci = (int32_t)floorf(x / COTE_REGION), cj = (int32_t)floorf(y / COTE_REGION);
+  float mieux = 1e30f;
+  int32_t mi = ci, mj = cj;
+  for (int32_t j = cj - 1; j <= cj + 1; j++)
+    for (int32_t i = ci - 1; i <= ci + 1; i++) {
+      const float dx = (i + 0.25f + 0.5f * hasard01(graine_, i, j, SEL_REGION_X)) * COTE_REGION - x;
+      const float dy = (j + 0.25f + 0.5f * hasard01(graine_, i, j, SEL_REGION_Y)) * COTE_REGION - y;
+      const float d = dx * dx + dy * dy;
+      if (d >= mieux) continue;
+      mieux = d;
+      mi = i;
+      mj = j;
+    }
+  const int32_t bi = (int32_t)floorf(mi / 3.0f), bj = (int32_t)floorf(mj / 2.0f);
+  uint8_t ordre[6] = {0, 1, 2, 3, 4, 5};
+  for (int k = 5; k > 0; k--) {
+    const int a = (int)(hasard01(graine_, bi, bj, SEL_ORDRE_REGIONS + k) * (k + 1));
+    const uint8_t t = ordre[k];
+    ordre[k] = ordre[a];
+    ordre[a] = t;
+  }
+  return (Region)ordre[(mj - 2 * bj) * 3 + mi - 3 * bi];
+}
+
+Region Monde::regionDe(const Champs& c) const {
+  if (grandes_) return c.region >= 0 ? (Region)c.region : grandeRegion(c.urbain, c.temperature);
   if (c.urbain > 0.64f) return Region::VILLE;
   if (c.temperature > 0.62f && c.humidite < 0.48f) return Region::DESERT;
   if (c.temperature < 0.36f) return Region::NEIGE;
@@ -418,7 +461,7 @@ void ZoneSol::lignes(int debut, int fin, uint8_t* sortie) const {
         n[3] = m.champsMaille(gx + 1, gy + 1);
       }
       const Monde::Champs ch = Monde::interpoler(n, fx - mx0, fy - my0);
-      const Region reg = Monde::regionDe(ch);
+      const Region reg = m.regionDe(ch);
       uint8_t& s = sortie[(l - debut) * largeur_ + c];
 
       Monde::Examen ex;

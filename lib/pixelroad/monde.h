@@ -83,7 +83,8 @@ struct Depart {
 class Monde {
  public:
   // allege (Arène Combat) : moitié moins de décor et lacs plus petits ; Pixel Road : false
-  void initialiser(uint32_t graine, bool allege = false);
+  // grandes (AVENTURE) : grandes régions d'un seul tenant (COTE_REGION px) au lieu de petites taches mêlées
+  void initialiser(uint32_t graine, bool allege = false, bool grandes = false);
   uint32_t graine() const { return graine_; }
 
   Region region(float x, float y) const;
@@ -110,6 +111,8 @@ class Monde {
   static constexpr int MAILLE = 8;
   struct Champs {
     float urbain, temperature, humidite, riviere, lac, champ, terreForet, terreDesert;
+    // Grandes régions : urbain et temperature portent le point déformé (x, y), region celle des nœuds (-1 : à calculer)
+    int8_t region;
   };
   struct EntreeChamps {
     int32_t gx, gy;
@@ -122,7 +125,8 @@ class Monde {
   Champs champs(float x, float y) const;
   // Interpolation entre les 4 nœuds n (haut gauche, haut droit, bas gauche, bas droit)
   static Champs interpoler(const Champs* n, float tx, float ty);
-  static Region regionDe(const Champs& c);
+  Region regionDe(const Champs& c) const;
+  Region grandeRegion(float x, float y) const;
 
   // Routes sous un point : la plus importante, et la distance au bord le plus proche
   struct Examen {
@@ -146,7 +150,7 @@ class Monde {
   bool placeLibre(float x, float y, float demiL, float demiH) const;
 
   uint32_t graine_ = 0;
-  bool allege_ = false;
+  bool allege_ = false, grandes_ = false;
   mutable EntreeCache cache_[TAILLE_CACHE];
   mutable EntreeChamps cacheChamps_[TAILLE_CACHE_CHAMPS];
 };

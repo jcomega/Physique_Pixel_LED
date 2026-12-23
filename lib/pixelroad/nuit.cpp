@@ -28,7 +28,8 @@ uint16_t fenetreDeNuit(int32_t x, int32_t y, uint32_t graine) {
   return allumee ? FENETRE_ALLUMEE : FENETRE_ETEINTE;
 }
 
-void eclairerPhares(uint16_t* image, int largeur, int hauteur, float x, float y, float angle, float portee) {
+void eclairerPhares(uint16_t* image, int largeur, int hauteur, float x, float y, float angle, float portee,
+                    float intensite) {
   const float fx = sinf(angle), fy = -cosf(angle);  // vers l'avant
   const float pente = tanf(OUVERTURE_PHARES);
   const float demiFin = 2 + portee * pente;  // demi-largeur du faisceau au bout
@@ -54,7 +55,7 @@ void eclairerPhares(uint16_t* image, int largeur, int hauteur, float x, float y,
       const float bord = s / demi;
       // Forte jusqu'au milieu de la portée, puis baisse vers le bout
       const float reste = 1 - l / portee;
-      const float force = (reste > 0.5f ? 1 : 2 * reste) * (1 - bord * bord);
+      const float force = (reste > 0.5f ? 1 : 2 * reste) * (1 - bord * bord) * intensite;
       // Gains en 1/256 : jusqu'à x3,8 environ (couleurs du jour ou un peu plus), lumière un peu chaude
       const uint32_t gr = 256 + (uint32_t)(force * 760), gg = 256 + (uint32_t)(force * 700),
                      gb = 256 + (uint32_t)(force * 520);

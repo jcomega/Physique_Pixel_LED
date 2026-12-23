@@ -83,7 +83,8 @@ struct Depart {
 class Monde {
  public:
   // allege (Arène Combat) : moitié moins de décor et lacs plus petits ; Pixel Road : false
-  // grandes (AVENTURE) : grandes régions d'un seul tenant (COTE_REGION px) au lieu de petites taches mêlées
+  // grandes (AVENTURE) : grandes régions d'un seul tenant (COTE_REGION px) au lieu de petites taches mêlées,
+  // et ponts plus larges (18 px au moins au lieu de 14)
   void initialiser(uint32_t graine, bool allege = false, bool grandes = false);
   uint32_t graine() const { return graine_; }
 
@@ -133,7 +134,7 @@ class Monde {
     bool surRoute = false;
     TypeRoute type = TypeRoute::CHEMIN;
     float bordMin = 1e9f;
-    float bordPont = 1e9f;  // comme bordMin, routes élargies à LARGEUR_PONT_MIN (ponts sur l'eau)
+    float bordPont = 1e9f;  // comme bordMin, routes élargies à largeurPont_ (ponts sur l'eau)
   };
   // Fin du calcul du sol (eau, sol de la région), commune à sol() et ZoneSol
   static Sol solFinal(const Champs& ch, Region reg, const Examen& ex);
@@ -151,6 +152,7 @@ class Monde {
 
   uint32_t graine_ = 0;
   bool allege_ = false, grandes_ = false;
+  float largeurPont_ = 14;  // px : un pont sur l'eau, au moins
   mutable EntreeCache cache_[TAILLE_CACHE];
   mutable EntreeChamps cacheChamps_[TAILLE_CACHE_CHAMPS];
 };

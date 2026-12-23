@@ -8,7 +8,7 @@
 namespace aventure {
 
 // À augmenter dès qu'un changement du monde, des lieux, des parcours ou des postes les déplacerait
-constexpr uint32_t VERSION_LIEUX = 5;
+constexpr uint32_t VERSION_LIEUX = 6;
 
 // Un lieu sans les cases de sa forteresse, refaites à partir du plan (poserPlan()) : la NVS n'a que 20 Ko, et il lui faut
 // la place de l'ancienne version et de la nouvelle

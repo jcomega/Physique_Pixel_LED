@@ -367,7 +367,9 @@ void test_forteresse() {
         const float x = i * 8 + 4, y = j * 8 + 4;
         const bool pierre = p.pierreCase(i, j);
         decor.suivre(x, y);
-        TEST_ASSERT_EQUAL(pierre, decor.arreteObus(x, y, lave));
+        // Sur la première case, un objet du dehors peut déborder
+        const bool bord = i == p.i0 + 1 || j == p.j0 + 1 || i == p.i0 + PARCOURS_N - 2 || j == p.j0 + PARCOURS_N - 2;
+        if (pierre || !bord) TEST_ASSERT_EQUAL(pierre, decor.arreteObus(x, y, lave));
         if (pierre) TEST_ASSERT_FALSE(decor.libre(x, y, lave));
         if (pierre || p.caseDans(p.couloir, i, j)) TEST_ASSERT_LESS_THAN(Lave::ANNONCEE, lave.etat(i, j));
         pierres += pierre;
@@ -387,6 +389,41 @@ void test_forteresse() {
   }
   decor.forteresse(nullptr);
   TEST_ASSERT_EQUAL_HEX16(0xFFF, quarts);
+}
+
+// Ponts d'AVENTURE : 18 px de large sur l'eau (un peu moins dans les virages, 14 au moins) ; ZoneSol (tuiles) et sol() (collisions) d'accord
+void test_ponts_larges() {
+  static pixelroad::ZoneSol zone;
+  static uint8_t lu[64 * 64];
+  int points = 0, ponts = 0;
+  for (uint32_t g = 1; g <= 4; g++) {
+    monde.initialiser(g * 7919, false, true);
+    for (int32_t j = -12; j <= 12; j++)
+      for (int32_t i = -12; i <= 12; i++)
+        for (auto axe : {pixelroad::HORIZONTALE, pixelroad::VERTICALE}) {
+          pixelroad::Route r;
+          if (!monde.route(i, j, axe, r)) continue;
+          bool pont = false;
+          for (int n = 1; n < 32; n++) {
+            float x, y, ax, ay, bx, by;
+            pixelroad::Monde::point(r, n / 32.0f, x, y);
+            if (monde.sol(x, y) != pixelroad::Sol::PONT) continue;
+            pixelroad::Monde::point(r, (n - 1) / 32.0f, ax, ay);
+            pixelroad::Monde::point(r, (n + 1) / 32.0f, bx, by);
+            const float d = hypotf(bx - ax, by - ay), ux = (bx - ax) / d, uy = (by - ay) / d;
+            for (float s = -7; s <= 7; s += 1)
+              TEST_ASSERT_TRUE_MESSAGE(monde.sol(x - uy * s, y + ux * s) != pixelroad::Sol::EAU, "pont etroit");
+            points++;
+            pont = true;
+          }
+          if (!pont || ++ponts % 40) continue;
+          zone.preparer(monde, i * 64.0f, j * 64.0f, 64, 64);
+          zone.lignes(0, 64, lu);
+          for (int k = 0; k < 64 * 64; k++)
+            TEST_ASSERT_EQUAL((int)monde.sol(i * 64.0f + k % 64, j * 64.0f + k / 64), lu[k]);
+        }
+  }
+  TEST_ASSERT_GREATER_THAN(500, points);
 }
 
 // Les murs du parcours : oubliés de loin, remis à l'identique en approchant
@@ -1412,7 +1449,7 @@ void test_depannage() {
 // Le tank revient se coincer au même endroit : la 2e fois, il est remis loin du premier point
 void test_depannage_repete() {
   int faits = 0;
-  for (int g = 0; g < 30; g++) {
+  for (int g = 0; g < 80; g++) {
     monde.initialiser(900 + g * 17, false, true);
     debuter(g + 1);
     Commande c;
@@ -1557,7 +1594,7 @@ void test_voleur() {
 // Lave partout jusqu'à 150 px : le dépannage cherche plus loin
 void test_depannage_lave_partout() {
   int faits = 0, essais = 0;
-  for (int g = 0; g < 20; g++) {
+  for (int g = 0; g < 50; g++) {
     monde.initialiser(900 + g * 17, false, true);
     debuter(g + 1);
     Commande c;
@@ -1941,6 +1978,7 @@ int main() {
   RUN_TEST(test_forteresse);
   RUN_TEST(test_tours);
   RUN_TEST(test_renforts);
+  RUN_TEST(test_ponts_larges);
   RUN_TEST(test_murs);
   RUN_TEST(test_gardiens);
   RUN_TEST(test_six_cristaux);

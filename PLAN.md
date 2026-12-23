@@ -1075,6 +1075,8 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
         pont, nombre de gardiens et de renforts inchangés. Corrigé : la lave réveillée pouvait boucher le couloir de
         sortie (15 mondes sur 120 avant la correction, 0 après). Demandé : jamais d'eau devant le pont-levis, sur toute sa
         largeur et ~48 px (avant : 127 forteresses sur 720 en avaient à moins de 40 px).
+    - **Ponts sur l'eau** (demandé le 2026-12-23) : 18 px de large au moins, dans AVENTURE seulement (14 ailleurs) ; 24 px
+      essayés sur images, trop larges. ✅ validé par l'utilisateur le 2026-12-23.
 
 ### Configuration de l'écran (décidée le 2026-12-06)
 

@@ -93,7 +93,7 @@ class JeuLaveRush : public noyau::Jeu {
   telecommande::Poussees levier_;  // une action par poussée du levier
 
   noyau::Son sonMoteur_, sonBrulure_, sonMort_, sonVictoire_, sonCanon_, sonTirEnnemi_, sonImpact_, sonMur_, sonMine_,
-      sonPosee_, sonCoeur_, sonVide_, sonDepannage_, sonCaisse_, sonLave_, sonVapeur_, sonPerdu_;
+      sonPosee_, sonCoeur_, sonVide_, sonDepannage_, sonCaisse_, sonLave_, sonVapeur_, sonArbre_, sonPerdu_;
   float volumeLave_ = 0;
 
   // Mesures (remises à zéro toutes les 2 s)

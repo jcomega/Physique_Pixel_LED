@@ -29,6 +29,7 @@ const char* const SON_CAISSE = "/sons/coin01.wav";
 const char* const SON_LAVE = "/sons/lave_grondement.wav";  // en boucle, plus fort près de la lave
 const char* const SON_VAPEUR = "/sons/vapeur.wav";          // un cœur perdu dans la lave (avec la brûlure)
 const char* const SON_PERDU = "/sons/perdu.wav";            // dernière vie perdue
+const char* const SON_ARBRE = "/sons/arbre.wav";            // un arbre tombe sous le tank du joueur
 constexpr uint8_t VOIX_ARME = 0, VOIX_MOTEUR = 1, VOIX_EFFET = 2, VOIX_LAVE = 3;  // tirs ennemis : VOIX_EFFET
 constexpr float LAVE_AUDIBLE = 64;  // px : grondement de la lave à partir de cette distance
 // Inclinaison : mêmes réglages que Pixel Road
@@ -86,6 +87,7 @@ void JeuLaveRush::init(noyau::Contexte& contexte) {
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_CAISSE, sonCaisse_);
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_LAVE, sonLave_);
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_VAPEUR, sonVapeur_);
+  noyau::sons::charger(*c_->stockage, *c_->arene, SON_ARBRE, sonArbre_);
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_PERDU, sonPerdu_);
   creerSonVide();
   chargerRecord(record_);
@@ -352,7 +354,7 @@ void JeuLaveRush::actualiser(uint32_t dtMs) {
       traces_.avancer(v, survie_.sol(), dt,
                       [this](float x, float y, pixelroad::GenreTrace g) { tuiles_.marquer(x, y, g); });
       survie_.combatModifiable().traces([this](float x, float y, int r) { tuiles_.noircir(x, y, r); });
-      survie_.ecrases([this](float x, float y) { tuiles_.ecraser(x, y); });
+      survie_.ecrases([this](float x, float y, pixelroad::TypeObjet type) { tuiles_.ecraser(x, y, type); });
       const uint8_t evt = survie_.evenements();
       if (evt & laverush::EVT_BRULE) {
         camera_.secouer();
@@ -363,6 +365,7 @@ void JeuLaveRush::actualiser(uint32_t dtMs) {
       }
       if (evt & laverush::EVT_DEPART || survie_.etat() != laverush::Etat::ATTENTE)
         sonsDuCombat(survie_.combat().evenements(), evt & laverush::EVT_BRULE);
+      if (evt & laverush::EVT_ARBRE) jouerSon(sonArbre_, VOIX_EFFET, 1.0f);  // après le combat : pas couvert
       sonsDeLaLave(dt);
       // Moteur plus grave que celui des voitures
       const float regime = fminf(1, fabsf(vitesse) / 54);

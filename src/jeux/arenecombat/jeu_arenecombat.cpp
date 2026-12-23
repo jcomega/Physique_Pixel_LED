@@ -3,6 +3,7 @@
 #include <math.h>
 #include <string.h>
 
+#include "aventure_dessin_lave.h"
 #include "dessin_voiture.h"
 #include "sons.h"
 #include "journal.h"
@@ -24,6 +25,7 @@ constexpr uint32_t PERIODE_JOURNAL_MS = 2000;
 
 // Sons : un moteur en boucle par voiture, chocs, barrière de l'arène suivante
 const char* const SON_MOTEUR = "/sons/moteur.wav";
+const char* const SON_ARBRE = "/sons/arbre.wav";  // comme AVENTURE
 const char* const SON_CHOC = "/sons/collision.wav";
 const char* const SON_BARRIERE = "/sons/barriere.wav";
 const char* const SON_CANON = "/sons/canon_a.wav";
@@ -36,7 +38,8 @@ const char* const SON_DETRUITE = "/sons/detruite.wav";
 const char* const SON_DEPANNAGE = "/sons/test.wav";  // comme Pixel Road
 constexpr uint8_t VOIX_BARRIERE = 0, VOIX_CHOC = 2, VOIX_BIP = 2, VOIX_ARME = 0, VOIX_EXPLOSION = 2;
 constexpr uint8_t VOIX_MOTEURS[2] = {1, 3};
-constexpr float REGIME_PX_S = 70;  // vitesse du moteur à fond (comme Pixel Road)
+constexpr float REGIME_PX_S = 54;       // vitesse du moteur à fond (comme AVENTURE)
+constexpr float ECHELLE_TANK = 0.85f;  // environ 10 x 8 px : il tient dans les passages
 
 constexpr uint16_t NOIR = 0, BLANC = rgb565(255, 255, 255), JAUNE = rgb565(255, 210, 40),
                    GRIS = rgb565(150, 150, 150), FOND_CADRE = rgb565(16, 20, 28);
@@ -76,6 +79,7 @@ void JeuAreneCombat::init(noyau::Contexte& contexte) {
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_BONUS, sonBonus_);
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_DEPANNAGE, sonDepannage_);
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_MUR, sonMur_);
+  noyau::sons::charger(*c_->stockage, *c_->arene, SON_ARBRE, sonArbre_);
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_DETRUITE, sonDetruite_);
   creerSon(courtcircuit::Effet::BIP, sonBip_);
   creerSon(courtcircuit::Effet::BIP_DEPART, sonDepart_);
@@ -368,16 +372,50 @@ void JeuAreneCombat::utiliser(int k, bool canon) {
 void JeuAreneCombat::reglerMoteurs(const Commande commandes[2]) {
   for (int k = 0; k < 2; k++) {
     const Voiture& v = duel_.voiture(k);
-    const float gaz = fmaxf(0.0f, commandes[k].gaz);
-    const float regime = fminf(1.0f, sqrtf(v.vx * v.vx + v.vy * v.vy) / REGIME_PX_S);
-    const float volume = duel_.cachee(k) ? 0.0f : 0.2f + 0.17f * regime + 0.08f * gaz;
-    c_->audio->regler(VOIX_MOTEURS[k], volume, (0.69f + 0.95f * regime + 0.08f * gaz) * (k ? 0.85f : 1.0f));
+    const float regime = fminf(1.0f, fmaxf(sqrtf(v.vx * v.vx + v.vy * v.vy) / REGIME_PX_S, fabsf(commandes[k].volant) * 0.5f));
+    const float volume = duel_.cachee(k) ? 0.0f : 0.35f + 0.3f * regime;  // deux moteurs : moins fort que dans AVENTURE
+    c_->audio->regler(VOIX_MOTEURS[k], volume, (0.6f + 0.45f * regime) * (k ? 0.85f : 1.0f));
   }
 }
 
 void JeuAreneCombat::oublierTraces() {
   for (Traces& t : traces_) t.oublier();
   for (Poussiere& p : poussieres_) p.vider();
+}
+
+// Arbres, cactus et buissons sous les tanks : écrasés ; un arbre freine et s'entend
+void JeuAreneCombat::ecraserDecor() {
+  Arene& a = arenes_[courante_];
+  for (int k = 0; k < 2; k++) {
+    if (duel_.cachee(k)) continue;
+    const Voiture& v = duel_.voiture(k);
+    for (int n; (n = a.sousLeTank(v.x, v.y, v.angle)) >= 0;) {
+      const Chose& o = a.choses[n];
+      a.ecraser(n, monde_);
+      tuiles_.ecraser(o.x, o.y, o.type);
+      repeindre(o.x, o.y);
+      if (o.type != TypeObjet::ARBRE && o.type != TypeObjet::SAPIN) continue;
+      duel_.freiner(k);
+      if (sonArbre_.donnees) c_->audio->jouer(sonArbre_, VOIX_CHOC, 1.0f);
+      noyau::journal.printf("[arenecombat] J%u ecrase un arbre\n", joueurs_[k]);
+    }
+  }
+}
+
+// Le petit carré du fond autour d'un objet écrasé, repris de la tuile (mur et piste par-dessus)
+void JeuAreneCombat::repeindre(float x, float y) {
+  const Arene& a = arenes_[courante_];
+  const int cx = (int)floorf(x - a.x0()), cy = (int)floorf(y - a.y0());
+  for (int k = 0; k < 4; k++) {
+    const int ox = (k % 2) * CASE, oy = (k / 2) * CASE;
+    const int x0 = max(cx - 5, ox), x1 = min(cx + 9, ox + (int)CASE), y0 = max(cy - 5, oy), y1 = min(cy + 9, oy + (int)CASE);
+    if (x0 >= x1 || y0 >= y1) continue;
+    const int32_t i = a.ci + k % 2, j = a.cj + k / 2;
+    memcpy(tampon_, tuiles_.exiger(i, j), sizeof(tampon_));
+    peindreArene(a, i, j, tampon_);
+    for (int ly = y0; ly < y1; ly++)
+      memcpy(fonds_[courante_] + ly * COTE_ARENE + x0, tampon_ + (ly - oy) * CASE + x0 - ox, (x1 - x0) * sizeof(uint16_t));
+  }
 }
 
 // Traces de pneus peintes dans le fond de l'arène, fumée et poussière (mêmes règles que Pixel Road)
@@ -439,6 +477,9 @@ void JeuAreneCombat::actualiser(uint32_t dtMs) {
       const int fuyardAvant = duel_.fuyard();
       const uint32_t t0 = micros();
       duel_.actualiser(dt, commandes);
+      ecraserDecor();
+      for (int k = 0; k < 2; k++)
+        chenilles_[k] = fmodf(chenilles_[k] + duel_.voiture(k).vitesseAvant() * dt, 1000);
       laisserTraces(commandes, dt);
       usDuel_ += micros() - t0;
       reglerMoteurs(commandes);
@@ -539,7 +580,7 @@ void JeuAreneCombat::dessiner() {
     if (phase_ == Phase::Jeu && (match_.intouchable(k) || temps_ < finDepannage_[k]) && (int)(temps_ * 12) % 2)
       continue;  // touchée ou remise sur la route : clignote
     const Voiture& v = duel_.voiture(k);
-    dessinerVoiture(image_, L, H, v.x - ox, v.y - oy, v.angle, 1, rgbJoueur(joueurs_[k]));
+    aventure::dessinerTank(image_, L, H, v.x - ox, v.y - oy, v.angle, chenilles_[k], rgbJoueur(joueurs_[k]), ECHELLE_TANK);
     if (phase_ != Phase::Attente && match_.bouclier(k) && !(match_.bouclierFaiblit(k) && (int)(temps_ * 8) % 2))
       dessinerBouclier(image_, L, H, (int)floorf(v.x) - ox, (int)floorf(v.y) - oy, temps_);
   }

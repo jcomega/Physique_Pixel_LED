@@ -51,6 +51,15 @@ void Duel::placer(int k, float x, float y, float angle) {
   v.vx = v.vy = 0;
   cachees_[k] = false;
   contacts_[k] = Contact();
+  ralenti_[k] = 0;
+}
+
+void Duel::freiner(int k) {
+  if (ralenti_[k] <= 0) {
+    voitures_[k].vx *= ARBRE_RALENTIT;
+    voitures_[k].vy *= ARBRE_RALENTIT;
+  }
+  ralenti_[k] = RALENTI_ARBRE_S;
 }
 
 bool Duel::changementDemande() const {
@@ -148,15 +157,37 @@ bool Duel::depanner(int k, const Place* eviter, int nbEviter) {
   return true;
 }
 
+// Tourner est aussi un déplacement : s'il fait entrer le tank dans le décor, il s'en écarte au plus près ; contre
+// l'autre tank, ou sans place, il ne tourne pas
+void Duel::pivoter(int k, float volant) {
+  if (volant == 0) return;
+  Voiture& v = voitures_[k];
+  const float angle = fmodf(v.angle + volant * ROTATION_TANK * PAS_S, 2 * 3.14159265f);
+  auto essayer = [&](float x, float y) {
+    if (contreDecor(x, y, angle) || contreAutre(k, x, y, angle) || arene_->sorti(x, y)) return false;
+    v.x = x;
+    v.y = y;
+    v.angle = angle;
+    return true;
+  };
+  if (essayer(v.x, v.y)) return;
+  for (float r = 0.5f; r <= ECART_PIVOT_MAX; r += 0.5f)
+    for (int o = 0; o < 8; o++) {
+      const float a = o * 3.14159265f / 4;
+      if (essayer(v.x + r * sinf(a), v.y - r * cosf(a))) return;
+    }
+}
+
 void Duel::pasVoiture(int k, const Commande& c) {
   Voiture& v = voitures_[k];
   const Sol sol = arene_->surPiste(v.x, v.y) ? Sol::TERRE : monde_->sol(v.x, v.y);
   sols_[k] = sol;
-  const float angleAvant = v.angle;
-  conduire(v, c, adherenceCombat(sol), PAS_S);
-  // Tourner est aussi un déplacement : refusé s'il fait entrer la voiture dans un obstacle
-  if (v.angle != angleAvant && (contreDecor(v.x, v.y, v.angle) || contreAutre(k, v.x, v.y, v.angle)))
-    v.angle = angleAvant;
+  pivoter(k, c.volant);
+  Commande gaz = c;
+  gaz.volant = 0;
+  pixelroad::Adherence a = adherenceCombat(sol);
+  if (ralenti_[k] > 0) a.vitesseMax *= ARBRE_RALENTIT;
+  conduire(v, gaz, a, PAS_S);
   float nx = v.x + v.vx * PAS_S, ny = v.y + v.vy * PAS_S;
 
   // Contre l'autre voiture : la vitesse le long de la ligne des centres se partage (chocs entre
@@ -189,7 +220,7 @@ void Duel::pasVoiture(int k, const Commande& c) {
   }
 
   // Contre le décor : la voiture glisse le long (seulement en x, sinon seulement en y) ; si rien
-  // ne passe, elle s'arrête et peut pivoter sur place
+  // ne passe, elle s'arrête
   if (contreDecor(nx, ny, v.angle)) {
     contacts_[k].x = v.x;
     contacts_[k].y = v.y;
@@ -202,10 +233,6 @@ void Duel::pasVoiture(int k, const Commande& c) {
       v.vx = 0;
     } else {
       v.vx = v.vy = 0;
-      if (c.volant != 0 && c.gaz != 0) {
-        const float angle = v.angle + c.volant * PIVOT_BLOQUEE * PAS_S * (c.gaz > 0 ? 1 : -1);
-        if (!contreDecor(v.x, v.y, angle) && !contreAutre(k, v.x, v.y, angle)) v.angle = angle;
-      }
       return;
     }
   }
@@ -238,6 +265,7 @@ void Duel::actualiser(float dt, const Commande commandes[2]) {
   for (int k = 0; k < 2; k++) {
     if (contacts_[k].depuis >= 0) contacts_[k].depuis += dt;
     delaiDepannage_[k] = delaiDepannage_[k] > dt ? delaiDepannage_[k] - dt : 0;
+    ralenti_[k] = ralenti_[k] > dt ? ralenti_[k] - dt : 0;
   }
   reste_ += dt;
   while (reste_ >= PAS_S) {

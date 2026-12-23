@@ -247,8 +247,8 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   après 40 s. Dans le jeu (4c, la nuit seulement) : bleu nuit à toit blanc, gyrophare clignotant, halo au sol (5 px, en
   entiers), « POLICE -5s » + secousse + son de collision ; sirène en boucle sur la voix 3, volume 0,03 à 0,5 au carré
   de la proximité (200 à 30 px)
-- Arène Combat (étape 11 ; règles et étapes a à e dans PLAN.md, toutes faites) : 2 joueurs à la télécommande en voiture,
-  canon et mines. Étape a : lib/arenecombat (namespace arenecombat, testée en native ; lib/arene = mémoire des jeux) :
+- Arène Combat (étape 11 ; règles et étapes a à e dans PLAN.md, toutes faites) : 2 joueurs à la télécommande en tank (« voiture »
+  dans le code et ci-dessous), canon et mines. Étape a : lib/arenecombat (namespace arenecombat, testée en native ; lib/arene = mémoire des jeux) :
   arènes de 128 x 128 px = 2 x 2 cases du Monde de Pixel Road, la suivante collée à la sortie (entrée = même ouverture
   de 20 px), à sens unique (jamais de sortie à gauche), grille de cellules de 2 px (EAU, OBJET, MUR de 4 px, PISTE),
   passage garanti pour une voiture (sinon piste de terre / pont par le centre), 2 places de départ devant l'entrée
@@ -277,6 +277,10 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   le fond par marquerTrace() ; Armes::detruire() puis animer() = voiture détruite, DUREE_DESTRUCTION_S = 1 s avant le
   score ; Effet::VIDE = plus de munitions ; EVT_IMPACT = décor, EVT_PARE = voiture intouchable. Équilibre (vitesses,
   munitions, bonus, décor) validé en jeu par l'utilisateur : ne pas le changer sans demander
+  Tanks et arbres (2026-12-23, demandés et validés) : dessin aventure::dessinerTank à l'échelle 0,85, pivot sur place
+  (ROTATION_TANK ; Duel::pivoter() écarte le tank de 3,5 px au plus pour tourner contre le décor), vitesses d'avant.
+  Cellule::ECRASABLE (arbre, sapin, cactus debout : un tank y roule, un obus s'y arrête), Arene::choses, sousLeTank()
+  et ecraser() (buissons aussi) ; un arbre freine comme dans AVENTURE ; le jeu repeint ce coin du fond (repeindre())
 - COURT-CIRCUIT (étape 12 ; règles dans PLAN.md) : pièces bicolores, 1 ou 2 joueurs. lib/courtcircuit (namespace
   courtcircuit, testée en native) : partie.h (Partie : grille 9 x 17, alignements, chutes, éclair, résistances, bits
   EVT_*), robot.h (joueur automatique pour les tests et les essais sur la carte, pas utilisé par le jeu), synthese.h
@@ -290,10 +294,11 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   dans le Monde de Pixel Road. lib/laverush (namespace laverush, testée en native) : lave.h (Lave : grille de cases de
   8 px, fenêtre de 64 x 64 cases autour du tank, cases annoncées avant de brûler ; coulées hors de l'écran codées mais
   désactivées, COULEES dans lave.cpp ; distance() = distance à la lave pour le son), decor.h (Decor : objets des 5 x 5 cases du monde autour du joueur, une nouvelle
-  case au plus par image car objets() prend ~5 ms ; libre(), arreteObus() ; cactus écrasés par les tanks : ecraser(),
-  estEcrase(), un tank y roule, les obus passent au-dessus), combat.h (Combat : obus, mines, ennemis, cœurs, caisses,
+  case au plus par image car objets() prend ~5 ms ; libre(), arreteObus() ; cactus, arbres et buissons écrasés par les
+  tanks : ecraser(), estEcrase(), un tank y roule, les obus passent au-dessus ; un arbre freine, joueur ou ennemi,
+  comme dans AVENTURE, EVT_ARBRE et son /sons/arbre.wav, demandé et validé le 2026-12-23), combat.h (Combat : obus, mines, ennemis, cœurs, caisses,
   armes spéciales ; traces() = traces noires des explosions, peintes par Tuiles::noircir), survie.h (Survie : tank =
-  disque, 5 vies, depanner(), score ; ecrases() = cactus écrasés de l'image, repeints par Tuiles::ecraser, gardés 64 au
+  disque, 5 vies, depanner(), score ; ecrases() = objets écrasés de l'image, repeints par Tuiles::ecraser, gardés 192 au
   plus et repeints quand une tuile revient), chenilles.h (TracesChenilles, peintes dans les tuiles), record.h (Record : meilleur score, un seul, sans nom ; égalité
   et abandon ne comptent pas), dessin_lave.h.
   Ennemis : un seul réfléchit par image, au plus 4, arrivent surtout devant un joueur qui roule ; violets, verts quand ils

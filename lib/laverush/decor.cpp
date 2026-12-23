@@ -79,7 +79,7 @@ bool Decor::libre(float x, float y, const Lave& lave, bool roule) {
       const CaseDecor& c = exiger(i, j);
       for (int k = 0; k < c.nb; k++) {
         const Objet& o = c.objets[k];
-        if (!o.bloquant || (o.type == TypeObjet::CACTUS && (roule || estEcrase(o.x, o.y)))) continue;
+        if (!o.bloquant || (ecrasable(o.type) && (roule || estEcrase(o.x, o.y)))) continue;
         float dx = fabsf(x - o.x), dy = fabsf(y - o.y), r = R;
         if (o.rond) r += o.demiL;
         else {
@@ -97,7 +97,7 @@ bool Decor::arreteObus(float x, float y, const Lave& lave) const {
   if (!c) return false;
   for (int k = 0; k < c->nb; k++) {
     const Objet& o = c->objets[k];
-    if (!o.bloquant || (o.type == TypeObjet::CACTUS && estEcrase(o.x, o.y))) continue;
+    if (!o.bloquant || (ecrasable(o.type) && estEcrase(o.x, o.y))) continue;
     const float dx = x - o.x, dy = y - o.y;
     const bool dedans = o.rond ? dx * dx + dy * dy < o.demiL * o.demiL : fabsf(dx) < o.demiL && fabsf(dy) < o.demiH;
     if (dedans && !lave.brule(o.x, o.y)) return true;

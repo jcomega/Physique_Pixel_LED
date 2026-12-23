@@ -10,6 +10,7 @@
 
 #include "bruit.h"
 #include "tuiles.h"
+#include "voiture.h"
 
 namespace arenecombat {
 
@@ -83,23 +84,47 @@ void rangeeSol(const Monde& m, const Arene& a, int gy, uint8_t* sol) {
     sol[gy * N + gx] = m.sol(x0 + gx * PAS_GRILLE + DEMI_CELLULE, y) == Sol::EAU ? EAU : LIBRE;
 }
 
-// Objets bloquants de la case (i, j) (celles de l'arène et leurs voisines : ils peuvent déborder)
-void objetsCase(const Monde& m, const Arene& a, int32_t i, int32_t j, uint8_t* sol) {
-  const float x0 = a.x0(), y0 = a.y0();
+// La cellule (gx, gy) de l'arène est-elle couverte par l'objet ?
+bool couvre(const Arene& a, const Chose& o, int gx, int gy) {
+  const float dx = a.x0() + gx * PAS_GRILLE + DEMI_CELLULE - o.x, dy = a.y0() + gy * PAS_GRILLE + DEMI_CELLULE - o.y;
+  return o.rond ? dx * dx + dy * dy < o.demiL * o.demiL : fabsf(dx) < o.demiL && fabsf(dy) < o.demiH;
+}
+
+// Cellules de la grille autour de l'objet : f(gx, gy)
+template <class F>
+void cellulesDe(const Arene& a, const Chose& o, F f) {
+  const float r = fmaxf(o.demiL, o.demiH);
+  const int gx0 = (int)floorf((o.x - a.x0() - r) / PAS_GRILLE), gx1 = (int)floorf((o.x - a.x0() + r) / PAS_GRILLE);
+  const int gy0 = (int)floorf((o.y - a.y0() - r) / PAS_GRILLE), gy1 = (int)floorf((o.y - a.y0() + r) / PAS_GRILLE);
+  for (int gy = gy0 < 0 ? 0 : gy0; gy <= gy1 && gy < N; gy++)
+    for (int gx = gx0 < 0 ? 0 : gx0; gx <= gx1 && gx < N; gx++)
+      if (couvre(a, o, gx, gy)) f(gx, gy);
+}
+
+// Objets de la case (i, j) (celles de l'arène et leurs voisines : ils peuvent déborder)
+void objetsCase(const Monde& m, Arene& a, int32_t i, int32_t j, uint8_t* sol) {
   Objet objets[pixelroad::MAX_OBJETS];
   const int n = m.objets(i, j, objets);
   for (int k = 0; k < n; k++) {
     const Objet& o = objets[k];
+    if (!o.bloquant && !ecrasable(o.type) && o.type != pixelroad::TypeObjet::BUISSON) continue;
+    Chose c;
+    c.x = o.x;
+    c.y = o.y;
+    c.demiL = o.demiL;
+    c.demiH = o.demiH;
+    c.type = o.type;
+    c.rond = o.rond;
+    c.bloquant = o.bloquant;
+    const float marge = fmaxf(o.demiL, o.demiH);
+    if (a.nbChoses < MAX_CHOSES && o.x + marge > a.x0() && o.x - marge < a.x0() + COTE_ARENE && o.y + marge > a.y0() &&
+        o.y - marge < a.y0() + COTE_ARENE)
+      a.choses[a.nbChoses++] = c;
     if (!o.bloquant) continue;
-    const float r = fmaxf(o.demiL, o.demiH);
-    const int gx0 = (int)floorf((o.x - x0 - r) / PAS_GRILLE), gx1 = (int)floorf((o.x - x0 + r) / PAS_GRILLE);
-    const int gy0 = (int)floorf((o.y - y0 - r) / PAS_GRILLE), gy1 = (int)floorf((o.y - y0 + r) / PAS_GRILLE);
-    for (int gy = gy0 < 0 ? 0 : gy0; gy <= gy1 && gy < N; gy++)
-      for (int gx = gx0 < 0 ? 0 : gx0; gx <= gx1 && gx < N; gx++) {
-        const float dx = x0 + gx * PAS_GRILLE + DEMI_CELLULE - o.x, dy = y0 + gy * PAS_GRILLE + DEMI_CELLULE - o.y;
-        const bool dedans = o.rond ? dx * dx + dy * dy < o.demiL * o.demiL : fabsf(dx) < o.demiL && fabsf(dy) < o.demiH;
-        if (dedans) sol[gy * N + gx] = OBJET;
-      }
+    const uint8_t cellule = ecrasable(o.type) ? ECRASABLE : OBJET;
+    cellulesDe(a, c, [&](int gx, int gy) {
+      if (cellule == OBJET || sol[gy * N + gx] != OBJET) sol[gy * N + gx] = cellule;
+    });
   }
 }
 
@@ -347,7 +372,7 @@ bool Arene::libre(float x, float y) const {
   const float lx = x - x0(), ly = y - y0();
   if (lx >= 0 && ly >= 0 && lx < COTE_ARENE && ly < COTE_ARENE) {
     const uint8_t c = grille[(int)(ly / PAS_GRILLE) * N + (int)(lx / PAS_GRILLE)];
-    return c == LIBRE || c == PISTE;
+    return c == LIBRE || c == PISTE || c == ECRASABLE;
   }
   // Dehors : seulement dans le prolongement de la sortie
   float profondeur, le;
@@ -361,6 +386,44 @@ bool Arene::libre(float x, float y) const {
 }
 
 bool passage(const Arene& a) { return parcourirDepuisEntree(a); }
+
+bool ecrasable(pixelroad::TypeObjet t) {
+  using pixelroad::TypeObjet;
+  return t == TypeObjet::ARBRE || t == TypeObjet::SAPIN || t == TypeObjet::CACTUS;
+}
+
+int Arene::sousLeTank(float x, float y, float angle) const {
+  const float fx = sinf(angle), fy = -cosf(angle);
+  for (int k = 0; k < nbChoses; k++) {
+    const Chose& o = choses[k];
+    const bool buisson = o.type == pixelroad::TypeObjet::BUISSON;
+    if (o.ecrasee || !(buisson || ecrasable(o.type))) continue;
+    // Distance du centre de l'objet au rectangle du tank
+    const float dx = o.x - x, dy = o.y - y;
+    const float u = fmaxf(0, fabsf(dx * fx + dy * fy) - pixelroad::DEMI_LONGUEUR);
+    const float w = fmaxf(0, fabsf(-dx * fy + dy * fx) - pixelroad::DEMI_LARGEUR);
+    if (u * u + w * w >= o.demiL * o.demiL) continue;
+    // Seulement s'il est visible : ni sous le mur ni sous la piste
+    bool visible = false;
+    if (buisson) visible = cellule(o.x, o.y) == LIBRE;
+    else cellulesDe(*this, o, [&](int gx, int gy) { visible |= grille[gy * N + gx] == ECRASABLE; });
+    if (visible) return k;
+  }
+  return -1;
+}
+
+void Arene::ecraser(int k, const Monde& monde) {
+  Chose& o = choses[k];
+  o.ecrasee = true;
+  if (!o.bloquant) return;
+  cellulesDe(*this, o, [&](int gx, int gy) {
+    uint8_t& c = grille[gy * N + gx];
+    if (c != ECRASABLE) return;
+    for (int n = 0; n < nbChoses; n++)  // un autre encore debout la couvre
+      if (!choses[n].ecrasee && choses[n].bloquant && couvre(*this, choses[n], gx, gy)) return;
+    c = monde.sol(x0() + gx * PAS_GRILLE + DEMI_CELLULE, y0() + gy * PAS_GRILLE + DEMI_CELLULE) == Sol::EAU ? EAU : LIBRE;
+  });
+}
 
 void PreparationArene::commencer(const Monde& monde, uint32_t graine, const Arene* precedente, Arene& a) {
   monde_ = &monde;
@@ -383,6 +446,7 @@ void PreparationArene::commencer(const Monde& monde, uint32_t graine, const Aren
     a.entree.centre = precedente->sortie.centre;
   }
   a.piste = false;
+  a.nbChoses = 0;
   // Sorties permises : à droite, ou dans le même sens vertical (après une marche à droite : en
   // haut ou en bas) ; jamais à gauche : on ne repasse jamais par une arène déjà traversée.
   // Ordre au hasard des bords, puis 3 positions par bord

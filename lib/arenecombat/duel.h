@@ -1,7 +1,8 @@
 #pragma once
-// Arène Combat : les 2 voitures dans l'arène (C++ pur, sans allocation, testé en native).
-// Conduite de Pixel Road (conduire() à pas fixe, adhérence selon le sol ; la piste roule comme la
-// terre). Les voitures glissent le long des murs, de l'eau et des objets (comme dans Pixel Road),
+// Arène Combat : les 2 tanks (« voitures » dans le code) dans l'arène (C++ pur, sans allocation, testé en native).
+// Le tank pivote sur place ; vitesse, accélération et dérapage comme la conduite de Pixel Road
+// (conduire() sans volant, à pas fixe, adhérence selon le sol ; la piste roule comme la terre). S'il ne peut pas
+// tourner contre le décor, il s'en écarte de quelques pixels. Les tanks glissent le long des murs, de l'eau et des objets (comme dans Pixel Road),
 // pivotent sur place si elles sont bloquées, et rebondissent l'une sur l'autre (la vitesse le
 // long du choc se partage).
 // Remise sur la route : une voiture bloquée contre le décor repart à l'arrêt à l'endroit dégagé le
@@ -30,7 +31,9 @@ constexpr float ECART_DEPANNAGE = 16;           // px : loin de l'autre voiture 
 // Adhérence d'Arène Combat : les sols hors route ralentissent bien moins que dans Pixel Road
 const pixelroad::Adherence& adherenceCombat(pixelroad::Sol sol);
 
-constexpr float PIVOT_BLOQUEE = 1.2f;       // rad/s : voiture bloquée qui braque (comme Pixel Road)
+constexpr float RALENTI_ARBRE_S = 0.6f, ARBRE_RALENTIT = 0.3f;  // un arbre écrasé freine, comme dans AVENTURE
+constexpr float ROTATION_TANK = 2.8f;       // rad/s (comme AVENTURE)
+constexpr float ECART_PIVOT_MAX = 3.5f;     // px : ce dont un tank peut s'écarter du décor pour tourner
 
 // Ce qui s'est passé pendant le dernier actualiser()
 constexpr uint8_t EVT_SORTIE = 1;  // une voiture est sortie de l'arène
@@ -51,6 +54,7 @@ class Duel {
   bool depanner(int k, const Place* eviter, int nbEviter);
   // Arène suivante (doit rester valable) : le fuyard à arrivees[0], l'autre à arrivees[1], à l'arrêt
   void changerArene(const Arene& suivante);
+  void freiner(int k);  // le tank k vient d'écraser un arbre
 
   const Voiture& voiture(int k) const { return voitures_[k]; }
   bool cachee(int k) const { return cachees_[k]; }
@@ -70,6 +74,7 @@ class Duel {
  private:
   void pas(const Commande commandes[2]);
   void pasVoiture(int k, const Commande& c);
+  void pivoter(int k, float volant);
   bool contreAutre(int k, float x, float y, float angle) const;
 
   const Monde* monde_ = nullptr;
@@ -84,7 +89,7 @@ class Duel {
   };
   Contact contacts_[2];
   pixelroad::Sol sols_[2] = {pixelroad::Sol::ROUTE, pixelroad::Sol::ROUTE};
-  float delaiDepannage_[2] = {};
+  float delaiDepannage_[2] = {}, ralenti_[2] = {};
   uint8_t evenements_ = 0;
 };
 

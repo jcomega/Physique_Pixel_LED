@@ -808,6 +808,78 @@ void test_duel_les_deux_sortent() {
   TEST_ASSERT_EQUAL_FLOAT(suivante.arrivees[1].x, duel.voiture(0).x);
 }
 
+// Le tank pivote sur place, sans avancer ; collé contre un mur, il s'en écarte pour tourner
+void test_tank_pivote() {
+  monde.initialiser(GRAINE, true);
+  preparerArene(monde, GRAINE, nullptr, arenes[0]);
+  const Arene& a = arenes[0];
+  duel.commencer(monde, a);
+  const float x = duel.voiture(0).x, y = duel.voiture(0).y, angle = duel.voiture(0).angle;
+  Commande c[2];
+  c[0].volant = 1;
+  for (int i = 0; i < 30; i++) duel.actualiser(1 / 60.0f, c);
+  TEST_ASSERT_FLOAT_WITHIN(0.05f, 0.5f * ROTATION_TANK, fabsf(remainderf(duel.voiture(0).angle - angle, 6.2831853f)));
+  TEST_ASSERT_FLOAT_WITHIN(ECART_PIVOT_MAX, x, duel.voiture(0).x);
+  TEST_ASSERT_FLOAT_WITHIN(ECART_PIVOT_MAX, y, duel.voiture(0).y);
+  // Le long d'un mur (le plus près possible), dans chaque sens : un tour complet
+  int essais = 0;
+  for (float py = a.y0() + 20; py < a.y0() + COTE_ARENE - 20; py += 9) {
+    float px = a.x0() + 24;
+    while (px > a.x0() && !duel.contreDecor(px - 0.25f, py, 0)) px -= 0.25f;
+    if (px <= a.x0() || duel.contreDecor(px, py, 0)) continue;
+    for (float sens : {-1.0f, 1.0f}) {
+      duel.placer(0, px, py, 0);
+      duel.placer(1, a.x0() + 100, a.y0() + 100, 0);
+      c[0].volant = sens;
+      float tourne = 0, avant = 0;
+      for (int i = 0; i < 240; i++) {
+        duel.actualiser(1 / 60.0f, c);
+        tourne += fabsf(remainderf(duel.voiture(0).angle - avant, 6.2831853f));
+        avant = duel.voiture(0).angle;
+        TEST_ASSERT_FALSE(duel.contreDecor(duel.voiture(0).x, duel.voiture(0).y, duel.voiture(0).angle));
+      }
+      essais++;
+      if (tourne < 6.2831853f) printf("  bloque en y %.0f, sens %.0f : %.1f rad\n", py - a.y0(), sens, tourne);
+      TEST_ASSERT_GREATER_THAN(6, (int)tourne);
+    }
+  }
+  TEST_ASSERT_GREATER_THAN(2, essais);
+}
+
+// Un tank roule sur les arbres et les cactus et les écrase : la place se libère et les obus passent
+void test_ecrasement() {
+  int ecrases = 0, liberes = 0;
+  monde.initialiser(GRAINE, true);
+  for (int n = 0; n < 40; n++) {
+    Arene& a = arenes[n & 1];
+    preparerArene(monde, GRAINE, n ? &arenes[(n - 1) & 1] : nullptr, a);
+    TEST_ASSERT_LESS_THAN(MAX_CHOSES, a.nbChoses);
+    for (int k = 0; k < a.nbChoses; k++) {
+      const Chose& o = a.choses[k];
+      if (!ecrasable(o.type) || a.cellule(o.x, o.y) != ECRASABLE) continue;
+      TEST_ASSERT_TRUE(a.libre(o.x, o.y));
+      int m;
+      while ((m = a.sousLeTank(o.x, o.y, 0)) >= 0) {
+        a.ecraser(m, monde);
+        ecrases++;
+      }
+      TEST_ASSERT_TRUE(o.ecrasee);
+      liberes += a.cellule(o.x, o.y) == LIBRE;
+    }
+  }
+  TEST_ASSERT_GREATER_THAN(20, ecrases);
+  TEST_ASSERT_GREATER_THAN(10, liberes);
+  // Un arbre freine
+  preparerArene(monde, GRAINE, nullptr, arenes[0]);
+  duel.commencer(monde, arenes[0]);
+  Commande c[2];
+  c[0].gaz = 1;
+  for (int i = 0; i < 20; i++) duel.actualiser(1 / 60.0f, c);
+  const float avant = duel.voiture(0).vitesseAvant();
+  duel.freiner(0);
+  TEST_ASSERT_FLOAT_WITHIN(0.5f, avant * ARBRE_RALENTIT, duel.voiture(0).vitesseAvant());
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_passage_toujours);
@@ -820,6 +892,8 @@ int main() {
   RUN_TEST(test_arrivees_libres_l_une_derriere_l_autre);
   RUN_TEST(test_preparation_en_morceaux);
   RUN_TEST(test_duel_depart_et_conduite);
+  RUN_TEST(test_tank_pivote);
+  RUN_TEST(test_ecrasement);
   RUN_TEST(test_duel_murs_et_barriere);
   RUN_TEST(test_duel_choc_entre_voitures);
   RUN_TEST(test_canon);

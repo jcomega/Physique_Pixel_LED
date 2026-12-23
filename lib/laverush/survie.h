@@ -36,7 +36,7 @@ constexpr int MARGE_LAVE_DEPANNAGE = 2;                     // cases sans lave a
 float vitesseTank(pixelroad::Sol sol);  // px/s au plus
 
 enum class Etat : uint8_t { ATTENTE, COURSE, FINI };
-enum Evenement : uint8_t { EVT_DEPART = 1, EVT_BRULE = 2, EVT_FIN = 4 };
+enum Evenement : uint8_t { EVT_DEPART = 1, EVT_BRULE = 2, EVT_FIN = 4, EVT_ARBRE = 8 };  // ARBRE : le joueur vient d'en écraser un
 
 class Survie {
  public:
@@ -64,10 +64,10 @@ class Survie {
   uint8_t evenements() const { return evenements_; }
 
   bool libre(float x, float y) { return decor_.libre(x, y, lave_); }  // le tank tient en (x, y)
-  // Cactus écrasés pendant le dernier actualiser() : ecrase(x, y) pour chacun (centre du cactus)
+  // Cactus, arbres et buissons écrasés pendant le dernier actualiser() : ecrase(x, y, type) pour chacun (son centre)
   template <class Ecrase>
   void ecrases(Ecrase ecrase) const {
-    for (int k = 0; k < nbEcrases_; k++) ecrase(ecrasesX_[k], ecrasesY_[k]);
+    for (int k = 0; k < nbEcrases_; k++) ecrase(ecrasesX_[k], ecrasesY_[k], ecrasesType_[k]);
   }
   // Tests
   void placer(float x, float y, float angle);
@@ -76,7 +76,7 @@ class Survie {
 
  private:
   void perdreVie();
-  void ecraser(float x, float y);
+  bool ecraser(float x, float y);  // true : un arbre vient de tomber
   bool sur(float x, float y, int marge);  // libre, à plus de marge cases de la lave, loin des ennemis
   void pas(const pixelroad::Commande& c);
 
@@ -98,6 +98,8 @@ class Survie {
   uint8_t evenements_ = 0;
   static constexpr int MAX_ECRASES_IMAGE = 8;
   float ecrasesX_[MAX_ECRASES_IMAGE] = {}, ecrasesY_[MAX_ECRASES_IMAGE] = {};
+  pixelroad::TypeObjet ecrasesType_[MAX_ECRASES_IMAGE] = {};
+  float ralenti_ = 0;  // s : un arbre vient de tomber sous le tank du joueur
   int nbEcrases_ = 0;
 };
 

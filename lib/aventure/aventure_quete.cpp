@@ -20,6 +20,11 @@ int gardiensPour(uint8_t cristaux) {
   return NOMBRES[nbCristaux(cristaux)];
 }
 
+int renfortsPour(uint8_t cristaux) {
+  static const int NOMBRES[] = {1, 1, 2, 2, 3, 3, 3};
+  return NOMBRES[nbCristaux(cristaux)];
+}
+
 const char* nomRegion(int region) {
   static const char* const NOMS[] = {"CAMPAGNE", "FORET", "VILLE", "LACS", "DESERT", "NEIGE"};
   return region >= 0 && region < NB_CRISTAUX ? NOMS[region] : "";

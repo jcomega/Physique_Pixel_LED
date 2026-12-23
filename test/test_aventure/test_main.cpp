@@ -55,7 +55,7 @@ void test_lave_eveillee() {
   monde.initialiser(7, false, true);
   lave.commencer(1, 0, 0);
   static Parcours parcours;
-  preparerParcours(monde, 0, 0, parcours, atelier);
+  preparerParcours(monde, 0, 0, parcours, atelier, false);  // les anneaux du volcan
   lave.garder(0, 0, parcours);
   lave.actualiser(DT, monde, 0, 0, 0, 0);
   const int anneau = lave.nbBrulantes();
@@ -179,6 +179,7 @@ bool atteignableParPas(const Lieu& l, int PAS) {
   lave.garder(l.x, l.y, l.parcours);
   lave.actualiser(0, monde, l.x, l.y, 0, 0);
   decor.murs(base.x, base.y, BASE_DEMI_L, BASE_DEMI_H);
+  decor.forteresse(&l.parcours);
   decor.commencer(monde, l.x, l.y);
   vu.assign(COTE * COTE, 0);
   using Point = std::pair<float, int>;  // distance à la base, place
@@ -232,6 +233,199 @@ void test_lieu_du_cristal() {
   printf("  cristal a %.0f px au plus\n", max);
 }
 
+// Du cristal à l'extérieur de la forteresse, tous les 2 px, sans toucher de case brûlante
+bool sortieOuverte(const Lieu& l, const Lave& lave, Decor& decor) {
+  constexpr int N = 90, COTE = 2 * N + 1;
+  static std::vector<uint8_t> vu;
+  vu.assign(COTE * COTE, 0);
+  std::vector<int> file{N * COTE + N};
+  for (size_t n = 0; n < file.size(); n++) {
+    const int i = file[n] % COTE - N, j = file[n] / COTE - N;
+    if (!l.parcours.enceinteEn(l.x + i * 2, l.y + j * 2)) return true;
+    for (int k = 0; k < 4; k++) {
+      const int a = i + (k == 0) - (k == 1), b = j + (k == 2) - (k == 3), q = (b + N) * COTE + a + N;
+      if (abs(a) > N || abs(b) > N || vu[q]) continue;
+      vu[q] = 1;
+      const float x = l.x + a * 2, y = l.y + b * 2;
+      decor.suivre(x, y);
+      if (!lave.brule(x, y) && decor.libre(x, y, lave, true)) file.push_back(q);
+    }
+  }
+  return false;
+}
+
+// Les deux tours : 3 obus chacune, elles tirent sur le joueur devant le pont ; détruites, le pont s'abaisse. Un retour à la
+// base les relève
+void test_tours() {
+  TEST_ASSERT_TRUE(chercher(7919));
+  const Lieu l = recherche.lieu();
+  const Parcours& p = l.parcours;
+  Base loin;
+  loin.x = loin.y = loin.dx = loin.dy = -1e5f;
+  partie.commencer(monde, 1, l, loin);
+  TEST_ASSERT_TRUE(partie.pontLeve());
+  TEST_ASSERT_EQUAL(2, partie.combat().nbTours());
+  const float mx = (p.tours[0].x + p.tours[1].x) / 2, my = (p.tours[0].y + p.tours[1].y) / 2;
+  const float d = hypotf(mx - l.x, my - l.y), ux = (mx - l.x) / d, uy = (my - l.y) / d;
+  bool baisse = false, tire = false;
+  // Sans l'attaquer : elle finit par tirer
+  for (int k = 0; k < 1000 && !tire; k++) {
+    partie.placer(p.tours[0].x + ux * 34, p.tours[0].y + uy * 34, atan2f(-ux, uy));
+    Commande c;
+    c.gaz = 0.11f;
+    partie.actualiser(DT, c);
+    tire = partie.combat().evenements() & EVT_TIR_ENNEMI;
+  }
+  TEST_ASSERT_TRUE_MESSAGE(tire, "la tour ne tire pas");
+  for (int t = 0; t < 2; t++) {
+    int coups = 0;
+    for (int k = 0; k < 3000 && partie.combat().nbTours() == 2 - t; k++) {
+      const float x = p.tours[t].x + ux * 34, y = p.tours[t].y + uy * 34;
+      partie.placer(x, y, atan2f(-ux, uy));
+      Commande c;
+      c.gaz = 0.11f;
+      partie.actualiser(DT, c);
+      coups += partie.tirer();
+      baisse |= partie.evenements() & EVT_PONT;
+      if (partie.etat() == Etat::FINI) partie.repartir(), t = 0, coups = 0;
+    }
+    TEST_ASSERT_EQUAL(1 - t, partie.combat().nbTours());
+    TEST_ASSERT_LESS_OR_EQUAL(5, coups);
+  }
+  TEST_ASSERT_TRUE(baisse);
+  TEST_ASSERT_FALSE(partie.pontLeve());
+  partie.repartir();
+  TEST_ASSERT_TRUE(partie.pontLeve());
+  TEST_ASSERT_EQUAL(2, partie.combat().nbTours());
+}
+
+// Cristal pris : des tanks sortent des bâtiments, plus nombreux quand on a déjà gagné des cristaux ; aucun si le joueur
+// est déjà dehors
+void test_renforts() {
+  TEST_ASSERT_TRUE(chercher(7919));
+  static Lieu l;
+  l = recherche.lieu();
+  Base loin;
+  loin.x = loin.y = loin.dx = loin.dy = -1e5f;
+  const uint8_t GAGNES[] = {0, 0x06, 0x1E};  // pas la campagne, celle de ce cristal
+  for (int n = 0; n < 3; n++)
+    for (bool dehors : {false, true}) {
+      partie.commencer(monde, 1 + n, &l, 1, GAGNES[n], loin);
+      partie.combatModifiable().retirerGardiens();
+      partie.placer(l.x, l.y, 0);
+      Commande c;
+      c.gaz = 0.11f;
+      int sortis = 0, plus = 0;
+      for (int k = 0; k < 500; k++) {
+        const float loinPx = dehors && partie.cristalPorte() ? 150 : 0;
+        partie.placer(l.x + loinPx, l.y, 0);
+        partie.actualiser(DT, c);
+        sortis += (partie.evenements() & EVT_RENFORT) != 0;
+        plus = partie.combat().nbGardiens() > plus ? partie.combat().nbGardiens() : plus;
+        if (partie.etat() == Etat::FINI) break;
+      }
+      TEST_ASSERT_EQUAL(dehors ? 0 : n + 1, sortis);
+      if (!dehors) TEST_ASSERT_GREATER_THAN(0, plus);
+    }
+}
+
+// La forteresse, dans les quatre sens : la pierre arrête tank et obus, l'eau et le décor n'y comptent plus, et la lave
+// réveillée ne monte jamais sur la pierre ni sur le pont (la sortie reste ouverte)
+void test_forteresse() {
+  static Lave lave;
+  static Decor decor;
+  uint16_t quarts = 0;  // un bit par plan et par sens
+  for (uint32_t g = 1; g <= 120 && quarts != 0xFFF; g++) {
+    TEST_ASSERT_TRUE(chercher(g * 7919));
+    const Lieu l = recherche.lieu();
+    const Parcours& p = l.parcours;
+    TEST_ASSERT_TRUE(p.forteresse);
+    // Jamais d'eau devant le pont : chaque case du pont prolongée de 48 px vers l'extérieur
+    for (int32_t j = p.j0; j < p.j0 + PARCOURS_N; j++)
+      for (int32_t i = p.i0; i < p.i0 + PARCOURS_N; i++) {
+        if (!p.pontCase(i, j)) continue;
+        const int ux = p.quart == 1 ? -1 : p.quart == 3 ? 1 : 0, uy = p.quart == 0 ? 1 : p.quart == 2 ? -1 : 0;
+        for (int d = 0; d <= 48; d += 2) {
+          const float x = i * 8 + 4 + ux * d, y = j * 8 + 4 + uy * d;
+          if (!p.enceinteEn(x, y)) TEST_ASSERT_TRUE_MESSAGE(monde.sol(x, y) != pixelroad::Sol::EAU, "eau devant le pont");
+        }
+      }
+    const int sens = p.plan * 4 + p.quart;
+    if (quarts >> sens & 1) continue;
+    quarts |= 1 << sens;
+    lave.commencer(g, l.x, l.y);
+    lave.garder(l.x, l.y, p);
+    decor.murs(0, 0, 0, 0);
+    decor.forteresse(&p);
+    decor.commencer(monde, l.x, l.y);
+    lave.eveiller();
+    int ponts = 0, pierres = 0;
+    for (int k = 0; k < 1500; k++) lave.actualiser(DT, monde, l.x, l.y, 0, 0);
+    TEST_ASSERT_GREATER_THAN(300, lave.nbBrulantes());
+    for (int32_t j = p.j0 + 1; j < p.j0 + PARCOURS_N - 1; j++)
+      for (int32_t i = p.i0 + 1; i < p.i0 + PARCOURS_N - 1; i++) {
+        const float x = i * 8 + 4, y = j * 8 + 4;
+        const bool pierre = p.pierreCase(i, j);
+        decor.suivre(x, y);
+        // Sur la première case, un objet du dehors peut déborder
+        const bool bord = i == p.i0 + 1 || j == p.j0 + 1 || i == p.i0 + PARCOURS_N - 2 || j == p.j0 + PARCOURS_N - 2;
+        if (pierre || !bord) TEST_ASSERT_EQUAL(pierre, decor.arreteObus(x, y, lave));
+        if (pierre) TEST_ASSERT_FALSE(decor.libre(x, y, lave));
+        if (pierre || p.caseDans(p.couloir, i, j)) TEST_ASSERT_LESS_THAN(Lave::ANNONCEE, lave.etat(i, j));
+        pierres += pierre;
+        ponts += p.pontCase(i, j);
+      }
+    TEST_ASSERT_EQUAL(10, ponts);
+    for (const auto& ronde : p.postes)  // les gardiens et les renforts ont la place
+      for (const Point& q : ronde) TEST_ASSERT_FALSE(p.touchePierre(q.x, q.y, RAYON_TANK));
+    for (const Point& q : p.sorties) TEST_ASSERT_FALSE(p.touchePierre(q.x, q.y, RAYON_TANK));
+    TEST_ASSERT_TRUE_MESSAGE(atteignable(l), "enferme");
+    // La lave réveillée depuis 30 s : on va encore du cristal à la porte
+    TEST_ASSERT_TRUE_MESSAGE(sortieOuverte(l, lave, decor), "sortie fermee par la lave");
+    decor.forteresse(&p, true);
+    decor.commencer(monde, l.x, l.y);
+    TEST_ASSERT_FALSE_MESSAGE(sortieOuverte(l, lave, decor), "pont leve : porte ouverte");
+    TEST_ASSERT_GREATER_THAN(150, pierres);
+  }
+  decor.forteresse(nullptr);
+  TEST_ASSERT_EQUAL_HEX16(0xFFF, quarts);
+}
+
+// Ponts d'AVENTURE : 18 px de large sur l'eau (un peu moins dans les virages, 14 au moins) ; ZoneSol (tuiles) et sol() (collisions) d'accord
+void test_ponts_larges() {
+  static pixelroad::ZoneSol zone;
+  static uint8_t lu[64 * 64];
+  int points = 0, ponts = 0;
+  for (uint32_t g = 1; g <= 4; g++) {
+    monde.initialiser(g * 7919, false, true);
+    for (int32_t j = -12; j <= 12; j++)
+      for (int32_t i = -12; i <= 12; i++)
+        for (auto axe : {pixelroad::HORIZONTALE, pixelroad::VERTICALE}) {
+          pixelroad::Route r;
+          if (!monde.route(i, j, axe, r)) continue;
+          bool pont = false;
+          for (int n = 1; n < 32; n++) {
+            float x, y, ax, ay, bx, by;
+            pixelroad::Monde::point(r, n / 32.0f, x, y);
+            if (monde.sol(x, y) != pixelroad::Sol::PONT) continue;
+            pixelroad::Monde::point(r, (n - 1) / 32.0f, ax, ay);
+            pixelroad::Monde::point(r, (n + 1) / 32.0f, bx, by);
+            const float d = hypotf(bx - ax, by - ay), ux = (bx - ax) / d, uy = (by - ay) / d;
+            for (float s = -7; s <= 7; s += 1)
+              TEST_ASSERT_TRUE_MESSAGE(monde.sol(x - uy * s, y + ux * s) != pixelroad::Sol::EAU, "pont etroit");
+            points++;
+            pont = true;
+          }
+          if (!pont || ++ponts % 40) continue;
+          zone.preparer(monde, i * 64.0f, j * 64.0f, 64, 64);
+          zone.lignes(0, 64, lu);
+          for (int k = 0; k < 64 * 64; k++)
+            TEST_ASSERT_EQUAL((int)monde.sol(i * 64.0f + k % 64, j * 64.0f + k / 64), lu[k]);
+        }
+  }
+  TEST_ASSERT_GREATER_THAN(500, points);
+}
+
 // Les murs du parcours : oubliés de loin, remis à l'identique en approchant
 void test_murs() {
   static Lave lave;
@@ -283,8 +477,6 @@ void test_mission() {
     partie.actualiser(DT, c);
   };
   prendre(l.x, l.y);
-  while (enCours() && partie.duree() < 120) partie.actualiser(DT, c);  // immobile : la lave le prend toujours
-  TEST_ASSERT_TRUE(partie.etat() == Etat::FINI);
   mourir();
   TEST_ASSERT_EQUAL(1, partie.retours());
   TEST_ASSERT_TRUE(partie.etatCristal() == EtatCristal::EN_PLACE);
@@ -1257,7 +1449,7 @@ void test_depannage() {
 // Le tank revient se coincer au même endroit : la 2e fois, il est remis loin du premier point
 void test_depannage_repete() {
   int faits = 0;
-  for (int g = 0; g < 30; g++) {
+  for (int g = 0; g < 80; g++) {
     monde.initialiser(900 + g * 17, false, true);
     debuter(g + 1);
     Commande c;
@@ -1402,7 +1594,7 @@ void test_voleur() {
 // Lave partout jusqu'à 150 px : le dépannage cherche plus loin
 void test_depannage_lave_partout() {
   int faits = 0, essais = 0;
-  for (int g = 0; g < 20; g++) {
+  for (int g = 0; g < 50; g++) {
     monde.initialiser(900 + g * 17, false, true);
     debuter(g + 1);
     Commande c;
@@ -1783,6 +1975,10 @@ void test_chef() {
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_lieu_du_cristal);
+  RUN_TEST(test_forteresse);
+  RUN_TEST(test_tours);
+  RUN_TEST(test_renforts);
+  RUN_TEST(test_ponts_larges);
   RUN_TEST(test_murs);
   RUN_TEST(test_gardiens);
   RUN_TEST(test_six_cristaux);

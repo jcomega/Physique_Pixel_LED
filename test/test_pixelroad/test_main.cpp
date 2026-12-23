@@ -73,13 +73,13 @@ uint32_t empreinteMonde(const Monde& m) {
 }
 
 // Le monde de Pixel Road ne change pas (empreinte relevée avant l'ajout du monde allégé, réservé à
-// Arène Combat) ; à relever de nouveau si on change volontairement le monde
+// Arène Combat) ; à relever de nouveau si on change volontairement le monde (2026-12-23 : ponts de 18 px)
 void test_monde_inchange() {
   static Monde m;
   m.initialiser(12345, true);
-  TEST_ASSERT_NOT_EQUAL(0x77F1593Du, empreinteMonde(m));
+  TEST_ASSERT_NOT_EQUAL(0xF5F40A75u, empreinteMonde(m));
   m.initialiser(12345);
-  TEST_ASSERT_EQUAL_HEX32(0x77F1593Du, empreinteMonde(m));
+  TEST_ASSERT_EQUAL_HEX32(0xF5F40A75u, empreinteMonde(m));
 }
 
 void test_meme_graine_meme_monde() {

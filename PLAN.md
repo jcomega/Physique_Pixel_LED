@@ -539,8 +539,8 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
     - ✅ 2026-12-13 : **petites améliorations** (avant le trafic), essayées sur la carte :
       choc à moins de 25 px/s (`VITESSE_CHOC_MIN`) sans pénalité ni son (on touchait le
       garde-corps des ponts en manœuvrant ; le même contact n'est pas pénalisé ensuite en
-      accélérant) ; sur l'eau, les routes plus étroites que 14 px (`LARGEUR_PONT_MIN`, surtout
-      les chemins de 8 px) font des ponts de 14 px : la voiture peut y faire demi-tour. Au
+      accélérant) ; sur l'eau, les routes plus étroites que 18 px (`LARGEUR_PONT_MIN`, 14 avant le 2026-12-23, surtout
+      les chemins de 8 px) font des ponts de 18 px : la voiture peut y faire demi-tour. Au
       point de dépannage relevé près d'un pont, 2 orientations sur 16 au lieu de 1 demandent
       une 2e tape (point déplacé de 2 px vers l'eau).
     - ✅ 2026-12-17 : **fluidité en course** (avant le trafic). Mesures ajoutées sur le port
@@ -1044,6 +1044,40 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
         l'écoute (tools/sons_volcan.py) : boule de feu (boule_feu.wav), chef détruit (chef_detruit.wav), monde sauvé
         (monde_sauve.wav, à la place des applaudissements). Essayés sur la table.
     - **Pas prévu** : jouer à deux, personnages, magasins, plusieurs sauvegardes, énigmes du quiz.
+    - **La forteresse** (demandée et plan validé le 2026-12-23) : remplace les deux murs de lave autour des six
+      cristaux ; le volcan ne change pas.
+      - Environ 240 px de côté ; 3 plans dessinés à l'avance, retournés selon le monde ; pierre à la couleur de la
+        région. Douves de lave à l'extérieur des murs, un seul pont-levis, des murs et des bâtiments à l'intérieur,
+        le cristal au cœur.
+      - **2 tours au maximum** (au-delà les munitions manqueraient). Elles tirent à travers les douves ; 3 obus pour
+        en détruire une. Le pont-levis s'abaisse quand toutes les tours sont détruites.
+      - Des tanks gardiens à l'intérieur. Prendre le cristal réveille la défense : la lave jaillit dans la cour, il
+        faut ressortir par le pont. Tours détruites : le restent jusqu'au retour à la base.
+      - Une aventure en cours garde ses cristaux gagnés ; ceux qui restent peuvent changer de place.
+      - Étapes (essai sur la table après chacune) : 1. une forteresse (murs, douves, bâtiments) ; 2. tours et
+        pont-levis ; 3. gardiens et fuite ; 4. les deux autres plans et les six régions.
+      - Étape 1 ✅ 2026-12-23, essayée sur la table (20 à 37 images/s, plus lent près de la forteresse) : un plan de 31 x 31 cases de 8 px
+        (aventure_forteresse.h), dans les quatre sens, pour les six cristaux ; pont toujours baissé, gardiens d'avant
+        à l'intérieur. Simulé sur 200 mondes : on peut toujours en sortir.
+      - Étape 2 ✅ 2026-12-23, essayée sur la table (25 à 40 images/s) : les deux tours de la porte tirent (3 obus chacune,
+        portée 72 px), pont-levis abaissé quand elles sont détruites. Demandés après l'essai : passages de 32 px au
+        moins (16 avant), porte et pont de 40 px ; la lave réveillée reste dans l'enceinte et laisse toujours libre un
+        couloir du cristal au pont. Forteresse dessinée une fois en mémoire puis recopiée (123 Ko dans l'arène).
+      - Étape 3 ✅ 2026-12-23, essayée sur la table. À l'essai de l'étape 2, la fuite était trop calme
+        (13 s, aucun ennemi). Gardiens (2 à 6 comme avant) à des places du plan : devant le donjon, derrière la porte,
+        près des bâtiments. Cristal pris : des renforts sortent des bâtiments, toutes les 1,5 s (1, 1, 2, 2, 3, 3 selon
+        les cristaux gagnés). Robot qui fuit sans tirer, 60 mondes : tous les gardiens détruits avant, 57 à 60 réussites ;
+        aucun détruit, 59 au premier cristal, 11 aux derniers. Lieux gardés en 2,2 Ko environ (6,6 Ko
+        ne tenaient plus dans la NVS) : la forteresse est refaite à partir du plan.
+      - Étape 4 ✅ 2026-12-23, essayée sur la table (21 à 40 images/s, médiane 30) : trois plans, deux régions
+        chacun selon la graine : donjon (l'entrée à l'opposé de la porte), serpentin (le plus long, ~345 px du cristal
+        au pont), village (une place au milieu, ~250 px). Pierre, cour et toits aux couleurs de la région. Tours, porte,
+        pont, nombre de gardiens et de renforts inchangés. Corrigé : la lave réveillée pouvait boucher le couloir de
+        sortie (15 mondes sur 120 avant la correction, 0 après). Demandé : jamais d'eau devant le pont-levis, sur toute sa
+        largeur et ~48 px (avant : 127 forteresses sur 720 en avaient à moins de 40 px).
+    - **Ponts sur l'eau** (demandé le 2026-12-23) : 18 px de large au moins (14 avant), d'abord dans AVENTURE, puis dans les
+      trois autres jeux du même monde (Pixel Road, LAVE RUSH, Arène Combat ; essayés sur la table) ; 24 px
+      essayés sur images, trop larges. ✅ validé par l'utilisateur le 2026-12-23.
 
 ### Configuration de l'écran (décidée le 2026-12-06)
 

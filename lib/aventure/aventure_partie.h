@@ -34,6 +34,8 @@ namespace aventure {
 constexpr float INTOUCHABLE_S = 2.5f;
 constexpr float DISTANCE_VOLCAN = 800;  // px de la base au moins
 constexpr float RAYON_CRATERE = 6;      // px, en plus du rayon du tank
+// Le cristal pris : des tanks sortent des bâtiments de la forteresse, l'un après l'autre
+constexpr float PREMIER_RENFORT_S = 1, ENTRE_RENFORTS_S = 1.5f;
 constexpr float RONDE_CHEF = 14;        // px de chaque côté du cratère
 constexpr float PREMIER_ENNEMI_S = 12;        // tranquille après chaque départ de la base
 constexpr float RAYON_GARDE = 125;            // px autour du cristal : seulement ses gardiens
@@ -75,6 +77,8 @@ enum Evenement : uint16_t {
   EVT_ARRETE = 512,                                                   // touché par la police : une vie de moins
   EVT_ARBRE = 1024,                                                  // le joueur vient d'écraser un arbre
   EVT_VOLCAN = 2048,                                                 // le cratère est atteint : le monde est sauvé
+  EVT_PONT = 8192,                                                   // les tours détruites : le pont-levis s'abaisse
+  EVT_RENFORT = 16384,                                               // un tank sort d'un bâtiment de la forteresse
   EVT_CRATERE_FERME = 4096                                           // arrivé au cratère, mais le chef est en vie
 };
 
@@ -103,6 +107,9 @@ class Partie {
   uint8_t gagnes() const { return gagnes_; }
   int nbLieux() const { return nb_; }
   const Lieu& lieu(int k) const { return lieux_[k]; }
+  int lieuActif() const { return actif_; }  // -1 : aucun
+  bool pontLeve() const { return pontLeve_; }  // de la forteresse du lieu actif
+  int lieuSorti() const { return sorti_; }  // celui du cristal porté ou tombé, -1 : aucun
   // Le cristal k est à sa place, à prendre
   bool enPlace(int k) const { return !(gagnes_ >> (int)lieux_[k].region & 1) && k != sorti_; }
   float duree() const { return duree_; }  // s de jeu, retours compris
@@ -150,6 +157,7 @@ class Partie {
   void suivrePolice(float dt, bool calme);
   void minerPonts();  // une case du monde par image
   void quitterPoste();
+  void envoyerRenforts(float dt);
   void activer(int k);
   bool memeCote(float x, float y) const;  // pas de lave entre le tank et ce point
   bool sur(float x, float y, int marge);  // libre, à plus de marge cases de la lave, loin des ennemis
@@ -188,6 +196,11 @@ class Partie {
   int sorti_ = -1;          // celui du cristal porté ou tombé
   bool horsZone_ = false;   // de la lave, avec le cristal
   uint8_t gardiens_[NB_CRISTAUX] = {};  // encore là, un bit chacun
+  uint8_t tours_[NB_CRISTAUX] = {};     // debout, un bit chacune
+  bool pontLeve_ = false;                // du lieu actif
+  int renforts_ = 0;                     // encore à sortir
+  float avantRenfort_ = 0;
+  int prochaineSortie_ = 0;
   Ameliorations ameliorations_;
   Lieu cristal_;
   Base base_;

@@ -25,7 +25,7 @@ enum : uint32_t {
 
 constexpr float LARGEUR_GRANDE = 15, LARGEUR_ROUTE = 11, LARGEUR_CHEMIN = 8;
 constexpr float LARGEUR_TROTTOIR = 5;  // béton le long des routes en ville
-constexpr float LARGEUR_PONT_MIN = 14;  // px : sur l'eau, une route plus étroite est élargie (la voiture y fait demi-tour)
+constexpr float LARGEUR_PONT_MIN = 18;  // px : sur l'eau, une route plus étroite est élargie (la voiture y fait demi-tour)
 constexpr float DEPART_X = 32;         // milieu du bord (0, 0) -> (1, 0)
 constexpr float ZONE_DEPART = 24;      // pas de décor si près du départ
 

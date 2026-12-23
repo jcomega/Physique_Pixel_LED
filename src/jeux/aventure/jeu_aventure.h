@@ -104,6 +104,9 @@ class JeuAventure : public noyau::Jeu {
   aventure::TracesChenilles traces_;  // peintes dans les tuiles du sol
   noyau::Toile toile_;
   uint16_t* image_ = nullptr;
+  uint16_t* forteresse_ = nullptr;  // celle du lieu actif, dessinée une fois puis recopiée
+  int32_t iForteresse_ = INT32_MAX, jForteresse_ = 0;  // laquelle
+  void dessinerFort(int32_t ox, int32_t oy);
   uint16_t eau_[4] = {};   // nuances d'eau de l'image en cours
   float temps_ = 0;        // secondes depuis le début (animations)
   float chenilles_ = 0;    // px parcourus (dessin des chenilles)

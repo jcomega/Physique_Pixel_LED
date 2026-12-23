@@ -8,6 +8,7 @@
 #include <cstring>
 
 #include "aventure_decor.h"
+#include "aventure_forteresse.h"
 
 namespace aventure {
 
@@ -20,6 +21,7 @@ constexpr float INTERIEUR = 38, EXTERIEUR = 88, EPAISSEUR = 14;  // px : début 
 constexpr float OUVERTURE_INT = 15, OUVERTURE_EXT = 17;          // px de chaque côté du milieu d'une ouverture
 constexpr float MARGE_DECOR = 1.0f;  // px en plus du tank
 constexpr int RETOUCHES = 12;
+constexpr int DEVANT_PONT = 44, DEMI_PONT = 20;  // px
 constexpr int COTES = 3;
 constexpr int ESSAIS = 48;
 constexpr int LONGUEUR_MIN = 144, LONGUEUR_VOULUE = 208;  // px : la première forme assez longue, sinon la plus longue
@@ -75,17 +77,74 @@ int chemin(Atelier& t, const uint32_t* murs) {
 
 // Premier point du chemin où le tank toucherait l'eau, tous les 2 px (un filet d'eau peut être plus fin que la maille) ;
 // -1 : aucun
-int coupure(const Monde& monde, int32_t i0, int32_t j0, const uint16_t* file, int longueur) {
+int coupure(const Monde& monde, int32_t i0, int32_t j0, const uint16_t* file, int longueur, bool forteresse) {
   for (int n = 0; n < longueur; n++) {
     const float x = i0 * T + (file[n] % M + file[n + 1] % M) * PAS / 2.0f, y = j0 * T + (file[n] / M + file[n + 1] / M) * PAS / 2.0f;
+    if (forteresse && x - i0 * T >= T && y - j0 * T >= T && x - i0 * T < (N - 1) * T && y - j0 * T < (N - 1) * T) continue;
     for (int k = 0; k < 9; k++)
       if (monde.sol(x + (k % 3 - 1) * RAYON_TANK, y + (k / 3 - 1) * RAYON_TANK) == Sol::EAU) return file[n + (n + 1 < longueur)];
   }
   return -1;
 }
+// De l'eau devant le pont-levis : sur toute sa largeur, jusqu'à DEVANT_PONT px au-delà des douves
+bool eauDevantPont(const Monde& monde, int32_t i0, int32_t j0, int quart) {
+  const float cx = (i0 + N / 2.0f) * T, cy = (j0 + N / 2.0f) * T;
+  const int ux = quart == 1 ? -1 : quart == 3 ? 1 : 0, uy = quart == 0 ? 1 : quart == 2 ? -1 : 0;  // vers l'extérieur
+  for (int d = (N / 2 - 1) * T; d <= (N / 2) * T + DEVANT_PONT; d += 2)
+    for (int s = -DEMI_PONT; s <= DEMI_PONT; s += 4)
+      if (monde.sol(cx + ux * d - uy * s, cy + uy * d + ux * s) == Sol::EAU) return true;
+  return false;
+}
+
+// La forteresse : les quatre quarts de tour, à partir d'un tiré de la graine, jusqu'à un sans eau devant le pont et d'où l'on sort.
+// t : points libres selon le terrain.
+bool preparerForteresse(const Monde& monde, int32_t i0, int32_t j0, Parcours& sortie, Atelier& t) {
+  // Deux régions par plan ; lesquelles : selon la graine
+  const int region = (int)monde.region((i0 + PARCOURS_R) * T, (j0 + PARCOURS_R) * T);
+  const int plan = (int)((region + (monde.graine() * 2654435769u >> 16) % NB_PLANS) % NB_PLANS);
+  constexpr int DEDANS = (T + T / 2) / PAS, FIN = ((N - 1) * T - T / 2) / PAS;  // points loin du bord de l'enceinte
+  uint64_t terrain[M];
+  memcpy(terrain, t.libre, sizeof(terrain));
+  const int premier = (int)((monde.graine() * 2654435769u ^ (uint32_t)(i0 * 73856093) ^ (uint32_t)(j0 * 19349663)) >> 8 & 3);
+  for (int essai = 0; essai < 4; essai++) {
+    const int quart = (premier + essai) % 4;
+    if (eauDevantPont(monde, i0, j0, quart)) continue;
+    sortie.i0 = i0;
+    sortie.j0 = j0;
+    poserPlan(plan, quart, region, sortie);
+    memcpy(t.libre, terrain, sizeof(terrain));
+    for (int b = 0; b < M; b++)
+      for (int a = 0; a < M; a++) {
+        const uint64_t point = 1ull << a;
+        if (a >= DEDANS && b >= DEDANS && a <= FIN && b <= FIN) t.libre[b] |= point;
+        if (sortie.touchePierre(i0 * T + a * PAS, j0 * T + b * PAS, RAYON_TANK)) t.libre[b] &= ~point;
+      }
+    int longueur = 0;
+    for (int k = 0; k < RETOUCHES; k++) {
+      longueur = chemin(t, sortie.murs);  // la pierre : déjà dans libre
+      if (longueur == 0) break;
+      const int coupe = coupure(monde, i0, j0, t.file, longueur, true);
+      if (coupe < 0) break;
+      t.libre[coupe / M] &= ~(1ull << coupe % M);
+      longueur = 0;
+    }
+    if (longueur == 0) continue;
+    sortie.longueur = longueur * PAS;
+    // Le couloir : la largeur du tank tout le long du chemin, la porte et le pont
+    for (int n = 0; n <= longueur; n++) {
+      const int a = t.file[n] % M * PAS, b = t.file[n] / M * PAS;
+      for (int j = b < 5 ? 0 : (b - 5) / T; j <= (b + 5) / T && j < N; j++)
+        for (int i = a < 5 ? 0 : (a - 5) / T; i <= (a + 5) / T && i < N; i++) sortie.couloir[j] |= 1u << i;
+    }
+    for (int j = 0; j < N; j++) sortie.couloir[j] = (sortie.couloir[j] | sortie.porte[j] | sortie.pont[j]) & ~sortie.pierre[j] & ~sortie.murs[j];
+    return true;
+  }
+  sortie.forteresse = false;
+  return false;
+}
 }  // namespace
 
-bool preparerParcours(const Monde& monde, float x, float y, Parcours& sortie, Atelier& t) {
+bool preparerParcours(const Monde& monde, float x, float y, Parcours& sortie, Atelier& t, bool forteresse) {
   const int32_t i0 = Lave::caseDe(x) - PARCOURS_R, j0 = Lave::caseDe(y) - PARCOURS_R;
   // Sol tous les 4 px (coins, milieux et centres des cases) : un bit par point d'eau
   for (int b = 0; b < M; b++) {
@@ -124,7 +183,9 @@ bool preparerParcours(const Monde& monde, float x, float y, Parcours& sortie, At
           }
       }
     }
+  if (forteresse) return preparerForteresse(monde, i0, j0, sortie, t);
   if (!libreEn(t, MILIEU, MILIEU)) return false;
+  sortie.forteresse = false;
 
   Melange h{monde.graine() * 2654435769u ^ (uint32_t)(i0 * 73856093) ^ (uint32_t)(j0 * 19349663) ^ 0x5bd1e995u};
   if (h.e == 0) h.e = 1;
@@ -161,7 +222,7 @@ bool preparerParcours(const Monde& monde, float x, float y, Parcours& sortie, At
     for (int k = 0; k < RETOUCHES && longueur == 0; k++) {
       longueur = chemin(t, murs);
       if (longueur == 0) break;
-      const int coupe = coupure(monde, i0, j0, t.file, longueur);
+      const int coupe = coupure(monde, i0, j0, t.file, longueur, false);
       if (coupe < 0) break;
       t.libre[coupe / M] &= ~(1ull << coupe % M);  // recommencé sans ce point
       longueur = 0;

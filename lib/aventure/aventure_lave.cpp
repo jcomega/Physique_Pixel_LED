@@ -39,6 +39,7 @@ void Lave::commencer(uint32_t graine, float x, float y) {
   j0_ = caseDe(y) - N / 2;
   reste_ = 0;
   mode_ = ModeLave::CALME;
+  parcours_ = nullptr;
   for (auto& jet : jets_) jet.actif = false;
   avantJet_ = ENTRE_JETS_S;
 }
@@ -89,6 +90,9 @@ void Lave::deplacer(int32_t i0, int32_t j0) {
 // La lave peut prendre la case (i, j) de la fenêtre, encore vide. Elle n'est arrêtée que par une case toute
 // en eau (centre et 4 quarts) : sinon un pont étroit, en travers des cases, restait un abri
 bool Lave::terreFerme(const pixelroad::Monde& monde, int32_t i, int32_t j) {
+  // Forteresse : jamais sur la pierre ni dans le couloir (la sortie reste possible), jamais hors de l'enceinte
+  if (parcours_ && parcours_->forteresse && mode_ != ModeLave::CALME)
+    return parcours_->enceinte(i, j) && !parcours_->pierreCase(i, j) && !parcours_->caseDans(parcours_->couloir, i, j);
   static const float POINTS[5][2] = {{0.5f, 0.5f}, {0.25f, 0.25f}, {0.75f, 0.25f}, {0.25f, 0.75f}, {0.75f, 0.75f}};
   for (const auto& p : POINTS)
     if (monde.sol((i + p[0]) * TAILLE_LAVE, (j + p[1]) * TAILLE_LAVE) != pixelroad::Sol::EAU) return true;
@@ -107,13 +111,14 @@ bool Lave::dansZone(int32_t i, int32_t j) const {
   return hypotf((i + 0.5f) * TAILLE_LAVE - sx_, (j + 0.5f) * TAILLE_LAVE - sy_) < RAYON_ZONE;
 }
 
-void Lave::garder(float sx, float sy, const Parcours& parcours) {
+void Lave::garder(float sx, float sy, const Parcours& parcours, bool pontLeve) {
   memset(cases_, RIEN, sizeof(cases_));
   mode_ = ModeLave::GARDE;
   for (auto& jet : jets_) jet.actif = false;
   sx_ = sx;
   sy_ = sy;
   parcours_ = &parcours;
+  pontLeve_ = pontLeve;
   poserMurs();
 }
 
@@ -129,7 +134,14 @@ void Lave::eteindre() { mode_ = ModeLave::ETEINTE; }
 void Lave::poserMurs() {
   for (int j = 0; j < PARCOURS_N; j++)
     for (int i = 0; i < PARCOURS_N; i++)
-      if (parcours_->murs[j] >> i & 1) poser(parcours_->i0 + i, parcours_->j0 + j, BRULANTE);
+      if ((parcours_->murs[j] | (pontLeve_ ? parcours_->pont[j] : 0)) >> i & 1) poser(parcours_->i0 + i, parcours_->j0 + j, BRULANTE);
+}
+
+void Lave::baisserPont() {
+  pontLeve_ = false;
+  for (int j = 0; parcours_ && j < PARCOURS_N; j++)
+    for (int i = 0; i < PARCOURS_N; i++)
+      if (parcours_->pont[j] >> i & 1) poser(parcours_->i0 + i, parcours_->j0 + j, RIEN);
 }
 
 void Lave::refroidir() {

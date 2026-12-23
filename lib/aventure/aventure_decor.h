@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "aventure_lave.h"
+#include "aventure_parcours.h"
 
 namespace aventure {
 
@@ -24,6 +25,13 @@ class Decor {
     lMur_ = demiL;
     hMur_ = demiH;
   }
+  // Forteresse du lieu actif (nullptr : aucune), à garder valable, gardée par commencer()
+  // pontLeve : sa porte est fermée
+  void forteresse(const Parcours* p, bool pontLeve = false) {
+    fort_ = p && p->forteresse ? p : nullptr;
+    pontLeve_ = pontLeve;
+  }
+  bool surDalles(float x, float y) const { return fort_ && fort_->enceinteEn(x, y); }
   // Barrière du poste de contrôle proche (aventure_postes.h), une au plus : arrête les tanks et les obus
   void barriere(float x, float y, float demiL, float demiH) {
     xBar_ = x;
@@ -53,6 +61,7 @@ class Decor {
         if (!c) continue;
         for (int k = 0; k < c->nb; k++) {
           const pixelroad::Objet& o = c->objets[k];
+          if (fort_ && fort_->enceinteEn(o.x, o.y)) continue;
           if ((o.type != pixelroad::TypeObjet::BUISSON && !ecrasable(o.type)) || estEcrase(o.x, o.y)) continue;
           const float dx = x - o.x, dy = y - o.y, r = RAYON_TANK + o.demiL;
           if (dx * dx + dy * dy >= r * r) continue;
@@ -85,6 +94,8 @@ class Decor {
   float ecrasesX_[MAX_ECRASES] = {}, ecrasesY_[MAX_ECRASES] = {};
   int nbEcrases_ = 0, prochainEcrase_ = 0;
   float xBar_ = 0, yBar_ = 0, lBar_ = 0, hBar_ = 0;  // lBar_ = 0 : pas de barrière
+  const Parcours* fort_ = nullptr;
+  bool pontLeve_ = false;
   float xMur_ = 0, yMur_ = 0, lMur_ = 0, hMur_ = 0;  // lMur_ = 0 : pas de bâtiment
 };
 

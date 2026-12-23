@@ -51,7 +51,7 @@ void Partie::commencer(const Monde& monde, uint32_t graine, const Lieu& cristal,
   commencer(monde, graine, &unique_, 1, 0, base);
   nbGardiens_ = nbGardiens > MAX_GARDIENS ? MAX_GARDIENS : nbGardiens;
   combat_.retirerGardiens();
-  gardiens_[0] = 0xFF;
+  gardiens_[0] = tours_[0] = 0xFF;
   activer(0);
 }
 
@@ -62,7 +62,7 @@ void Partie::viserVolcan(const Lieu& volcan) {
   volcan_ = true;
   volcanEteint_ = surCratere_ = false;
   combat_.retirerGardiens();
-  gardiens_[0] = 0xFF;
+  gardiens_[0] = tours_[0] = 0xFF;
   actif_ = sorti_ = -1;
   etatCristal_ = EtatCristal::EN_PLACE;
   choisirLieu();
@@ -77,6 +77,9 @@ void Partie::continuer() {
   combat_.poursuite(false);
   combat_.zone(0, 0, 0);
   actif_ = -1;
+  combat_.retirerTours();
+  pontLeve_ = false;
+  decor_.forteresse(nullptr);
   lave_.commencer(graine_ + retours_, tank_.x, tank_.y);
   choisirLieu();
 }
@@ -107,6 +110,7 @@ void Partie::repartir() {
   contactConnu_ = false;
   dansLaLave_ = false;
   evenements_ = 0;
+  decor_.forteresse(nullptr);
   placer(base_.dx, base_.dy, 3.14159265f);  // dos au château
   lave_.commencer(graine_ + retours_, tank_.x, tank_.y);
   combat_.commencer(graine_ + retours_);
@@ -118,8 +122,32 @@ void Partie::repartir() {
   for (auto& x : pontsX_) x = 1e9f;
   quitterPoste();
   for (auto& g : gardiens_) g = 0xFF;
+  for (auto& t : tours_) t = 0xFF;
   actif_ = -1;
   choisirLieu();
+}
+
+// Ils s'arrêtent dès que le joueur est sorti ; une porte prise par la lave ou un tank : la suivante
+void Partie::envoyerRenforts(float dt) {
+  if (renforts_ <= 0) return;
+  const Parcours& p = lieux_[actif_].parcours;
+  if (!p.enceinteEn(tank_.x, tank_.y)) {
+    renforts_ = 0;
+    return;
+  }
+  if ((avantRenfort_ -= dt) > 0) return;
+  for (int k = 0; k < MAX_RENFORTS; k++) {
+    const Point& s = p.sorties[(prochaineSortie_ + k) % MAX_RENFORTS];
+    if (lave_.etat(Lave::caseDe(s.x), Lave::caseDe(s.y)) >= Lave::ANNONCEE || !combat_.degage(s.x, s.y) ||
+        hypotf(s.x - tank_.x, s.y - tank_.y) < 24)
+      continue;
+    combat_.ajouterGardien(MAX_GARDIENS, s.x, s.y, p.postes[1][0].x, p.postes[1][0].y);
+    prochaineSortie_ = (prochaineSortie_ + k + 1) % MAX_RENFORTS;
+    renforts_--;
+    avantRenfort_ = ENTRE_RENFORTS_S;
+    evenements_ |= EVT_RENFORT;
+    return;
+  }
 }
 
 void Partie::quitterPoste() {
@@ -225,10 +253,23 @@ void Partie::choisirLieu() {
 }
 
 void Partie::activer(int k) {
-  if (actif_ >= 0 && actif_ != k) gardiens_[actif_] &= combat_.retirerGardiens();
+  if (actif_ >= 0 && actif_ != k) {
+    gardiens_[actif_] &= combat_.retirerGardiens();
+    if (lieux_[actif_].parcours.forteresse) tours_[actif_] &= combat_.retirerTours();
+  }
+  combat_.retirerTours();
   actif_ = k;
   const Lieu& l = lieux_[k];
-  lave_.garder(l.x, l.y, l.parcours);
+  pontLeve_ = false;
+  renforts_ = 0;
+  if (l.parcours.forteresse)
+    for (int t = 0; t < MAX_TOURS; t++) {
+      if (k == sorti_ || !(tours_[k] >> t & 1)) continue;
+      combat_.ajouterTour(t, l.parcours.tours[t].x, l.parcours.tours[t].y);
+      pontLeve_ = true;
+    }
+  lave_.garder(l.x, l.y, l.parcours, pontLeve_);
+  decor_.forteresse(&l.parcours, pontLeve_);
   combat_.zone(l.x, l.y, RAYON_GARDE);
   combat_.poursuite(k == sorti_);
   if (k == sorti_) {  // cristal pris : la lave y reste réveillée
@@ -275,6 +316,8 @@ bool Partie::sur(float x, float y, int marge) {
   // Dans un parcours : ne fait pas passer un mur
   if (lave_.mode() == ModeLave::GARDE && dansZone() && !memeCote(x, y)) return false;
   if (enFuite() && hypotf(x - lieux_[actif_].x, y - lieux_[actif_].y) > RAYON_ZONE - 16) return false;  // pas pour s'enfuir
+  if (actif_ >= 0 && lieux_[actif_].parcours.enceinteEn(x, y) != lieux_[actif_].parcours.enceinteEn(tank_.x, tank_.y))
+    return false;  // ne fait ni entrer dans la forteresse ni en sortir
   if (poste_ >= 0 && !postes_->poste(poste_).memeCote(tank_.x, tank_.y, x, y)) return false;  // ne fait pas passer la barrière
   const int32_t ci = Lave::caseDe(x), cj = Lave::caseDe(y);
   for (int32_t j = -marge; j <= marge; j++)
@@ -360,7 +403,7 @@ void Partie::pas(const Commande& c) {
   depuisContact_ += PAS_S;
   depuisDepannage_ += PAS_S;
   ralenti_ = fmaxf(0, ralenti_ - PAS_S);
-  sol_ = monde_->sol(tank_.x, tank_.y);
+  sol_ = decor_.surDalles(tank_.x, tank_.y) ? Sol::ROUTE : monde_->sol(tank_.x, tank_.y);
   dansLaLave_ = lave_.brule(tank_.x, tank_.y);
   if (dansLaLave_ && depuisBrulure_ >= ameliorations_.brulure) {
     depuisBrulure_ = 0;
@@ -468,6 +511,9 @@ void Partie::actualiser(float dt, const Commande& commande) {
     horsZone_ = false;
     lave_.eveiller();
     combat_.poursuite(true);
+    renforts_ = lieux_[actif_].parcours.forteresse ? renfortsPour(gagnes_) : 0;
+    avantRenfort_ = PREMIER_RENFORT_S;
+    prochaineSortie_ = 0;
     evenements_ |= EVT_CRISTAL_PRIS;
   } else if (cristalPorte() && !horsZone_ && !dansZone()) {  // la lave reste réveillée derrière lui
     horsZone_ = true;
@@ -502,6 +548,13 @@ void Partie::actualiser(float dt, const Commande& commande) {
     evenements_ |= EVT_EMBUSCADE;
   }
   combat_.actualiser(dt, *monde_, decor_, lave_, tank_, vies_, ennemis, 0, paix || depuisCoup_ < INTOUCHABLE_S);
+  if (pontLeve_ && combat_.nbTours() == 0) {
+    pontLeve_ = false;
+    lave_.baisserPont();
+    decor_.forteresse(&lieux_[actif_].parcours);
+    evenements_ |= EVT_PONT;
+  }
+  envoyerRenforts(dt);
   suivrePoste();
   suivrePolice(dt, calme);
   if (region_ == Region::LACS && !calme) minerPonts();

@@ -192,7 +192,7 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   cœur de 0,35 s plus ou moins rapprochés, ronflement de 1 s) et garde la dernière mesure de bruit pendant un son. Le menu joue le laser depuis l'arène :
   audio.arreter() avant de vider l'arène au lancement d'un jeu
 - Pixel Road (étape 10, en cours) : logique pure dans lib/pixelroad (namespace pixelroad, testée en native) :
-  monde.h (Monde : régions, sol, routes sur cases de 64 px, ronds-points, eau/ponts (14 px de large au moins, LARGEUR_PONT_MIN), objets(i,j), pieces(i,j) ;
+  monde.h (Monde : régions, sol, routes sur cases de 64 px, ronds-points, eau/ponts (18 px de large au moins, LARGEUR_PONT_MIN), objets(i,j), pieces(i,j) ;
   même graine = même monde ; un Monde par tâche, cache interne), voiture.h (conduire() à pas fixe de 1/120 s,
   adhérence selon le sol), tour.h (Tour : chrono 60 s dès la
   première accélération, pièces, combo, collisions, choc sous VITESSE_CHOC_MIN = 25 px/s sans pénalité ;
@@ -319,7 +319,10 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   lieu actif à la fois ; 6 cristaux, un par région, à rapporter à la base ; puis viserVolcan() : gros tank chef
   VIES_CHEF = 8, boules de feu = Lave::jaillir(volcan), cratère fermé tant que le chef vit), lieux.h (RechercheLieu :
   calculée par petits bouts depuis la graine, ~11 s pour les six sur la carte ; DISTANCE_VOLCAN = 800), parcours.h (deux
-  murs de lave), combat.h (ennemis, gardiens, sentinelles, embuscades, caisses), postes.h (barrières sur les routes),
+  murs de lave du volcan, forteresse des cristaux), forteresse.h (3 plans dessinés de 31 x 31 cases de 8 px, tournés, deux
+  régions chacun, couleurs de la région ; douves de lave, 2 tours au plus (3 obus chacune), pont-levis levé tant qu'une tour
+  tient ; à la prise du cristal, renforts et lave dans la cour, jamais dans Parcours::couloir : on peut toujours sortir ;
+  jamais d'eau devant le pont ; image gardée dans l'arène ; la NVS ne garde que le plan et le sens), combat.h (ennemis, gardiens, sentinelles, embuscades, caisses), postes.h (barrières sur les routes),
   base.h (château), quete.h (améliorations, sauvegarde), gardes.h (lieux et postes gardés en NVS pour une reprise rapide ;
   augmenter VERSION_LIEUX si le monde ou les lieux changent), jour.h (jour / nuit), lave.h, decor.h (cactus, buissons et
   arbres écrasés), chenilles.h. Monde en grandes régions : Monde::initialiser(graine, false, true), AVENTURE seulement.

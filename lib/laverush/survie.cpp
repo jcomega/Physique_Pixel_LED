@@ -152,8 +152,9 @@ void Survie::pas(const Commande& c) {
     perdreVie();
     if (etat_ == Etat::FINI) return;
   }
+  ralenti_ = fmaxf(0, ralenti_ - PAS_S);
   tank_.angle = fmodf(tank_.angle + c.volant * ROTATION_TANK * PAS_S, 2 * 3.14159265f);
-  const float voulue = c.gaz * vitesseTank(sol_) * (dansLaLave_ ? LAVE_RALENTIT : 1) * (c.gaz < 0 ? RECUL_TANK : 1);
+  const float voulue = c.gaz * vitesseTank(sol_) * (dansLaLave_ ? LAVE_RALENTIT : 1) * (ralenti_ > 0 ? ARBRE_RALENTIT : 1) * (c.gaz < 0 ? RECUL_TANK : 1);
   const float dv = ACCELERATION_TANK * PAS_S;
   vitesse_ += fmaxf(-dv, fminf(dv, voulue - vitesse_));
   tank_.vx = vitesse_ * sinf(tank_.angle);
@@ -181,13 +182,17 @@ void Survie::pas(const Commande& c) {
   tank_.y = ny;
 }
 
-// Cactus sous le tank (x, y) : écrasés, gardés pour le dessin (ecrases())
-void Survie::ecraser(float x, float y) {
-  decor_.ecraser(x, y, [this](float cx, float cy) {
+// Cactus, arbres et buissons sous le tank (x, y) : écrasés, gardés pour le dessin (ecrases())
+bool Survie::ecraser(float x, float y) {
+  bool arbre = false;
+  decor_.ecraser(x, y, [this, &arbre](float cx, float cy, pixelroad::TypeObjet type) {
+    arbre |= type == pixelroad::TypeObjet::ARBRE || type == pixelroad::TypeObjet::SAPIN;
     if (nbEcrases_ == MAX_ECRASES_IMAGE) return;
+    ecrasesType_[nbEcrases_] = type;
     ecrasesX_[nbEcrases_] = cx;
     ecrasesY_[nbEcrases_++] = cy;
   });
+  return arbre;
 }
 
 void Survie::actualiser(float dt, const Commande& commande) {
@@ -201,12 +206,21 @@ void Survie::actualiser(float dt, const Commande& commande) {
     reste_ -= PAS_S;
   }
   decor_.suivre(tank_.x, tank_.y);
-  ecraser(tank_.x, tank_.y);
+  if (etat_ != Etat::COURSE) ralenti_ = 0;
+  if (ecraser(tank_.x, tank_.y)) {
+    if (ralenti_ <= 0) {
+      vitesse_ *= ARBRE_RALENTIT;
+      tank_.vx *= ARBRE_RALENTIT;
+      tank_.vy *= ARBRE_RALENTIT;
+    }
+    ralenti_ = RALENTI_ARBRE_S;
+    evenements_ |= EVT_ARBRE;
+  }
   if (etat_ != Etat::COURSE) return;
   lave_.actualiser(dt, *monde_, tank_.x, tank_.y, tank_.vx, tank_.vy, duree_);
   combat_.actualiser(dt, *monde_, decor_, lave_, tank_, vies_, duree_, depuisCoup_ < INTOUCHABLE_S);
   for (int k = 0; k < MAX_ENNEMIS; k++)
-    if (combat_.ennemi(k).actif) ecraser(combat_.ennemi(k).tank.x, combat_.ennemi(k).tank.y);
+    if (combat_.ennemi(k).actif && ecraser(combat_.ennemi(k).tank.x, combat_.ennemi(k).tank.y)) combat_.freiner(k);
   if ((combat_.evenements() & EVT_COEUR) && vies_ < VIES) vies_++;
   if (combat_.evenements() & EVT_COUP) {
     depuisCoup_ = 0;

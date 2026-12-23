@@ -17,34 +17,38 @@ class Decor {
 
   bool connu(float x, float y) const;  // décor de cet endroit déjà calculé (avec la place d'un tank)
   // Un tank tient en (x, y) : ni eau, ni objet (sauf ceux que la lave a brûlés). roule : un tank qui roule
-  // là écrase les cactus (ils ne le gênent pas) ; sinon (place d'une caisse, d'un ennemi...) un cactus
-  // debout gêne
+  // là écrase les cactus et les arbres (ils ne le gênent pas) ; sinon (place d'une caisse, d'un ennemi...) un cactus
+  // ou un arbre debout gêne
   bool libre(float x, float y, const Lave& lave, bool roule = false);
-  // Obus arrêté en (x, y) (l'eau le laisse passer, un cactus écrasé aussi ; décor inconnu : rien)
+  // Obus arrêté en (x, y) (l'eau le laisse passer, un cactus ou un arbre écrasé aussi ; décor inconnu : rien)
   bool arreteObus(float x, float y, const Lave& lave) const;
-  // Un tank en (x, y) écrase les cactus debout qu'il touche : ecrase(cx, cy) pour chacun (centre du cactus)
+  // Obstacles qu'un tank qui roule écrase (les buissons aussi, mais ils ne gênent jamais)
+  static bool ecrasable(pixelroad::TypeObjet t) {
+    return t == pixelroad::TypeObjet::CACTUS || t == pixelroad::TypeObjet::ARBRE || t == pixelroad::TypeObjet::SAPIN;
+  }
+  // Un tank en (x, y) écrase les cactus, les arbres et les buissons debout qu'il touche : ecrase(cx, cy, type) pour chacun
   template <class Ecrase>
   void ecraser(float x, float y, Ecrase ecrase) {
-    const float m = RAYON_TANK + 2;  // un cactus fait 2 px de rayon
+    const float m = RAYON_TANK + 4;  // un arbre fait 3,5 px de rayon
     for (int32_t j = caseMonde(y - m); j <= caseMonde(y + m); j++)
       for (int32_t i = caseMonde(x - m); i <= caseMonde(x + m); i++) {
         const CaseDecor* c = trouver(i, j);
         if (!c) continue;
         for (int k = 0; k < c->nb; k++) {
           const pixelroad::Objet& o = c->objets[k];
-          if (o.type != pixelroad::TypeObjet::CACTUS || estEcrase(o.x, o.y)) continue;
+          if ((o.type != pixelroad::TypeObjet::BUISSON && !ecrasable(o.type)) || estEcrase(o.x, o.y)) continue;
           const float dx = x - o.x, dy = y - o.y, r = RAYON_TANK + o.demiL;
           if (dx * dx + dy * dy >= r * r) continue;
           ecrasesX_[prochainEcrase_] = o.x;
           ecrasesY_[prochainEcrase_] = o.y;
           prochainEcrase_ = (prochainEcrase_ + 1) % MAX_ECRASES;
           if (nbEcrases_ < MAX_ECRASES) nbEcrases_++;
-          ecrase(o.x, o.y);
+          ecrase(o.x, o.y, o.type);
         }
       }
   }
-  bool estEcrase(float x, float y) const;  // le cactus de centre (x, y) est écrasé
-  static constexpr int MAX_ECRASES = 64;  // les plus anciens se relèvent (bien loin, en principe)
+  bool estEcrase(float x, float y) const;  // l'objet de centre (x, y) est écrasé
+  static constexpr int MAX_ECRASES = 192;  // les plus anciens se relèvent (bien loin, en principe)
 
  private:
   struct CaseDecor {

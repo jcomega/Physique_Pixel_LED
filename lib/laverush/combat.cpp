@@ -332,6 +332,16 @@ void Combat::decider(Ennemi& e, const Monde& monde, const Decor& decor, const La
   }
 }
 
+void Combat::freiner(int k) {
+  Ennemi& e = ennemis_[k];
+  if (e.ralenti <= 0) {
+    e.vitesse *= ARBRE_RALENTIT;
+    e.tank.vx *= ARBRE_RALENTIT;
+    e.tank.vy *= ARBRE_RALENTIT;
+  }
+  e.ralenti = RALENTI_ARBRE_S;
+}
+
 void Combat::conduire(Ennemi& e, float dt, const Monde& monde, Decor& decor, const Lave& lave, const Voiture& j, float t) {
   const float ecart = ecartAngle(e.cap - e.tank.angle), tour = ROTATION_ENNEMI * dt;
   e.tank.angle = ecartAngle(e.tank.angle + fmaxf(-tour, fminf(tour, ecart)));
@@ -340,7 +350,9 @@ void Combat::conduire(Ennemi& e, float dt, const Monde& monde, Decor& decor, con
   const bool arret = e.vise && distance <= PRES && distance > 24;
   const float voulue = arret || fabsf(ecart) > 0.9f ? 0 : entre(VITESSE_DEBUT, VITESSE_FIN, t) * (brule ? 0.6f : 1);
   const float dv = 90 * dt;
-  e.vitesse += fmaxf(-dv, fminf(dv, voulue - e.vitesse));
+  e.ralenti = fmaxf(0, e.ralenti - dt);
+  const float gardee = e.ralenti > 0 ? ARBRE_RALENTIT : 1;
+  e.vitesse += fmaxf(-dv, fminf(dv, voulue * gardee - e.vitesse));
   e.tank.vx = e.vitesse * sinf(e.tank.angle);
   e.tank.vy = -e.vitesse * cosf(e.tank.angle);
   const float nx = e.tank.x + e.tank.vx * dt, ny = e.tank.y + e.tank.vy * dt;

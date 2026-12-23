@@ -676,7 +676,7 @@ void test_cactus_ecrase() {
   TEST_ASSERT_TRUE(decor.arreteObus(c.x, c.y, lave));
   int n = 0;
   float ex = 0, ey = 0;
-  auto compter = [&](float x, float y) {
+  auto compter = [&](float x, float y, pixelroad::TypeObjet) {
     n++;
     ex = x;
     ey = y;
@@ -758,6 +758,35 @@ void test_caisse_seulement_si_manque() {
   TEST_ASSERT_EQUAL(1, survie.combat().nbCaisses());
 }
 
+// Un arbre aussi s'écrase sous un tank : il ne gêne plus ; le joueur et les ennemis en sont freinés
+void test_arbre_ecrase() {
+  static Decor decor;
+  static Lave lave;
+  pixelroad::Objet arbre;
+  bool trouve = false;
+  monde.initialiser(1);
+  pixelroad::Objet objets[pixelroad::MAX_OBJETS];
+  for (int32_t j = -12; j <= 12 && !trouve; j++)
+    for (int32_t i = -12; i <= 12 && !trouve; i++) {
+      const int n = monde.objets(i, j, objets);
+      for (int k = 0; k < n && !trouve; k++)
+        if ((trouve = objets[k].type == pixelroad::TypeObjet::ARBRE)) arbre = objets[k];
+    }
+  TEST_ASSERT_TRUE(trouve);
+  lave.commencer(1, arbre.x, arbre.y);
+  decor.commencer(monde, arbre.x, arbre.y);
+  TEST_ASSERT_TRUE(decor.arreteObus(arbre.x, arbre.y, lave));
+  int arbres = 0;
+  decor.ecraser(arbre.x, arbre.y, [&](float, float, pixelroad::TypeObjet t) { arbres += t == pixelroad::TypeObjet::ARBRE; });
+  TEST_ASSERT_GREATER_THAN(0, arbres);
+  TEST_ASSERT_TRUE(decor.estEcrase(arbre.x, arbre.y));
+  static Combat combat;
+  combat.commencer(1);
+  combat.ajouterEnnemi(arbre.x, arbre.y, 0);
+  combat.freiner(0);
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, RALENTI_ARBRE_S, combat.ennemi(0).ralenti);
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_lave_annoncee);
@@ -786,5 +815,6 @@ int main() {
   RUN_TEST(test_noircir_pixel);
   RUN_TEST(test_record);
   RUN_TEST(test_caisse_seulement_si_manque);
+  RUN_TEST(test_arbre_ecrase);
   return UNITY_END();
 }

@@ -719,9 +719,7 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
         2 coups arrêtés par le bouclier. Équilibre jugé bon : ne plus y toucher. La remise sur la
         route n'a pas servi pendant ce match : à essayer.
       - Reste à faire, dans Pixel Road, sur une autre branche :
-        moins d'eau (demande de l'utilisateur ; même
-        réduction des lacs qu'ici, sans toucher aux arbres ni aux rivières, empreinte du test à
-        relever de nouveau). Voiture coincée
+        moins d'eau : abandonné le 2026-12-25 (décision de l'utilisateur). Voiture coincée
         entre deux voitures du trafic : corrigé le 2026-12-19 (demi-tour des voitures arrêtées 2 s
         par le joueur, dépannage qui retire celles à moins de 30 px ; à confirmer en jeu).
         Dépannage corrigé le 2026-12-19 : il gardait l'ancien angle de la voiture, qui repartait

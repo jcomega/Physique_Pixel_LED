@@ -9,7 +9,8 @@
 // Lave : tourDeLave() à chaque tour complet. Les cases annoncées (elles clignotent) deviennent de la
 // lave, puis les suivantes sont annoncées : nouveaux foyers n'importe où, et cases autour de la lave.
 // Elle remplace tout (chemin et bonus compris) sauf le départ et l'arrivée, et ne dépasse jamais un
-// tiers du plateau. Elle n'a pas encore d'effet sur les pions.
+// tiers du plateau, ni LAVE_DE_SUITE cases de suite sur le chemin. Un pion touché recule jusqu'à la
+// dernière case sans lave (reculer()) ; le jeu ne s'en sert pas encore.
 // Le jeu ne voit pas les pions : il indique la case d'arrivée et attend la confirmation du joueur.
 #include <cstdint>
 
@@ -22,6 +23,7 @@ constexpr int NB_CASES = COTE * COTE;
 constexpr int CHEMIN_MIN = 30, CHEMIN_MAX = 50;  // longueur du chemin (cases)
 constexpr int NB_BONUS = 4;
 constexpr int LAVE_MAX = NB_CASES / 3;        // lave et cases annoncées comprises
+constexpr int LAVE_DE_SUITE = 3;              // sur le chemin, annonces comprises : le dé passe toujours
 constexpr int MAX_FOYERS = 4;                 // 2 au premier tour, puis un tous les TOURS_PAR_FOYER
 constexpr int TOURS_PAR_FOYER = 3;
 constexpr int AVANCE_LAVE = 22;               // % de chance de gagner chaque case voisine, par tour
@@ -48,6 +50,9 @@ class Carte {
   bool arrive(int position) const { return position >= derniere(); }
   bool bonus(int position) const { return terrain(etape(position)) == Terrain::BONUS; }
 
+  bool brulee(int position) const;  // case du chemin recouverte de lave
+  int reculer(int position) const;  // dernière case sans lave, en reculant (position si pas brûlée)
+
   void tourDeLave();
   int nbLave() const { return nbLave_; }
   int nbAnnoncees() const { return nbAnnoncees_; }
@@ -56,6 +61,7 @@ class Carte {
   uint32_t hasard(uint32_t n);  // 0 à n - 1
   void tracerChemin();
   void poserZone(Terrain t, int taille);
+  bool couperaitLeChemin(int i) const;
   bool annoncer(int i);
 
   Terrain cases_[NB_CASES] = {};

@@ -773,7 +773,17 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
       3 min, lave à 57 cases sur 65. On ne savait pas qui devait jouer ni quoi faire : bord de
       l'écran à la couleur du joueur, positions toujours visibles, dé aussi sur le bouton, son du
       dé plus fort. Ces retouches sont sur la carte, pas encore essayées en partie.
-    - Reste à décider : l'effet de la lave sur un pion qu'elle recouvre.
+    - Effet de la lave sur les pions (décidé le 2026-12-25, à coder) : le pion touché **recule**
+      jusqu'à la dernière case sans lave derrière lui (au pire, le départ). Écartés : retour au
+      départ (parties trop longues), tour passé (on attend sans rien faire).
+      - Touché = il s'arrête sur la lave après le dé, ou elle arrive sous lui à la fin du tour
+        complet. Passer par-dessus ne fait rien.
+      - La case où reculer clignote à la couleur du joueur, son de brûlure (`brulure.wav`) ; il
+        déplace son pion puis Valider. Plusieurs pions touchés : l'un après l'autre. Joueur
+        déconnecté : recul sans confirmation.
+      - Reculer sur une case bonus ne fait pas relancer.
+      - Jamais plus de 3 cases de lave (annoncées comprises) de suite sur le chemin : on peut
+        toujours passer avec un dé à 6 faces.
 14. **LAVE RUSH** (règles décidées le 2026-12-20) : survie en tank dans le monde de Pixel Road,
     envahi par la lave.
     - Règles : chacun son tour dans le même monde, pas de limite de temps, 5 vies ; score = secondes

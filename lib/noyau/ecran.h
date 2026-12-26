@@ -1,7 +1,7 @@
 #pragma once
 // Écran 128x128 du jeu : 2 panneaux HUB75 128x64 (1/32 scan) chaînés.
-// Panneau 1 (relié à la carte) en bas, panneau 2 au-dessus retourné à 180°
-// -> CHAIN_BOTTOM_RIGHT_UP, driver FM6126A, clkphase = false, double tampon, 120 Hz
+// Panneau 1 (relié à la carte) en bas, panneau 2 au-dessus, dans le même sens
+// -> CHAIN_BOTTOM_RIGHT_UP_ZZ, driver FM6126A, clkphase = false, double tampon, 120 Hz
 // (configuration validée dans les diagnostics, voir CLAUDE.md).
 //
 // Un seul réglage pour la configuration (dans build_flags de platformio.ini) :
@@ -36,7 +36,7 @@ namespace noyau {
 
 class Ecran {
  public:
-  using Panneau = VirtualMatrixPanel_T<CHAIN_BOTTOM_RIGHT_UP>;
+  using Panneau = VirtualMatrixPanel_T<CHAIN_BOTTOM_RIGHT_UP_ZZ>;
   static constexpr int16_t LARGEUR = 128;
   static constexpr int16_t HAUTEUR = 128;
   static constexpr uint8_t COULEUR_BITS = ECRAN_COULEUR_BITS;

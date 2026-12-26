@@ -24,6 +24,9 @@
 #include "aventure_decor.h"
 #include "aventure_lave.h"
 #include "aventure_lieux.h"
+#include "aventure_boutique.h"
+#include "aventure_butin.h"
+#include "aventure_magasins.h"
 #include "aventure_postes.h"
 #include "aventure_quete.h"
 #include "police.h"
@@ -79,7 +82,8 @@ enum Evenement : uint16_t {
   EVT_VOLCAN = 2048,                                                 // le cratère est atteint : le monde est sauvé
   EVT_PONT = 8192,                                                   // les tours détruites : le pont-levis s'abaisse
   EVT_RENFORT = 16384,                                               // un tank sort d'un bâtiment de la forteresse
-  EVT_CRATERE_FERME = 4096                                           // arrivé au cratère, mais le chef est en vie
+  EVT_CRATERE_FERME = 4096,                                          // arrivé au cratère, mais le chef est en vie
+  EVT_BOUCLIER = 32768                                               // le bouclier a arrêté un coup, et éclate
 };
 
 class Partie {
@@ -90,7 +94,11 @@ class Partie {
   // Un seul cristal, avec ce nombre de gardiens (tests)
   void commencer(const pixelroad::Monde& monde, uint32_t graine, const Lieu& cristal, const Base& base, int nbGardiens = 0);
   // Postes de contrôle, à garder valables aussi (nullptr : aucun). Après commencer()
-  void surveiller(Postes* postes) { postes_ = postes; }
+  void surveiller(Postes* postes) {
+    postes_ = postes;
+    chercherMagasins();  // ils laissent la place aux postes
+  }
+  const Magasins& magasins() const { return magasins_; }
   // Les six cristaux gagnés : le volcan devient le seul lieu (copié), gardé comme un cristal, avec le gros tank chef et les
   // boules de feu ; atteindre son cratère, le chef détruit, = victoire (GAGNEE + EVT_VOLCAN). Après commencer() ou continuer()
   void viserVolcan(const Lieu& volcan);
@@ -143,6 +151,23 @@ class Partie {
   void ecrases(Ecrase ecrase) const {
     for (int k = 0; k < nbEcrases_; k++) ecrase(ecrasesX_[k], ecrasesY_[k], ecrasesType_[k]);
   }
+  // Maisons écroulées pendant le dernier actualiser() : chute(objet) pour chacune
+  // Pièces et coffres ; gain de cette image (coffre : il vient d'en vider un)
+  Butin& butin() { return butin_; }
+  // Boutique : vrai à l'arrivée du tank sur la zone d'un magasin (il s'arrête)
+  bool entreBoutique();
+  Achat acheter(Article a);
+  Surprise surprise() const { return surprise_; }  // de la dernière boîte mystère
+  bool bouclier() const { return bouclier_; }
+  void crediter(int pieces) { pieces_ += pieces; }
+  void encaisser();  // un coup reçu : le bouclier l'arrête, sinon une vie
+  int pieces() const { return pieces_; }
+  int gainPieces() const { return gain_; }
+  bool coffreOuvert() const { return coffre_; }
+  template <class Chute>
+  void maisonsTombees(Chute chute) const {
+    decor_.chutes(chute);
+  }
   // Tests
   void placer(float x, float y, float angle);
   Lave& laveModifiable() { return lave_; }
@@ -154,6 +179,8 @@ class Partie {
   bool dansZone() const;  // du lieu actif
   void choisirLieu();      // le plus proche
   void suivrePoste();
+  void chercherMagasins();  // oublie ceux trouvés : lieux ou postes changés
+  void suivreMagasins();    // un petit bout de la recherche, et leurs murs
   void suivrePolice(float dt, bool calme);
   void minerPonts();  // une case du monde par image
   void quitterPoste();
@@ -171,6 +198,14 @@ class Partie {
   pixelroad::Region region_ = pixelroad::Region::CAMPAGNE;
   Lave lave_;
   Decor decor_;
+  Magasins magasins_;
+  Butin butin_;
+  EntreeBoutique entree_;
+  Surprise surprise_ = Surprise::PIECES;
+  uint32_t tirage_ = 1;
+  bool bouclier_ = false;
+  int pieces_ = 0, gain_ = 0;
+  bool coffre_ = false;
   Combat combat_;
   pixelroad::Police police_;
   float enVille_ = 0;  // s

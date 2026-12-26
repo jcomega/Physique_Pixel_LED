@@ -43,6 +43,12 @@ void Partie::commencer(const Monde& monde, uint32_t graine, const Lieu* lieux, i
   graine_ = graine;
   duree_ = 0;
   retours_ = -1;
+  decor_.reconstruire();
+  chercherMagasins();
+  butin_.commencer(monde, base.x, base.y, lieux_, nb_);
+  pieces_ = 0;
+  bouclier_ = false;
+  tirage_ = graine * 2654435761u | 1;
   repartir();
 }
 
@@ -65,6 +71,7 @@ void Partie::viserVolcan(const Lieu& volcan) {
   gardiens_[0] = tours_[0] = 0xFF;
   actif_ = sorti_ = -1;
   etatCristal_ = EtatCristal::EN_PLACE;
+  chercherMagasins();  // loin du volcan
   choisirLieu();
 }
 
@@ -118,6 +125,8 @@ void Partie::repartir() {
   combat_.limites(ameliorations_.limites);
   police_.commencer(*monde_);
   combat_.surveiller(&police_);
+  combat_.recolter(&butin_);
+  entree_.armee = true;
   enVille_ = 0;
   for (auto& x : pontsX_) x = 1e9f;
   quitterPoste();
@@ -148,6 +157,26 @@ void Partie::envoyerRenforts(float dt) {
     evenements_ |= EVT_RENFORT;
     return;
   }
+}
+
+void Partie::chercherMagasins() {
+  magasins_.commencer(*monde_, base_.x, base_.y, lieux_, nb_, postes_);
+  decor_.batiments(nullptr, nullptr, 0, 0, 0);
+}
+
+void Partie::suivreMagasins() {
+  if (!magasins_.suivre(tank_.x, tank_.y)) butin_.suivre(tank_.x, tank_.y);  // une seule recherche par image
+  Magasin m[Decor::MAX_BATIMENTS];
+  const int n = magasins_.proches(tank_.x, tank_.y, BLOC_MAGASIN / 2, m, Decor::MAX_BATIMENTS);
+  float x[Decor::MAX_BATIMENTS], y[Decor::MAX_BATIMENTS];
+  int nb = 0;
+  for (int k = 0; k < n; k++) {
+    // Trouvé sous le tank (rare : après un dépannage) : pas de murs tant qu'il y est
+    if (sousLeTank(m[k], tank_.x, tank_.y, RAYON_TANK)) continue;
+    x[nb] = m[k].x;
+    y[nb++] = m[k].y;
+  }
+  decor_.batiments(x, y, nb, MAGASIN_DEMI_L, MAGASIN_DEMI_H);
 }
 
 void Partie::quitterPoste() {
@@ -206,7 +235,7 @@ void Partie::suivrePolice(float dt, bool calme) {
   if (depuisCoup_ < INTOUCHABLE_S || etat_ != Etat::COURSE || !police_.capture(tank_)) return;
   depuisCoup_ = 0;
   evenements_ |= EVT_ARRETE;
-  perdreVie();
+  encaisser();
 }
 
 // Le poste fermé le plus proche : sa barrière et sa sentinelle n'existent que quand le tank approche. Sentinelle
@@ -300,6 +329,71 @@ void Partie::perdreVie() {
   etat_ = Etat::FINI;
   evenements_ |= EVT_FIN;
   tank_.vx = tank_.vy = vitesse_ = 0;
+}
+
+void Partie::encaisser() {
+  if (!bouclier_) return perdreVie();
+  bouclier_ = false;
+  evenements_ |= EVT_BOUCLIER;
+}
+
+bool Partie::entreBoutique() {
+  Magasin m[4];
+  const int n = magasins_.proches(tank_.x, tank_.y, 2 * MAGASIN_DEMI_L, m, 4);
+  bool dedans = false;
+  for (int k = 0; k < n; k++) dedans |= surZone(m[k], tank_.x, tank_.y);
+  if (!entree_.entre(dedans) || etat_ != Etat::COURSE) return false;
+  tank_.vx = tank_.vy = vitesse_ = 0;
+  return true;
+}
+
+Achat Partie::acheter(Article a) {
+  const int prix = prixArticle(a);
+  if (pieces_ < prix) return Achat::PAS_ASSEZ;
+  const bool coeur = vies_ < ameliorations_.limites.vies, munitions = combat_.manque();
+  const bool special = !combat_.mega() && !combat_.rafale();
+  switch (a) {
+    case Article::COEUR:
+      if (!coeur) return Achat::INUTILE;
+      vies_++;
+      break;
+    case Article::MUNITIONS:
+      if (!munitions) return Achat::INUTILE;
+      combat_.recharger();
+      break;
+    case Article::MEGA:
+      if (!combat_.donnerMega()) return Achat::INUTILE;
+      break;
+    case Article::BOUCLIER:
+      if (bouclier_) return Achat::INUTILE;
+      bouclier_ = true;
+      break;
+    case Article::MYSTERE: {
+      // Seulement ce qui sert ; des pièces (2 à 8) toujours possibles
+      Surprise choix[5];
+      int n = 0;
+      if (coeur) choix[n++] = Surprise::COEUR;
+      if (munitions) choix[n++] = Surprise::MUNITIONS;
+      if (special) choix[n++] = Surprise::MEGA;
+      if (!bouclier_) choix[n++] = Surprise::BOUCLIER;
+      choix[n++] = Surprise::PIECES;
+      auto hasard = [this](uint32_t max) {
+        tirage_ ^= tirage_ << 13;
+        tirage_ ^= tirage_ >> 17;
+        tirage_ ^= tirage_ << 5;
+        return tirage_ % max;
+      };
+      surprise_ = choix[hasard(n)];
+      if (surprise_ == Surprise::COEUR) vies_++;
+      else if (surprise_ == Surprise::MUNITIONS) combat_.recharger();
+      else if (surprise_ == Surprise::MEGA) combat_.donnerMega();
+      else if (surprise_ == Surprise::BOUCLIER) bouclier_ = true;
+      else pieces_ += 2 + (int)hasard(7);
+      break;
+    }
+  }
+  pieces_ -= prix;
+  return Achat::OK;
 }
 
 bool Partie::tirer() { return etat_ == Etat::COURSE && combat_.tirer(tank_); }
@@ -457,6 +551,9 @@ bool Partie::ecraser(float x, float y) {
 void Partie::actualiser(float dt, const Commande& commande) {
   evenements_ = 0;
   nbEcrases_ = 0;
+  gain_ = 0;
+  coffre_ = false;
+  decor_.viderChutes();
   if (!monde_) return;
   if (etat_ != Etat::COURSE) ralenti_ = 0;
   if (dt > 0.1f) dt = 0.1f;
@@ -468,6 +565,7 @@ void Partie::actualiser(float dt, const Commande& commande) {
     reste_ -= PAS_S;
   }
   decor_.suivre(tank_.x, tank_.y);
+  suivreMagasins();
   if (ecraser(tank_.x, tank_.y)) {
     if (ralenti_ <= 0) {
       vitesse_ *= ARBRE_RALENTIT;
@@ -480,6 +578,7 @@ void Partie::actualiser(float dt, const Commande& commande) {
   if (etat_ == Etat::GAGNEE) lave_.actualiser(dt, *monde_, tank_.x, tank_.y, 0, 0);
   if (etat_ != Etat::COURSE) return;
   lave_.actualiser(dt, *monde_, tank_.x, tank_.y, tank_.vx, tank_.vy);
+  if ((gain_ = butin_.ramasser(tank_.x, tank_.y, &coffre_))) pieces_ += gain_;
   choisirLieu();
   const float dBase = distanceBase();
   if (volcan_ && distanceCristal() < RAYON_ZONE)  // les boules de feu
@@ -554,6 +653,10 @@ void Partie::actualiser(float dt, const Commande& commande) {
     decor_.forteresse(&lieux_[actif_].parcours);
     evenements_ |= EVT_PONT;
   }
+  // Un obus du joueur couche les arbres qu'il traverse, comme le tank qui les écrase
+  combat_.tirsJoueur([this](float x, float y) {
+    if (ecraser(x, y)) evenements_ |= EVT_ARBRE;
+  });
   envoyerRenforts(dt);
   suivrePoste();
   suivrePolice(dt, calme);
@@ -563,7 +666,7 @@ void Partie::actualiser(float dt, const Commande& commande) {
   if ((combat_.evenements() & EVT_COEUR) && vies_ < ameliorations_.limites.vies) vies_++;
   if (combat_.evenements() & EVT_COUP) {
     depuisCoup_ = 0;
-    perdreVie();
+    encaisser();
   }
 }
 

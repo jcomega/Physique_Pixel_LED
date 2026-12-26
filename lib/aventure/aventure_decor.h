@@ -39,6 +39,32 @@ class Decor {
     lBar_ = demiL;
     hBar_ = demiH;
   }
+  // Façades des magasins proches (aventure_magasins.h) : rectangles pleins, comme la base
+  static constexpr int MAX_BATIMENTS = 4;
+  void batiments(const float* x, const float* y, int nb, float demiL, float demiH) {
+    nbBat_ = nb < MAX_BATIMENTS ? nb : MAX_BATIMENTS;
+    for (int k = 0; k < nbBat_; k++) {
+      xBat_[k] = x[k];
+      yBat_[k] = y[k];
+    }
+    lBat_ = demiL;
+    hBat_ = demiH;
+  }
+  // Maisons, fermes et immeubles : TIRS_MAISON tirs en font des ruines, qu'on traverse (tanks et obus)
+  static constexpr int TIRS_MAISON = 2, MAX_RUINES = 96, MAX_ABIMEES = 32, MAX_CHUTES = 8;
+  static bool batiment(pixelroad::TypeObjet t) {
+    return t == pixelroad::TypeObjet::MAISON || t == pixelroad::TypeObjet::FERME || t == pixelroad::TypeObjet::IMMEUBLE;
+  }
+  int toucherMaison(float x, float y, int tirs);       // obus en (x, y) : 0 rien, 1 abîmée, 2 elle s'écroule
+  int demolir(float x, float y, float rayon);          // explosion : celles à moins de rayon px s'écroulent
+  bool estRuine(float x, float y) const;               // la maison de centre (x, y)
+  void reconstruire();                                  // nouvelle partie
+  // Maisons écroulées depuis viderChutes() : chute(objet) pour chacune
+  template <class Chute>
+  void chutes(Chute chute) const {
+    for (int k = 0; k < nbChutes_; k++) chute(chutes_[k]);
+  }
+  void viderChutes() { nbChutes_ = 0; }
   bool surBarriere(float x, float y) const { return fabsf(x - xBar_) < lBar_ && fabsf(y - yBar_) < hBar_; }
   bool connu(float x, float y) const;  // décor de cet endroit déjà calculé (avec la place d'un tank)
   // Un tank tient en (x, y) : ni eau, ni objet (sauf ceux que la lave a brûlés). roule : un tank qui roule
@@ -87,6 +113,7 @@ class Decor {
   static int32_t caseMonde(float v);
   const CaseDecor* trouver(int32_t i, int32_t j) const;
   const CaseDecor& exiger(int32_t i, int32_t j);
+  void ecrouler(const pixelroad::Objet& o);
 
   const pixelroad::Monde* monde_ = nullptr;
   int32_t ci_ = 0, cj_ = 0;
@@ -95,6 +122,13 @@ class Decor {
   int nbEcrases_ = 0, prochainEcrase_ = 0;
   float xBar_ = 0, yBar_ = 0, lBar_ = 0, hBar_ = 0;  // lBar_ = 0 : pas de barrière
   const Parcours* fort_ = nullptr;
+  float ruinesX_[MAX_RUINES] = {}, ruinesY_[MAX_RUINES] = {}, abimeesX_[MAX_ABIMEES] = {}, abimeesY_[MAX_ABIMEES] = {};
+  uint8_t tirs_[MAX_ABIMEES] = {};
+  int nbRuines_ = 0, prochaineRuine_ = 0, nbAbimees_ = 0, prochaineAbimee_ = 0;
+  pixelroad::Objet chutes_[MAX_CHUTES];
+  int nbChutes_ = 0;
+  float xBat_[MAX_BATIMENTS] = {}, yBat_[MAX_BATIMENTS] = {}, lBat_ = 0, hBat_ = 0;
+  int nbBat_ = 0;
   bool pontLeve_ = false;
   float xMur_ = 0, yMur_ = 0, lMur_ = 0, hMur_ = 0;  // lMur_ = 0 : pas de bâtiment
 };

@@ -20,6 +20,7 @@
 //   Mitraillette : COUPS_RAFALE coups d'affilée, tout seuls, dans la direction du tank.
 //   Méga-obus : son explosion détruit tous les ennemis à RAYON_MEGA px (sans danger pour le joueur).
 // Les mines ne touchent que l'autre camp ; se heurter ne fait rien perdre.
+#include "aventure_butin.h"
 #include "armes.h"
 #include "aventure_decor.h"
 #include "aventure_parcours.h"
@@ -155,13 +156,23 @@ class Combat {
   bool miner(float x, float y);  // une mine ennemie là ; false : MINES_PONTS mines ennemies ou plus déjà posées
   // Patrouilles que les obus et les mines du joueur détruisent (nullptr : aucune). Après commencer()
   void surveiller(pixelroad::Police* police) { police_ = police; }
+  void recolter(Butin* butin) { butin_ = butin; }  // chaque tank détruit y laisse une pièce
 
   bool degage(float x, float y) const;  // ni ennemi ni mine ennemie tout près (dépannage)
 
   uint16_t evenements() const { return evenements_; }
   int obus() const { return obus_; }
   int mines() const { return mines_; }
+  template <class F>
+  void tirsJoueur(F tir) const {  // tir(x, y) : les obus du joueur en vol
+    for (const auto& o : tirs_)
+      if (o.actif && !o.ennemi) tir(o.x, o.y);
+  }
   bool mega() const { return mega_; }
+  bool donnerMega() {  // false : une arme spéciale est déjà prête
+    if (mega_ || rafale_) return false;
+    return mega_ = true;
+  }
   bool rafale() const { return rafale_; }          // mitraillette prête...
   bool enRafale() const { return coupsRafale_ > 0; }  // ... ou en train de tirer
   int detruits() const { return detruits_; }
@@ -254,6 +265,7 @@ class Combat {
   bool interdit(const Ennemi& e, float x, float y) const;
   bool enPaix(float x, float y) const;
   int coupsBarriere_ = 0;
+  Butin* butin_ = nullptr;
   pixelroad::Police* police_ = nullptr;
   bool toucherPolice(float x, float y, float rayon);  // détruit celles à rayon px
   int tourDeDecider_ = 0;  // un ennemi réfléchit par image

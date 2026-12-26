@@ -9,3 +9,6 @@ bool enregistrerAventure(const aventure::Sauvegarde& s);
 // Lieux de la partie sauvegardée (~3 Ko) ; false : absents ou d'une autre taille
 bool chargerLieux(aventure::LieuxGardes& g);
 bool enregistrerLieux(const aventure::LieuxGardes& g);
+// La bourse : les pièces restent d'une partie à l'autre
+int chargerPieces();
+bool enregistrerPieces(int pieces);

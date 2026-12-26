@@ -130,7 +130,10 @@ void JeuAventure::jouerSon(const noyau::Son& son, uint8_t voix, float volume) {
   if (son.donnees) c_->audio->jouer(son, voix, volume);
 }
 
-void JeuAventure::fin() { c_->audio->arreter(); }  // les sons viennent de l'arène
+void JeuAventure::fin() {
+  garderPieces();
+  c_->audio->arreter();  // les sons viennent de l'arène
+}
 
 // Au volcan, un son à chaque nouvelle boule de feu annoncée
 void JeuAventure::sonDesBoules() {
@@ -185,6 +188,8 @@ void JeuAventure::nouveauMonde(uint32_t graine, uint8_t cristaux) {
   graine_ = graine;
   cristaux_ = cristaux;
   volcanLance_ = false;
+  garderPieces();
+  boursePrise_ = false;  // la partie qui commence repart de la mémoire
   monde_.initialiser(graine_, false, true);  // grandes régions
   postes_.vider();
   tuiles_.vider();
@@ -246,6 +251,11 @@ void JeuAventure::commencer(uint8_t pilote) {
     return nouveauMonde(esp_random(), essai_ ? aventure::TOUS_LES_CRISTAUX : 0);
   }
   partie_.commencer(monde_, graine_, recherche_.lieux(), aventure::NB_CRISTAUX, cristaux_, aventure::Base(partie_.base()));
+  if (!essai_) {  // la bourse des parties précédentes
+    partie_.crediter(chargerPieces());
+    boursePrise_ = true;
+    piecesGardees_ = partie_.pieces();
+  }
   noyau::journal.printf("[aventure] lieux prets apres %lu ms d'attente\n", (unsigned long)(millis() - finPhase_));
   for (int k = 0; k < aventure::NB_CRISTAUX; k++) {
     const aventure::Lieu& l = recherche_.lieux()[k];
@@ -373,8 +383,97 @@ void JeuAventure::repartir() {
   phase_ = Phase::Course;
 }
 
+void JeuAventure::ouvrirBoutique() {
+  phase_ = Phase::Boutique;
+  article_ = 0;
+  reponse_ = nullptr;
+  ecart_ = 0;
+  ouverte_ = millis();
+  c_->audio->arreterVoix(VOIX_MOTEUR);
+  c_->audio->arreterVoix(VOIX_LAVE);  // ou la sirène
+  jouerSon(sonCaisse_, VOIX_ARME, 0.9f);
+  noyau::journal.printf("[aventure] %.1f s : magasin, %d piece(s)\n", partie_.duree(), partie_.pieces());
+}
+
+void JeuAventure::evenementBoutique(const noyau::Evenement& e) {
+  using noyau::TypeEvenement;
+  using namespace aventure;
+  const bool bouton = e.type == TypeEvenement::Bouton;  // BOOT : sortir
+  if (!bouton && pilote_ != 0 && e.joueur != pilote_) return;
+  const bool avant = e.type == TypeEvenement::Gauche || e.type == TypeEvenement::Haut;
+  if (avant || e.type == TypeEvenement::Droite || e.type == TypeEvenement::Bas) {
+    article_ = (article_ + (avant ? NB_ARTICLES : 1)) % (NB_ARTICLES + 1);
+    reponse_ = nullptr;
+    ecart_ = 0;
+    return;
+  }
+  if (!bouton && (e.type != TypeEvenement::Valider || millis() - ouverte_ < 600)) return;
+  if (bouton || article_ == NB_ARTICLES) {  // sortir
+    garderPieces();
+    phase_ = Phase::Course;
+    levier_.oublier();
+    lancerSons();
+    return;
+  }
+  const Article a = (Article)article_;
+  const int avant_ = partie_.pieces();
+  const Achat achat = partie_.acheter(a);
+  ecart_ = partie_.pieces() - avant_;
+  couleurReponse_ = achat == Achat::OK ? JAUNE : ORANGE;
+  reponse_ = achat == Achat::OK ? "ACHETE !" : achat == Achat::PAS_ASSEZ ? "PAS ASSEZ" : "DEJA PLEIN";
+  if (achat == Achat::OK && a == Article::MYSTERE) {
+    static const char* const SURPRISES[] = {"+1 COEUR !", "RECHARGE !", "MEGA-OBUS !", "BOUCLIER !", "DES PIECES !"};
+    reponse_ = SURPRISES[(int)partie_.surprise()];
+  }
+  if (achat == Achat::OK) jouerSon(a == Article::MYSTERE ? sonCoeur_ : sonCaisse_, VOIX_ARME, 1.0f);
+  else jouerSon(sonVide_, VOIX_ARME, 1.0f);
+  noyau::journal.printf("[aventure] magasin : %s, %s, %d piece(s)\n", nomArticle(a), reponse_, partie_.pieces());
+}
+
+void JeuAventure::dessinerBoutique() {
+  using namespace aventure;
+  cadre(8, 112);
+  texteCentre(11, "MAGASIN", ORANGE);
+  // Ce qui reste, en grand : une pièce, le nombre, et ce que le dernier achat a changé
+  char texte[24];
+  snprintf(texte, sizeof(texte), "%d", partie_.pieces());
+  toile_.setTextSize(2);
+  const int large = 17 + toile_.largeurTexte(texte), x0 = (L - large) / 2;
+  toile_.fillCircle(x0 + 6, 28, 6, rgb565(255, 205, 40));
+  toile_.drawCircle(x0 + 6, 28, 6, rgb565(120, 80, 10));
+  toile_.fillRect(x0 + 5, 25, 2, 7, rgb565(255, 250, 200));
+  toile_.texteContour(x0 + 17, 21, texte, JAUNE, NOIR);
+  toile_.setTextSize(1);
+  if (ecart_) {
+    snprintf(texte, sizeof(texte), "%+d", ecart_);
+    toile_.texteContour(x0 + large + 5, 25, texte, ecart_ < 0 ? ORANGE : BLANC, NOIR);
+  }
+  for (int k = 0; k <= NB_ARTICLES; k++) {
+    const int x = 30 + 34 * (k % 3), y = 49 + 20 * (k / 3);
+    dessinerArticle(image_, L, H, x, y, k);
+    if (k == article_) toile_.drawRect(x - 11, y - 9, 23, 19, BLANC);
+  }
+  if (article_ == NB_ARTICLES) {
+    texteCentre(82, "SORTIR", BLANC);
+  } else {
+    texteCentre(82, nomArticle((Article)article_), BLANC);
+    const int prix = prixArticle((Article)article_);
+    snprintf(texte, sizeof(texte), "%d piece%s", prix, prix > 1 ? "s" : "");
+    texteCentre(93, texte, partie_.pieces() >= prix ? JAUNE : GRIS);
+  }
+  texteCentre(105, reponse_ ? reponse_ : "Valider", reponse_ ? couleurReponse_ : GRIS);
+}
+
+// Écrite à quelques moments seulement (chaque écriture fige la carte un instant)
+void JeuAventure::garderPieces() {
+  if (!boursePrise_ || partie_.pieces() == piecesGardees_) return;
+  if (enregistrerPieces(partie_.pieces())) piecesGardees_ = partie_.pieces();
+  else noyau::journal.println("[aventure] pieces NON ENREGISTREES");
+}
+
 void JeuAventure::evenement(const noyau::Evenement& e) {
   using noyau::TypeEvenement;
+  if (phase_ == Phase::Boutique) return evenementBoutique(e);
   if (phase_ == Phase::Course) {
     // Coincé : tape sur le plateau ou BOOT pour tous, bouton de la télécommande. Au téléphone, Valider = obus et
     // dé = mine (à la télécommande, le levier vers le haut envoie aussi « dé » : il est lu dans lireLevier())
@@ -551,6 +650,10 @@ void JeuAventure::actualiser(uint32_t dtMs) {
                       [this](float x, float y, pixelroad::GenreTrace g) { tuiles_.marquer(x, y, g); });
       partie_.combatModifiable().traces([this](float x, float y, int r) { tuiles_.noircir(x, y, r); });
       partie_.ecrases([this](float x, float y, TypeObjet type) { tuiles_.ecraser(x, y, type); });
+      partie_.maisonsTombees([this](const Objet& o) {
+        tuiles_.ruiner(o);
+        noyau::journal.printf("[aventure] %.1f s : maison en ruines, x %.0f y %.0f\n", partie_.duree(), o.x, o.y);
+      });
       const uint16_t evt = partie_.evenements();
       if (evt & aventure::EVT_BRULE) {
         camera_.secouer();
@@ -587,6 +690,15 @@ void JeuAventure::actualiser(uint32_t dtMs) {
                               partie_.combat().obus());
       }
       if (evt & aventure::EVT_VOLCAN) sauverLeMonde();
+      if (partie_.gainPieces()) {
+        jouerSon(sonCaisse_, VOIX_ARME, 0.9f);
+        if (partie_.coffreOuvert()) {
+          char t[16];
+          snprintf(t, sizeof(t), "TRESOR +%d", partie_.gainPieces());
+          annonces_.ajouter(v.x, v.y - 12, t, JAUNE);
+          noyau::journal.printf("[aventure] %.1f s : tresor, %d pieces\n", partie_.duree(), partie_.pieces());
+        }
+      }
       if (evt & aventure::EVT_ARBRE) jouerSon(sonArbre_, VOIX_EFFET, 1.0f);
       if (evt & aventure::EVT_ARRETE) {
         camera_.secouer();
@@ -616,6 +728,7 @@ void JeuAventure::actualiser(uint32_t dtMs) {
         const bool gagne = evt & aventure::EVT_CRISTAL_GAGNE;
         phase_ = gagne ? Phase::Gagne : Phase::Perdu;
         finPhase_ = millis() + DUREE_PERDU_MS;
+        garderPieces();
         c_->audio->arreterVoix(VOIX_MOTEUR);
         c_->audio->arreterVoix(VOIX_LAVE);
         if (gagne) noyau::sons::jouer(*c_->audio, sonVictoire_);
@@ -627,6 +740,11 @@ void JeuAventure::actualiser(uint32_t dtMs) {
                               gagne ? "depose" : partie_.cristalPorte() ? "porte" : "a prendre", partie_.distanceCristal());
         if (gagne) gagner();
       }
+      if (evt & aventure::EVT_BOUCLIER) {
+        annonces_.ajouter(v.x, v.y - 12, "BOUCLIER !", rgb565(90, 220, 255));
+        jouerSon(sonImpact_, VOIX_EFFET, 1.0f);
+      }
+      if (phase_ == Phase::Course && partie_.entreBoutique()) ouvrirBoutique();
     }
   } else if (phase_ == Phase::Attente || phase_ == Phase::Confirmer) {
     chercherLieux(BUDGET_RECHERCHE_US);
@@ -767,6 +885,7 @@ void JeuAventure::dessiner() {
   aventure::dessinerBase(image_, L, H, ox, oy, partie_.base(), rgbJoueur(enTour() ? pilote_ : 0), deposes,
                          temps_, partie_.cristalPorte());
   dessinerFort(ox, oy);
+  partie_.magasins().dessiner(image_, L, H, ox, oy);
   postes_.dessiner(image_, L, H, ox, oy);
   poussiere_.dessiner(image_, L, H, ox, oy);
   nuit(ox, oy);
@@ -775,6 +894,7 @@ void JeuAventure::dessiner() {
                              partie_.volcanEteint());
   aventure::dessinerLave(image_, L, H, ox, oy, partie_.lave(), eau_, millis());  // elle brille dans la nuit
   if (partie_.pontLeve()) aventure::dessinerPontLeve(image_, L, H, ox, oy, partie_.lieu(partie_.lieuActif()).parcours);
+  partie_.butin().dessiner(image_, L, H, ox, oy, temps_);  // avant la lave : elle les recouvre
   partie_.combat().dessinerSol(image_, L, H, ox, oy);
   for (int k = 0; k < MAX_POLICE; k++) {
     const Patrouille& p = partie_.police().patrouille(k);
@@ -788,6 +908,8 @@ void JeuAventure::dessiner() {
   // Clignote juste après avoir perdu une vie
   if (!partie_.clignote() || (int)(temps_ * 14) % 2)
     aventure::dessinerTank(image_, L, H, v.x - ox, v.y - oy, v.angle, chenilles_, rgbJoueur(j));
+  if (partie_.bouclier())
+    toile_.drawCircle((int)floorf(v.x) - ox, (int)floorf(v.y) - oy, 9 + (int)(temps_ * 3) % 2, rgb565(90, 220, 255));
   partie_.combat().dessinerTirs(image_, L, H, ox, oy);
   if (partie_.auVolcan())  // les boules de feu tombent sur les cases annoncées
     partie_.lave().jetsAnnonces([&](float x, float y, float part) {
@@ -805,6 +927,13 @@ void JeuAventure::dessiner() {
   }
   if (enTour()) {
     dessinerMunitions();
+    // Les pièces, sous les cristaux (dans la boutique, elles sont au milieu du panneau)
+    if (phase_ != Phase::Boutique) {
+      snprintf(texte, sizeof(texte), "%d", partie_.pieces());
+      arenecombat::remplirRect(image_, L, H, 2, 10, 4, 6, rgb565(255, 205, 40));
+      arenecombat::remplirRect(image_, L, H, 1, 11, 6, 4, rgb565(255, 205, 40));
+      toile_.texteContour(10, 9, texte, JAUNE, NOIR);
+    }
     const int vies = partie_.combat().limites().vies;
     for (int k = 0; k < vies; k++) aventure::dessinerCoeur(image_, L, H, L - 9 * (vies - k), 2, k < partie_.vies());
     if (j) {
@@ -868,6 +997,8 @@ void JeuAventure::dessiner() {
     texteCentre(44, texte, COULEURS_REGION[region]);
     texteCentre(60, aventure::nomAmelioration(region), BLANC);
     texteCentre(76, tousLesCristaux() ? "Valider : volcan" : "Valider : suite", GRIS);
+  } else if (phase_ == Phase::Boutique) {
+    dessinerBoutique();
   } else if (phase_ == Phase::Fini) {
     dessinerFin(ox, oy);
   } else if (partie_.enFuite() && (int)(temps_ * 4) % 2) {

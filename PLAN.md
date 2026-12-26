@@ -773,7 +773,7 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
       3 min, lave à 57 cases sur 65. On ne savait pas qui devait jouer ni quoi faire : bord de
       l'écran à la couleur du joueur, positions toujours visibles, dé aussi sur le bouton, son du
       dé plus fort. Ces retouches sont sur la carte, pas encore essayées en partie.
-    - Effet de la lave sur les pions (décidé le 2026-12-25, codé, à essayer sur la table) : le pion touché **recule**
+    - Effet de la lave sur les pions (décidé le 2026-12-25, codé, validé sur la table le 2026-12-26) : le pion touché **recule**
       jusqu'à la dernière case sans lave derrière lui (au pire, le départ). Écartés : retour au
       départ (parties trop longues), tour passé (on attend sans rien faire).
       - Touché = il s'arrête sur la lave après le dé, ou elle arrive sous lui à la fin du tour
@@ -912,7 +912,7 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
       « Faux ! » avant la bonne réponse, aussi pour une bêtise ou « je ne sais pas »), toujours bienveillant ; une
       bêtise ou un mot grossier reçoit une remarque calme sans répéter le mot ; une réponse qui répète toute la phrase
       de la question est fausse. Tolérant aux mots proches par le son (la transcription se trompe sur les mots courts).
-    - Contenu : 9 ans et adulte reçoivent des au moins deux multiplications difficiles par série (les deux nombres entre 6 et 9, jusqu'à 9 fois 9) en maths et des
+    - Contenu : 9 ans et adulte reçoivent des au moins deux multiplications difficiles par série (les deux nombres entre 6 et 9, jusqu'à 9 fois 9 ; validé sur la table le 2026-12-26) en maths et des
       questions de grammaire (sujet, verbe, complément ; la phrase et la question dans le même texte) en français.
       Une proposition sans « ? » est écartée par le programme ; la vérification rejette ce qui n'est pas une vraie
       question.
@@ -1092,7 +1092,7 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
       - Trésors : coffres dorés cachés loin des routes, ouverts en roulant dessus, différents des caisses surprises (qui
         ne changent pas). Un trésor ouvert reste vide jusqu'à la fin de la partie.
       - Après essai (2026-12-26) : moins de magasins et bien écartés (un bloc de 256 px sur deux, en damier : jamais à
-        moins de 170 px l'un de l'autre).
+        moins de 170 px l'un de l'autre ; validé sur la table).
       - Magasins : beaucoup de petites boutiques au bord des routes, plusieurs par région, jamais près des
         forteresses ni du volcan. Multicolores, et reconnaissables au premier coup d'œil comme des magasins (demandé) : auvent rayé, vitrine, porte, enseigne.
       - Modèle choisi le 2026-12-26 sur image : le n° 3, « grand magasin » (façade de 38 x 34 px, enseigne
@@ -1113,19 +1113,21 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
         postes. Comme le château, la façade recouvre arbres et rochers, pas les maisons. Cherchés par petits bouts autour
         du joueur, rien à sauvegarder. La façade arrête les tanks et les obus. Premier essai sur la table : magasin
         trouvé et aimé, mais bien trop rares ; densifiés ensuite (environ 12 à moins de 600 px de la base, contre 5).
-    - **Maisons en ruines** (demandé le 2026-12-26, codé, à essayer sur la table) : deux obus du joueur font tomber une
+    - **Maisons en ruines** (demandé le 2026-12-26, codé, validé sur la table) : deux obus du joueur font tomber une
       maison, une ferme ou un immeuble ; un méga-obus ou une mine, d'un coup. Gravats sur lesquels tanks et obus passent.
       Pas les magasins, la base ni les forteresses. Pas sauvegardé : tout est debout dans un nouveau monde.
-    - **Pièces et coffres** (étape 2, codée le 2026-12-26, à essayer sur la table) : aucune pièce sur les routes,
+    - **Pièces et coffres** (étape 2, codée le 2026-12-26, validée sur la table, pièces gardées comprises) : aucune pièce sur les routes,
       une par tank détruit, coffres de 8 pièces à plus de 30 px des routes ; compteur sous les cristaux. Pas encore
       sauvegardées (étape 4).
     - **Achats** (plan validé le 2026-12-26) : avec une **boîte mystère à 4 pièces** en plus des articles ci-dessus.
-    - **Boutique** (étape 3, codée le 2026-12-26, à essayer sur la table) : elle s'ouvre en roulant sur la zone devant la
+    - **Boutique** (étape 3, codée le 2026-12-26, essayée et validée sur la table avec la boîte mystère et le grand
+      compteur) : elle s'ouvre en roulant sur la zone devant la
       porte, le jeu en pause ; flèches pour choisir une icône, prix dessous, Valider pour acheter ; SORTIR ou BOOT pour
       repartir. La boîte mystère donne cœur, recharge, méga-obus, bouclier ou 2 à 8 pièces.
     - **Essai du 2026-12-26, demandé et codé :** les pièces restent d'une partie à l'autre (NVS « aventure », clé
       pieces, écrite en quittant la boutique, à la défaite, au cristal et en quittant le jeu ; pas en ESSAI VOLCAN) ;
-      un obus du joueur qui traverse un arbre le couche.
+      un obus du joueur qui traverse un arbre le couche (arbres abattus validés sur la table).
+    - **À faire** (noté le 2026-12-26) : augmenter la chance de tomber sur des gros coffres.
 
 ### Configuration de l'écran (décidée le 2026-12-06)
 

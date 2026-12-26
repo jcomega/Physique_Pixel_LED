@@ -10,7 +10,7 @@
 // lave, puis les suivantes sont annoncées : nouveaux foyers n'importe où, et cases autour de la lave.
 // Elle remplace tout (chemin et bonus compris) sauf le départ et l'arrivée, et ne dépasse jamais un
 // tiers du plateau, ni LAVE_DE_SUITE cases de suite sur le chemin. Un pion touché recule jusqu'à la
-// dernière case sans lave (reculer()) ; le jeu ne s'en sert pas encore.
+// dernière case sans lave (reculer()).
 // Le jeu ne voit pas les pions : il indique la case d'arrivée et attend la confirmation du joueur.
 #include <cstdint>
 

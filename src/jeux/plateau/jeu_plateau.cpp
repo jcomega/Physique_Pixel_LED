@@ -10,6 +10,7 @@ const char* const SON_PION = "/sons/pion_b.wav";    // pion posé
 // dice1.wav : le dé est d'abord secoué (presque inaudible), puis tombe sur la table : on ne joue que cela
 constexpr uint32_t DEBUT_LANCER_MS = 2550, DUREE_LANCER_MS = 1150;
 const char* const SON_BONUS = "/sons/bonus.wav";    // case bonus
+const char* const SON_BRULURE = "/sons/brulure.wav";  // pion touché par la lave
 
 constexpr uint32_t DELAI_APPUI_MS = 600;  // un double appui ne lance pas le dé puis confirme d'un coup
 
@@ -45,6 +46,7 @@ void JeuPlateau::init(noyau::Contexte& contexte) {
   }
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_PION, sonPion_);
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_BONUS, sonBonus_);
+  noyau::sons::charger(*c_->stockage, *c_->arene, SON_BRULURE, sonBrulure_);
   c_->reseau->texteTous("Plateau : Valider pour jouer");
 }
 
@@ -79,7 +81,38 @@ void JeuPlateau::passerA(int suivant) {
     noyau::journal.printf("[plateau] lave : %d cases, %d annoncees\n", carte_.nbLave(), carte_.nbAnnoncees());
   }
   tour_ = suivant;
-  commencerTour();
+  tourAFinir_ = false;
+  reculerPions();
+}
+
+void JeuPlateau::reculerPions() {
+  for (int i = 0; i < nbParticipants_; i++) {
+    if (!carte_.brulee(positions_[i])) continue;
+    const uint8_t j = participants_[i];
+    cible_ = carte_.reculer(positions_[i]);
+    noyau::journal.printf("[plateau] lave : J%u recule de la case %d a la case %d\n", j, positions_[i], cible_);
+    if (j && !c_->reseau->connecte(j)) {  // joueur parti : sans confirmation
+      positions_[i] = cible_;
+      continue;
+    }
+    touche_ = i;
+    etat_ = Etat::Reculer;
+    debutEtat_ = millis();
+    noyau::sons::jouer(*c_->audio, sonBrulure_);
+    char texte[80];
+    snprintf(texte, sizeof(texte), "Lave ! J%u recule", j);
+    c_->reseau->texteTous(texte);
+    if (j) c_->reseau->texte(j, "Lave ! Recule ton pion sur la case qui clignote, puis Valider");
+    return;
+  }
+  if (tourAFinir_) passerA((tour_ + 1) % nbParticipants_);
+  else commencerTour();
+}
+
+void JeuPlateau::confirmerRecul() {
+  positions_[touche_] = cible_;
+  noyau::sons::jouer(*c_->audio, sonPion_);
+  reculerPions();
 }
 
 void JeuPlateau::lancerDe() {
@@ -115,14 +148,15 @@ void JeuPlateau::confirmerPion() {
     commencerTour(true);  // le même joueur relance
     return;
   }
-  noyau::sons::jouer(*c_->audio, sonPion_);
-  passerA((tour_ + 1) % nbParticipants_);
+  if (!carte_.brulee(cible_)) noyau::sons::jouer(*c_->audio, sonPion_);
+  tourAFinir_ = true;
+  reculerPions();  // s'il s'est arrêté sur la lave ; puis au joueur suivant
 }
 
 void JeuPlateau::evenement(const noyau::Evenement& e) {
   using noyau::TypeEvenement;
-  // Seul le joueur du tour joue (n'importe qui s'il n'y a pas de téléphone)
-  const bool duJoueur = joueurDuTour() == 0 || e.joueur == joueurDuTour();
+  // Seul le joueur qui doit agir joue (n'importe qui s'il n'y a pas de téléphone)
+  const bool duJoueur = joueurActif() == 0 || e.joueur == joueurActif();
   const bool valider = (e.type == TypeEvenement::Valider || e.type == TypeEvenement::Bouton) &&
                        millis() - debutEtat_ >= DELAI_APPUI_MS;
   switch (etat_) {
@@ -136,10 +170,17 @@ void JeuPlateau::evenement(const noyau::Evenement& e) {
     case Etat::Deplacer:
       if (valider && duJoueur) confirmerPion();
       break;
+    case Etat::Reculer:
+      if (valider && duJoueur) confirmerRecul();
+      break;
   }
 }
 
 void JeuPlateau::actualiser(uint32_t) {
+  if (etat_ == Etat::Reculer) {  // joueur parti pendant son recul : sans confirmation
+    if (joueurActif() && !c_->reseau->connecte(joueurActif())) confirmerRecul();
+    return;
+  }
   if (etat_ != Etat::Lancer && etat_ != Etat::Deplacer) return;
   // Joueur du tour parti : il passe son tour (s'il reste quelqu'un de connecté)
   if (joueurDuTour() == 0 || c_->reseau->connecte(joueurDuTour())) return;
@@ -177,7 +218,7 @@ void JeuPlateau::dessiner() {
   }
 
   plateau::dessinerCarte(image_, carte_, ms);
-  const uint8_t j = joueurDuTour();
+  const uint8_t j = joueurActif();
   // Case de chaque joueur toujours visible ; celle du joueur qui doit lancer le dé respire
   for (int i = 0; i < nbParticipants_; i++) {
     uint16_t couleurs[noyau::Reseau::MAX_JOUEURS];
@@ -190,9 +231,9 @@ void JeuPlateau::dessiner() {
     }
     plateau::dessinerPions(image_, carte_.etape(positions_[i]), couleurs, n);
   }
-  // Bord à la couleur du joueur du tour : clignote tant qu'il n'a pas lancé le dé
+  // Bord à la couleur du joueur qui doit agir : clignote tant qu'il n'a pas lancé le dé
   if (etat_ != Etat::Lancer || plateau::clignoteAllume(ms)) plateau::dessinerBord(image_, couleurJoueur(j));
-  if (etat_ == Etat::Deplacer) {
+  if (etat_ == Etat::Deplacer || etat_ == Etat::Reculer) {
     // Case à atteindre : couleur du joueur / blanc (les cases annoncées clignotent en orange) ;
     // sans téléphone : blanc / noir
     const uint16_t repos = j ? BLANC : NOIR;

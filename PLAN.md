@@ -773,7 +773,7 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
       3 min, lave à 57 cases sur 65. On ne savait pas qui devait jouer ni quoi faire : bord de
       l'écran à la couleur du joueur, positions toujours visibles, dé aussi sur le bouton, son du
       dé plus fort. Ces retouches sont sur la carte, pas encore essayées en partie.
-    - Effet de la lave sur les pions (décidé le 2026-12-25, à coder) : le pion touché **recule**
+    - Effet de la lave sur les pions (décidé le 2026-12-25, codé, à essayer sur la table) : le pion touché **recule**
       jusqu'à la dernière case sans lave derrière lui (au pire, le départ). Écartés : retour au
       départ (parties trop longues), tour passé (on attend sans rien faire).
       - Touché = il s'arrête sur la lave après le dé, ou elle arrive sous lui à la fin du tour

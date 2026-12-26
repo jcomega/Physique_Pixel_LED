@@ -337,6 +337,7 @@ void Tuiles::vider() {
   for (int k = 0; k < NB_TUILES; k++) tuiles_[k].etape = LIBRE;
   peinture_.abandonner();
   nbEcrases_ = prochainEcrase_ = 0;
+  nbRuines_ = prochaineRuine_ = 0;
 }
 
 void Tuiles::nuit(bool nuit) {
@@ -502,9 +503,58 @@ void Tuiles::ecraser(float x, float y, TypeObjet type) {
   peindreEcrase(x, y, type);
 }
 
+// Maison écroulée : toit et façade remplacés par le sol, des gravats et des bouts de murs ; son ombre effacée.
+// Tout vient du sol et de la place du pixel : refaire ne change rien
+void Tuiles::peindreRuine(const Objet& o) {
+  const int32_t x0 = (int32_t)lroundf(o.x - o.demiL), x1 = (int32_t)lroundf(o.x + o.demiL);
+  const int32_t y0 = (int32_t)lroundf(o.y - o.demiH), y1 = (int32_t)lroundf(o.y + o.demiH);
+  const int ombre = longueurOmbre(o);
+  const uint32_t graine = monde_->graine();
+  auto vu = [this](uint16_t c) { return nuit_ ? enNuit(c) : c; };
+  const uint16_t pierre = rgb565(150, 142, 132), pierreSombre = rgb565(96, 90, 84), brique = rgb565(150, 88, 64),
+                 poutre = rgb565(74, 52, 36), mur = rgb565(188, 172, 144);
+  for (int32_t wy = y0; wy < y1 + ombre + 1; wy++)
+    for (int32_t wx = x0; wx < x1 + ombre + 1; wx++) {
+      const int32_t i = wx >= 0 ? wx / CASE : -((-wx + CASE - 1) / CASE);
+      const int32_t j = wy >= 0 ? wy / CASE : -((-wy + CASE - 1) / CASE);
+      Tuile* t = trouver(i, j);
+      if (!t || t->etape != PRETE) continue;
+      const int lx = (int)(wx - i * CASE), ly = (int)(wy - j * CASE);
+      uint16_t& p = t->pixels[ly * CASE + lx];
+      const uint16_t sol = couleurSol(graine, t->sols + (ly + 1) * COTE_SOL + 1, lx, wx, wy);
+      if (wx >= x1 || wy >= y1) {
+        if (p == vu(ombrer(sol))) p = vu(sol);
+        continue;
+      }
+      uint32_t h = (uint32_t)wx * 2654435761u ^ (uint32_t)wy * 2246822519u ^ graine;
+      h = (h ^ h >> 15) * 3266489917u;
+      h ^= h >> 13;
+      const bool bord = wx == x0 || wx == x1 - 1 || wy == y0 || wy == y1 - 1;
+      uint16_t c = sol;
+      if (bord && h % 3 == 0) c = mur;                        // restes de murs
+      else if ((wx - x0 == wy - y0 + 2) && h % 4) c = poutre;  // une poutre en travers
+      else if (h % 100 < 22) c = pierre;
+      else if (h % 100 < 38) c = pierreSombre;
+      else if (h % 100 < 48) c = brique;
+      p = vu(c);
+    }
+}
+
+void Tuiles::ruiner(const Objet& maison) {
+  ruines_[prochaineRuine_] = maison;
+  prochaineRuine_ = (prochaineRuine_ + 1) % MAX_RUINES;
+  if (nbRuines_ < MAX_RUINES) nbRuines_++;
+  peindreRuine(maison);
+}
+
 // Tuile qui vient d'être (re)peinte : ses cactus écrasés le restent
 void Tuiles::reprendreEcrases(const Tuile& t) {
   const float x0 = t.i * (float)CASE, y0 = t.j * (float)CASE;
+  for (int k = 0; k < nbRuines_; k++) {
+    const Objet& o = ruines_[k];
+    if (o.x + o.demiL + 10 >= x0 && o.x - o.demiL - 2 < x0 + CASE && o.y + o.demiH + 10 >= y0 && o.y - o.demiH - 2 < y0 + CASE)
+      peindreRuine(o);
+  }
   for (int k = 0; k < nbEcrases_; k++) {
     const float x = ecrasesX_[k], y = ecrasesY_[k];
     if (x + 8 >= x0 && x - 5 < x0 + CASE && y + 8 >= y0 && y - 5 < y0 + CASE) peindreEcrase(x, y, ecrasesType_[k]);

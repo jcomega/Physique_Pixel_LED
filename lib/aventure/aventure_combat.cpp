@@ -417,6 +417,7 @@ void Combat::blesser(Ennemi& e, int joueurVies) {
   evenements_ |= EVT_DETRUIT;
   exploser(e.tank.x, e.tank.y, TRACE_DETRUIT);
   exploser(e.tank.x - 4, e.tank.y + 3, TRACE_OBUS);
+  if (butin_) butin_->lacher(e.tank.x + 8, e.tank.y);  // à côté du cœur éventuel
   // La caisse volée, sinon parfois un cœur : plus souvent quand le joueur va mal
   if (e.voleur) poserCaisse(e.tank.x, e.tank.y, true);
   else if (hasard(100) < (joueurVies <= 2 ? 60u : 30u)) poserCoeur(e.tank.x, e.tank.y);
@@ -686,7 +687,10 @@ void Combat::actualiser(float dt, const Monde& monde, Decor& decor, const Lave& 
     o.age += dt;
     if (o.age > DUREE_VOL_S * (o.ennemi ? 1.3f : 1)) {
       o.actif = false;
-      if (o.mega) exploserMega(o.x, o.y, vies);
+      if (o.mega) {
+        exploserMega(o.x, o.y, vies);
+        decor.demolir(o.x, o.y, RAYON_MEGA);
+      }
     }
     const int pas = (int)ceilf(hypotf(o.vx, o.vy) * dt);  // 1 px au plus : ne traverse rien
     for (int p = 0; p < pas && o.actif; p++) {
@@ -696,6 +700,8 @@ void Combat::actualiser(float dt, const Monde& monde, Decor& decor, const Lave& 
         o.actif = false;
       } else if (decor.arreteObus(o.x, o.y, lave)) {
         o.actif = false;
+        // Une maison touchée deux fois par le joueur s'écroule
+        if (!o.ennemi && decor.toucherMaison(o.x, o.y, o.mega ? Decor::TIRS_MAISON : 1) == 2) exploser(o.x, o.y, TRACE_MINE);
         evenements_ |= EVT_IMPACT;
         if (!o.ennemi && decor.surBarriere(o.x, o.y)) coupsBarriere_ += o.mega ? 10 : 1;
       } else if (o.ennemi) {
@@ -712,8 +718,10 @@ void Combat::actualiser(float dt, const Monde& monde, Decor& decor, const Lave& 
           }
         if (o.actif && toucherPolice(o.x, o.y, TOUCHE_PX)) o.actif = false;
       }
-      if (!o.actif && o.mega) exploserMega(o.x, o.y, vies);
-      else if (!o.actif) exploser(o.x, o.y, TRACE_OBUS);
+      if (!o.actif && o.mega) {
+        exploserMega(o.x, o.y, vies);
+        decor.demolir(o.x, o.y, RAYON_MEGA);
+      } else if (!o.actif) exploser(o.x, o.y, TRACE_OBUS);
     }
   }
 
@@ -742,6 +750,7 @@ void Combat::actualiser(float dt, const Monde& monde, Decor& decor, const Lave& 
     if (!m.active) {
       evenements_ |= EVT_MINE;
       exploser(m.x, m.y, TRACE_MINE);
+      if (!m.ennemi) decor.demolir(m.x, m.y, TRACE_MINE);
     }
   }
   if (coup) evenements_ |= EVT_COUP;

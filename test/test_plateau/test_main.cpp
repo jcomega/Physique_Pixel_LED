@@ -115,6 +115,51 @@ void test_lave() {
   TEST_ASSERT_GREATER_THAN(GRAINES * 9 / 10, plafond);
 }
 
+// Jamais plus de LAVE_DE_SUITE cases de lave ou annoncées de suite sur le chemin : avec un dé à
+// 6 faces, on peut toujours passer
+void test_lave_franchissable() {
+  int pireSuite = 0;
+  for (uint32_t g = 0; g < GRAINES; g++) {
+    Carte c;
+    c.generer(g);
+    for (int t = 0; t < 40; t++) {
+      c.tourDeLave();
+      int suite = 0;
+      for (int k = 0; k < c.longueur(); k++) {
+        const bool prise = c.brulee(k) || c.annoncee(c.etape(k));
+        suite = prise ? suite + 1 : 0;
+        if (suite > pireSuite) pireSuite = suite;
+      }
+    }
+  }
+  TEST_ASSERT_EQUAL(3, pireSuite);  // la limite est atteinte, jamais dépassée
+}
+
+// Pion touché : il recule jusqu'à la dernière case sans lave ; ailleurs, il ne bouge pas
+void test_reculer() {
+  int recules = 0;
+  for (uint32_t g = 0; g < GRAINES; g++) {
+    Carte c;
+    c.generer(g);
+    for (int t = 0; t < 15; t++) c.tourDeLave();
+    TEST_ASSERT_EQUAL(0, c.reculer(0));
+    for (int k = 0; k < c.longueur(); k++) {
+      const bool lave = c.terrain(c.etape(k)) == Terrain::LAVE;
+      TEST_ASSERT_EQUAL(lave, c.brulee(k));
+      const int r = c.reculer(k);
+      if (!lave) {
+        TEST_ASSERT_EQUAL(k, r);
+        continue;
+      }
+      recules++;
+      TEST_ASSERT_TRUE(r >= 0 && r < k);
+      TEST_ASSERT_FALSE(c.terrain(c.etape(r)) == Terrain::LAVE);
+      for (int i = r + 1; i <= k; i++) TEST_ASSERT_TRUE(c.terrain(c.etape(i)) == Terrain::LAVE);
+    }
+  }
+  TEST_ASSERT_GREATER_THAN(GRAINES, recules);
+}
+
 // Dessin : 1 px noir au bord, tout le reste couvert par les cases
 void test_dessin() {
   static uint16_t image[COTE_IMAGE * COTE_IMAGE];
@@ -160,6 +205,8 @@ int main() {
   RUN_TEST(test_decor_et_graine);
   RUN_TEST(test_avancer);
   RUN_TEST(test_lave);
+  RUN_TEST(test_lave_franchissable);
+  RUN_TEST(test_reculer);
   RUN_TEST(test_dessin);
   RUN_TEST(test_dessin_pions);
   return UNITY_END();

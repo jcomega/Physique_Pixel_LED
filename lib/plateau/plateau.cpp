@@ -24,6 +24,13 @@ int Carte::avancer(int position, int pas) const {
   return p < 0 ? 0 : p > derniere() ? derniere() : p;
 }
 
+bool Carte::brulee(int position) const { return terrain(etape(position)) == Terrain::LAVE; }
+
+int Carte::reculer(int position) const {
+  while (position > 0 && brulee(position)) position--;  // le départ ne brûle jamais
+  return position;
+}
+
 // Chemin construit de la rangée 0 à la rangée 13, puis tourné au hasard : il alterne un trajet de
 // côté et une montée d'au moins 2 rangées, donc deux parties du chemin ne se touchent jamais
 void Carte::tracerChemin() {
@@ -102,9 +109,22 @@ void Carte::generer(uint32_t graine) {
   }
 }
 
+// La case i, prise par la lave, en laisserait-elle trop de suite sur le chemin ?
+bool Carte::couperaitLeChemin(int i) const {
+  int k = 0;
+  while (k < longueur_ && indice(chemin_[k]) != i) k++;
+  if (k == longueur_) return false;  // pas sur le chemin
+  auto prise = [&](int p) { return brulee(p) || annoncee(chemin_[p]); };
+  int suite = 1;
+  for (int p = k - 1; p >= 0 && prise(p); p--) suite++;
+  for (int p = k + 1; p < longueur_ && prise(p); p++) suite++;
+  return suite > LAVE_DE_SUITE;
+}
+
 bool Carte::annoncer(int i) {
   if (nbLave_ + nbAnnoncees_ >= LAVE_MAX || annonces_[i] || cases_[i] == Terrain::LAVE) return false;
   if (i == indice(chemin_[0]) || i == indice(chemin_[derniere()])) return false;
+  if (couperaitLeChemin(i)) return false;
   annonces_[i] = true;
   nbAnnoncees_++;
   return true;

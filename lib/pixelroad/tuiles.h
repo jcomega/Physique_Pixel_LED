@@ -113,6 +113,9 @@ class Tuiles {
   // (les MAX_ECRASES derniers ; vider() les oublie)
   void ecraser(float x, float y, TypeObjet type = TypeObjet::CACTUS);
   static constexpr int MAX_ECRASES = 192;
+  // Maison écroulée (AVENTURE) : toit, façade et ombre remplacés par le sol et des gravats ; gardé comme un cactus écrasé
+  void ruiner(const Objet& maison);
+  static constexpr int MAX_RUINES = 96;
 
   uint32_t nbFinies() const { return nbFinies_; }  // tuiles terminées depuis initialiser()
 
@@ -133,6 +136,7 @@ class Tuiles {
   void morceau(Tuile& t);              // une étape (quelques lignes de sol ou un morceau de peinture)
   void peindreEcrase(float x, float y, TypeObjet type);
   void reprendreEcrases(const Tuile& t);
+  void peindreRuine(const Objet& maison);
 
   const Monde* monde_ = nullptr;
   bool nuit_ = false;
@@ -146,6 +150,8 @@ class Tuiles {
   float ecrasesX_[MAX_ECRASES] = {}, ecrasesY_[MAX_ECRASES] = {};
   TypeObjet ecrasesType_[MAX_ECRASES] = {};
   int nbEcrases_ = 0, prochainEcrase_ = 0;
+  Objet ruines_[MAX_RUINES];
+  int nbRuines_ = 0, prochaineRuine_ = 0;
 };
 
 }  // namespace pixelroad

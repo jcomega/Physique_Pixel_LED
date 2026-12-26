@@ -44,7 +44,7 @@ class JeuAventure : public noyau::Jeu {
   bool pleinEcran() const override { return true; }
 
  private:
-  enum class Phase : uint8_t { Attente, Confirmer, Preparation, Course, Pause, Perdu, Gagne, Fini };
+  enum class Phase : uint8_t { Attente, Confirmer, Preparation, Course, Pause, Perdu, Gagne, Fini, Boutique };
   static constexpr uint8_t MAX_JOUEURS = noyau::Reseau::MAX_JOUEURS;
 
   void accueil();
@@ -95,6 +95,9 @@ class JeuAventure : public noyau::Jeu {
   bool essai_ = false;  // « ESSAI VOLCAN » (entraînement) : rien n'est écrit dans la mémoire
   bool lieuxGardes_ = false;  // ceux de ce monde sont déjà dans la mémoire
   void garderLieux();
+  void garderPieces();
+  bool boursePrise_ = false;  // les pièces de la mémoire sont dans la partie : on peut les réécrire
+  int piecesGardees_ = 0;
   aventure::Postes postes_;  // de contrôle, sur les grandes routes
   pixelroad::Tuiles tuiles_;
   pixelroad::Camera camera_;
@@ -115,6 +118,15 @@ class JeuAventure : public noyau::Jeu {
   aventure::Sauvegarde sauvegarde_;
   enum Choix : uint8_t { CONTINUER, NOUVELLE, ESSAI };
   uint8_t choix_ = CONTINUER;  // de l'accueil
+  // Boutique d'un magasin : le jeu est en pause
+  void ouvrirBoutique();
+  void evenementBoutique(const noyau::Evenement& e);
+  void dessinerBoutique();
+  uint8_t article_ = 0;  // NB_ARTICLES = sortir
+  const char* reponse_ = nullptr;
+  uint16_t couleurReponse_ = 0;
+  int ecart_ = 0;  // pièces en moins (ou en plus) au dernier achat, montrées à côté du compteur
+  uint32_t ouverte_ = 0;  // millis() : Valider ignoré juste après l'arrivée
   int region_ = -1, regionVue_ = -1;
   float depuisRegion_ = 0, nomRegion_ = 0;  // s
 

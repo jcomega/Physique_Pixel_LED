@@ -719,9 +719,7 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
         2 coups arrêtés par le bouclier. Équilibre jugé bon : ne plus y toucher. La remise sur la
         route n'a pas servi pendant ce match : à essayer.
       - Reste à faire, dans Pixel Road, sur une autre branche :
-        moins d'eau (demande de l'utilisateur ; même
-        réduction des lacs qu'ici, sans toucher aux arbres ni aux rivières, empreinte du test à
-        relever de nouveau). Voiture coincée
+        moins d'eau : abandonné le 2026-12-25 (décision de l'utilisateur). Voiture coincée
         entre deux voitures du trafic : corrigé le 2026-12-19 (demi-tour des voitures arrêtées 2 s
         par le joueur, dépannage qui retire celles à moins de 30 px ; à confirmer en jeu).
         Dépannage corrigé le 2026-12-19 : il gardait l'ancien angle de la voiture, qui repartait
@@ -775,7 +773,17 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
       3 min, lave à 57 cases sur 65. On ne savait pas qui devait jouer ni quoi faire : bord de
       l'écran à la couleur du joueur, positions toujours visibles, dé aussi sur le bouton, son du
       dé plus fort. Ces retouches sont sur la carte, pas encore essayées en partie.
-    - Reste à décider : l'effet de la lave sur un pion qu'elle recouvre.
+    - Effet de la lave sur les pions (décidé le 2026-12-25, codé, à essayer sur la table) : le pion touché **recule**
+      jusqu'à la dernière case sans lave derrière lui (au pire, le départ). Écartés : retour au
+      départ (parties trop longues), tour passé (on attend sans rien faire).
+      - Touché = il s'arrête sur la lave après le dé, ou elle arrive sous lui à la fin du tour
+        complet. Passer par-dessus ne fait rien.
+      - La case où reculer clignote à la couleur du joueur, son de brûlure (`brulure.wav`) ; il
+        déplace son pion puis Valider. Plusieurs pions touchés : l'un après l'autre. Joueur
+        déconnecté : recul sans confirmation.
+      - Reculer sur une case bonus ne fait pas relancer.
+      - Jamais plus de 3 cases de lave (annoncées comprises) de suite sur le chemin : on peut
+        toujours passer avec un dé à 6 faces.
 14. **LAVE RUSH** (règles décidées le 2026-12-20) : survie en tank dans le monde de Pixel Road,
     envahi par la lave.
     - Règles : chacun son tour dans le même monde, pas de limite de temps, 5 vies ; score = secondes
@@ -1043,7 +1051,7 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
       - F. Icône, sons, documentation. ✅ 2026-12-23. Icône : volcan, cristal et tank. Trois sons au volcan, choisis à
         l'écoute (tools/sons_volcan.py) : boule de feu (boule_feu.wav), chef détruit (chef_detruit.wav), monde sauvé
         (monde_sauve.wav, à la place des applaudissements). Essayés sur la table.
-    - **Pas prévu** : jouer à deux, personnages, magasins, plusieurs sauvegardes, énigmes du quiz.
+    - **Pas prévu** : jouer à deux, personnages, plusieurs sauvegardes, énigmes du quiz (magasins : ajoutés ensuite, voir plus bas).
     - **La forteresse** (demandée et plan validé le 2026-12-23) : remplace les deux murs de lave autour des six
       cristaux ; le volcan ne change pas.
       - Environ 240 px de côté ; 3 plans dessinés à l'avance, retournés selon le monde ; pierre à la couleur de la
@@ -1078,6 +1086,46 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
     - **Ponts sur l'eau** (demandé le 2026-12-23) : 18 px de large au moins (14 avant), d'abord dans AVENTURE, puis dans les
       trois autres jeux du même monde (Pixel Road, LAVE RUSH, Arène Combat ; essayés sur la table) ; 24 px
       essayés sur images, trop larges. ✅ validé par l'utilisateur le 2026-12-23.
+    - **Magasins, pièces et trésors** (règles validées le 2026-12-26) :
+      - Pièces : aucune sur les routes (demandé à l'essai), quelques-unes laissées par les tanks ennemis détruits, beaucoup dans les
+        trésors. Gardées d'une partie à l'autre (voir l'essai du 2026-12-26).
+      - Trésors : coffres dorés cachés loin des routes, ouverts en roulant dessus, différents des caisses surprises (qui
+        ne changent pas). Un trésor ouvert reste vide jusqu'à la fin de la partie.
+      - Après essai (2026-12-26) : moins de magasins et bien écartés (un bloc de 256 px sur deux, en damier : jamais à
+        moins de 170 px l'un de l'autre).
+      - Magasins : beaucoup de petites boutiques au bord des routes, plusieurs par région, jamais près des
+        forteresses ni du volcan. Multicolores, et reconnaissables au premier coup d'œil comme des magasins (demandé) : auvent rayé, vitrine, porte, enseigne.
+      - Modèle choisi le 2026-12-26 sur image : le n° 3, « grand magasin » (façade de 38 x 34 px, enseigne
+        MAGASIN, guirlande et auvent arc-en-ciel, deux vitrines ; couleurs des murs, du toit et de la porte différentes
+        d'un magasin à l'autre).
+      - Zone d'activation devant la porte, dessinée au sol comme le point de dépôt du château (demandé) : le
+        tank roule dessus, le jeu se met en pause et le magasin s'ouvre ; joystick ou flèches, puis Valider. Après
+        « Sortir », il faut quitter la zone puis y revenir pour rouvrir.
+      - À vendre (prix de départ, à régler en jouant) : un cœur 5 (rend une vie perdue, sans dépasser le maximum), obus
+        et mines 3, méga-obus 8, bouclier 8. Les améliorations pour toujours restent réservées aux cristaux.
+      - Bouclier : cercle bleu autour du tank, un seul à la fois, sans limite de temps ; il arrête un coup (police, obus
+        ou mine) puis éclate. Il ne protège pas de la lave.
+      - Les magasins rendent le jeu plus facile : difficulté à revalider sur la table.
+      - Étapes proposées (essai et accord après chacune) : 1. les boutiques (dessin validé sur une image, puis places
+        dans le monde) ; 2. pièces et trésors ; 3. les achats, dont le bouclier ; 4. sauvegarde et réglage des prix.
+      - Étape 1 codée le 2026-12-26 (aventure_magasins.h) : un magasin au plus par bloc de 256 px, au-dessus d'une route
+        ou à côté d'une route qui monte, à 150 px au moins de la base, 250 px des cristaux ou du volcan et 60 px des
+        postes. Comme le château, la façade recouvre arbres et rochers, pas les maisons. Cherchés par petits bouts autour
+        du joueur, rien à sauvegarder. La façade arrête les tanks et les obus. Premier essai sur la table : magasin
+        trouvé et aimé, mais bien trop rares ; densifiés ensuite (environ 12 à moins de 600 px de la base, contre 5).
+    - **Maisons en ruines** (demandé le 2026-12-26, codé, à essayer sur la table) : deux obus du joueur font tomber une
+      maison, une ferme ou un immeuble ; un méga-obus ou une mine, d'un coup. Gravats sur lesquels tanks et obus passent.
+      Pas les magasins, la base ni les forteresses. Pas sauvegardé : tout est debout dans un nouveau monde.
+    - **Pièces et coffres** (étape 2, codée le 2026-12-26, à essayer sur la table) : aucune pièce sur les routes,
+      une par tank détruit, coffres de 8 pièces à plus de 30 px des routes ; compteur sous les cristaux. Pas encore
+      sauvegardées (étape 4).
+    - **Achats** (plan validé le 2026-12-26) : avec une **boîte mystère à 4 pièces** en plus des articles ci-dessus.
+    - **Boutique** (étape 3, codée le 2026-12-26, à essayer sur la table) : elle s'ouvre en roulant sur la zone devant la
+      porte, le jeu en pause ; flèches pour choisir une icône, prix dessous, Valider pour acheter ; SORTIR ou BOOT pour
+      repartir. La boîte mystère donne cœur, recharge, méga-obus, bouclier ou 2 à 8 pièces.
+    - **Essai du 2026-12-26, demandé et codé :** les pièces restent d'une partie à l'autre (NVS « aventure », clé
+      pieces, écrite en quittant la boutique, à la défaite, au cristal et en quittant le jeu ; pas en ESSAI VOLCAN) ;
+      un obus du joueur qui traverse un arbre le couche.
 
 ### Configuration de l'écran (décidée le 2026-12-06)
 

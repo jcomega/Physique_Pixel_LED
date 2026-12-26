@@ -237,8 +237,8 @@ le minimum et le maximum de la seconde pour chaque commande (joysticks centrés 
 Ne pas ouvrir le port de la télécommande pendant l'essai : cela la redémarre ou arrête son programme.
 
 **Montage de l'écran :** le panneau 1 (relié à la carte) est **en bas**, le panneau 2 est
-**au-dessus, retourné à 180°** (nappe OUT du 1 vers IN du 2). Dans le code :
-`VirtualMatrixPanel_T<CHAIN_BOTTOM_RIGHT_UP>` avec 2 rangées × 1 colonne de 128 × 64,
+**au-dessus, dans le même sens** (nappe OUT du 1 vers IN du 2). Dans le code :
+`VirtualMatrixPanel_T<CHAIN_BOTTOM_RIGHT_UP_ZZ>` avec 2 rangées × 1 colonne de 128 × 64,
 pilote `FM6126A`, `clkphase = false`.
 
 ### Tests unitaires

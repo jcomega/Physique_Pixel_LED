@@ -40,7 +40,7 @@ constexpr uint32_t PERIODE_SD_MS = 2000;
 const char* const FICHIER_SD = "/wifi.txt";
 
 // ----- Écran (configuration validée dans diag_ecran_128) -----
-using Ecran = VirtualMatrixPanel_T<CHAIN_BOTTOM_RIGHT_UP>;
+using Ecran = VirtualMatrixPanel_T<CHAIN_BOTTOM_RIGHT_UP_ZZ>;
 MatrixPanel_I2S_DMA* dma = nullptr;
 Ecran* ecran = nullptr;
 

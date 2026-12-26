@@ -39,7 +39,7 @@ constexpr int64_t DUREE_FLUX_US = 10 * 1000000LL;  // 10 s par rythme
 constexpr float MO = 1024.0f * 1024.0f;
 
 // ----- Écran (configuration de diag_wifi : couleur 6 bits pour laisser de la place au Wi-Fi) -----
-using Ecran = VirtualMatrixPanel_T<CHAIN_BOTTOM_RIGHT_UP>;
+using Ecran = VirtualMatrixPanel_T<CHAIN_BOTTOM_RIGHT_UP_ZZ>;
 MatrixPanel_I2S_DMA* dma = nullptr;
 Ecran* ecran = nullptr;
 uint16_t BLANC, VERT, JAUNE, ROUGE, CYAN;

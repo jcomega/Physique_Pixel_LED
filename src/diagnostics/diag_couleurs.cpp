@@ -25,7 +25,7 @@ constexpr uint16_t RANGEES = 2;
 constexpr uint16_t COLONNES = 1;
 constexpr uint8_t LUMINOSITE = 200;
 
-using Ecran = VirtualMatrixPanel_T<CHAIN_BOTTOM_RIGHT_UP>;
+using Ecran = VirtualMatrixPanel_T<CHAIN_BOTTOM_RIGHT_UP_ZZ>;
 MatrixPanel_I2S_DMA* dma = nullptr;
 Ecran* ecran = nullptr;
 Preferences preferences;

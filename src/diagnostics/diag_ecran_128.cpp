@@ -1,6 +1,6 @@
 // Diagnostic de l'écran complet 128x128 : 2 panneaux 128x64 (1/32 scan) chaînés.
 // Montage : panneau 1 (relié à la carte) en BAS, panneau 2 au-dessus,
-// retourné à 180° (serpentin) -> CHAIN_BOTTOM_RIGHT_UP (validé).
+// dans le même sens (retourné à 180° jusqu'au 2026-12-26) -> CHAIN_BOTTOM_RIGHT_UP_ZZ.
 // Mire fixe + plein de balles qui rebondissent sur les bords (double tampon,
 // images par seconde affichées sur le port série).
 // Test de la carte microSD PENDANT l'affichage : montée avant l'écran (méthode des
@@ -35,15 +35,15 @@ using Ecran = VirtualMatrixPanel_T<CHAIN_RUNTIME>;  // chaînage modifiable à l
 MatrixPanel_I2S_DMA* dma = nullptr;
 Ecran* ecran = nullptr;
 
-// Types de chaînage essayés avec BOOT (le premier = celui validé)
+// Types de chaînage essayés avec BOOT (le premier = celui du montage)
 struct Chainage {
   PANEL_CHAIN_TYPE type;
   const char* nom;
 };
 const Chainage CHAINAGES[] = {
-    {CHAIN_BOTTOM_RIGHT_UP, "BOTTOM_RIGHT_UP"},       {CHAIN_BOTTOM_LEFT_UP, "BOTTOM_LEFT_UP"},
+    {CHAIN_BOTTOM_RIGHT_UP_ZZ, "BOTTOM_RIGHT_UP_ZZ"}, {CHAIN_BOTTOM_LEFT_UP, "BOTTOM_LEFT_UP"},
     {CHAIN_TOP_RIGHT_DOWN, "TOP_RIGHT_DOWN"},         {CHAIN_TOP_LEFT_DOWN, "TOP_LEFT_DOWN"},
-    {CHAIN_BOTTOM_RIGHT_UP_ZZ, "BOTTOM_RIGHT_UP_ZZ"}, {CHAIN_TOP_LEFT_DOWN_ZZ, "TOP_LEFT_DOWN_ZZ"},
+    {CHAIN_BOTTOM_RIGHT_UP, "BOTTOM_RIGHT_UP"},       {CHAIN_TOP_LEFT_DOWN_ZZ, "TOP_LEFT_DOWN_ZZ"},
 };
 constexpr int NB_CHAINAGES = sizeof(CHAINAGES) / sizeof(CHAINAGES[0]);
 int chainage = 0;

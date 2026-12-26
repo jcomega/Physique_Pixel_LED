@@ -15,8 +15,8 @@ Animations pilotées par accéléromètre, boutons, micros.
 - Audio I2S : MCLK 12, BCLK 43, WS 38, DIN 39 (micros), DOUT 21 (HP), ampli PA = GPIO 11
 - Bouton BOOT = GPIO 0. Broches libres sur le connecteur d'extension : IO45, IO46 (strapping, prudence)
 - Toutes les broches sont dans include/board_pins.h : toujours utiliser ces #define
-- Écran : panneau 1 (relié à la carte) en bas, panneau 2 au-dessus retourné à 180°
-  → VirtualMatrixPanel_T<CHAIN_BOTTOM_RIGHT_UP>, 2 rangées x 1 colonne, driver FM6126A
+- Écran : panneau 1 (relié à la carte) en bas, panneau 2 au-dessus, dans le même sens (retourné à 180° jusqu'au 2026-12-26)
+  → VirtualMatrixPanel_T<CHAIN_BOTTOM_RIGHT_UP_ZZ>, 2 rangées x 1 colonne, driver FM6126A
 - Alim Mean Well LRS-100-5 (5V 20A) : panneaux alimentés en direct, luminosité limitée en logiciel
 - GPIO 33-37 réservés (mémoire octale) : ne jamais les utiliser
 - La carte TF fonctionne pendant l'affichage DMA (validé 2026-12-06, ~67 images/s, accès SD ≈ 20 ms) à condition de la monter

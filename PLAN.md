@@ -1127,7 +1127,18 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
     - **Essai du 2026-12-26, demandé et codé :** les pièces restent d'une partie à l'autre (NVS « aventure », clé
       pieces, écrite en quittant la boutique, à la défaite, au cristal et en quittant le jeu ; pas en ESSAI VOLCAN) ;
       un obus du joueur qui traverse un arbre le couche (arbres abattus validés sur la table).
-    - **À faire** (noté le 2026-12-26) : augmenter la chance de tomber sur des gros coffres.
+    - **Coffres et argent** (décidé le 2026-12-28, après les essais) : assez de coffres, fréquence inchangée ; l'argent venait
+      trop vite : 5 pièces par coffre au lieu de 8, prix inchangés. À essayer sur la table.
+    - **Ennemis variés** (demandés le 2026-12-28, codés et testés en native, à essayer sur la table) : dans tous les biomes,
+      un genre de plus à chaque cristal gagné (aucun avant le premier), un seul de chaque à la fois, environ 6 arrivées
+      sur 10 ; nom affiché la première fois qu'on le voit. Le tank violet reste partout ; embuscades, gardiens et postes
+      ne changent pas.
+      - 1 cristal, **éclaireur** (petit, jaune) : 1 obus, rapide, tourne autour du joueur et tire peu.
+      - 2 cristaux, **blindé** (gros, gris foncé, plaque bleu clair à l'avant) : lent ; les obus ricochent sur l'avant
+        (50° de chaque côté) ; 2 obus de côté ou de dos ; mine ou méga-obus : d'un coup ; 2 pièces.
+      - 3 cristaux, **kamikaze** (rouge clignotant) : 1 obus, fonce et explose à 16 px : une vie, et les ennemis proches.
+      - 4 cristaux, **tireur** (vert foncé) : 2 obus, reste loin ; un trait rouge suit le joueur 0,7 s, se fige 0,4 s,
+        puis l'obus part, deux fois plus vite que les autres.
 
 ### Configuration de l'écran (décidée le 2026-12-06)
 

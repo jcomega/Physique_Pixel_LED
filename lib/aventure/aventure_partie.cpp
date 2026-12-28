@@ -646,6 +646,7 @@ void Partie::actualiser(float dt, const Commande& commande) {
     combat_.embuscade();
     evenements_ |= EVT_EMBUSCADE;
   }
+  combat_.varier(nbCristaux(gagnes_));
   combat_.actualiser(dt, *monde_, decor_, lave_, tank_, vies_, ennemis, 0, paix || depuisCoup_ < INTOUCHABLE_S);
   if (pontLeve_ && combat_.nbTours() == 0) {
     pontLeve_ = false;

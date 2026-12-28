@@ -9,7 +9,7 @@
 
 namespace aventure {
 
-constexpr int PIECES_COFFRE = 8;
+constexpr int PIECES_COFFRE = 5;
 constexpr float RAYON_BUTIN = 10;     // px : le tank le prend
 constexpr float COFFRE_LOIN_ROUTE = 30;
 

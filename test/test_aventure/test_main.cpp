@@ -1972,6 +1972,150 @@ void test_chef() {
   TEST_ASSERT_EQUAL(0, combat.nbGardiens());
 }
 
+// ---------- Ennemis variés ----------
+namespace {
+Combat varie;
+Lave laveVide;
+Decor decorVarie;
+pixelroad::Voiture joueurVarie;
+// Un terrain dégagé (monde 7919), le joueur au départ, tourné vers la droite
+void preparerVarie() {
+  float x, y;
+  TEST_ASSERT_TRUE(placeDegagee(x, y));
+  laveVide.commencer(1, x, y);
+  decorVarie.commencer(monde, x, y);
+  joueurVarie = pixelroad::Voiture();
+  joueurVarie.x = x;
+  joueurVarie.y = y;
+  joueurVarie.angle = 1.5707963f;
+  varie.commencer(1);
+}
+uint16_t avancerVarie(float s, bool intouchable = false) {
+  uint16_t evt = 0;
+  for (float t = 0; t < s; t += DT) {
+    varie.actualiser(DT, monde, decorVarie, laveVide, joueurVarie, 5, 0, 0, intouchable);
+    evt |= varie.evenements();
+  }
+  return evt;
+}
+}  // namespace
+
+// L'avant du blindé arrête les obus ; par derrière il en faut deux, une mine le détruit même de face
+void test_blinde() {
+  preparerVarie();
+  varie.ajouterEnnemi(joueurVarie.x + 40, joueurVarie.y, -1.5707963f, Genre::BLINDE);  // face au joueur
+  TEST_ASSERT_TRUE(varie.tirer(joueurVarie));
+  uint16_t evt = avancerVarie(0.5f, true);
+  TEST_ASSERT_TRUE(evt & EVT_RICOCHET);
+  TEST_ASSERT_FALSE(evt & EVT_TOUCHE);
+  TEST_ASSERT_EQUAL(2, varie.ennemi(0).vies);
+  preparerVarie();
+  static Butin butin;
+  Tas tas[8];
+  butin.commencer(monde, 1e5f, 1e5f, nullptr, 0);
+  varie.recolter(&butin);
+  varie.ajouterEnnemi(joueurVarie.x + 30, joueurVarie.y, 1.5707963f, Genre::BLINDE);  // de dos
+  for (int n = 0; n < 2; n++) {
+    TEST_ASSERT_TRUE(varie.tirer(joueurVarie));
+    evt = avancerVarie(0.6f, true);
+    TEST_ASSERT_FALSE(evt & EVT_RICOCHET);
+  }
+  TEST_ASSERT_TRUE(evt & EVT_DETRUIT);
+  TEST_ASSERT_EQUAL(2, butin.proches(joueurVarie.x + 30, joueurVarie.y, 30, tas, 8));
+  // On peut le contourner : il tourne moins vite que le joueur autour de lui
+  preparerVarie();
+  varie.ajouterEnnemi(joueurVarie.x + 36, joueurVarie.y, -1.5707963f, Genre::BLINDE);
+  const float ex = joueurVarie.x + 36, ey = joueurVarie.y;
+  float a = -1.5707963f;
+  for (float t = 0; t < 3; t += DT) {
+    a += 45.0f / 36 * DT;
+    joueurVarie.x = ex + 36 * sinf(a);
+    joueurVarie.y = ey - 36 * cosf(a);
+    avancerVarie(DT, true);
+  }
+  const pixelroad::Voiture& b = varie.ennemi(0).tank;
+  TEST_ASSERT_GREATER_THAN(50, (int)(57.3f * fabsf(remainderf(atan2f(joueurVarie.x - b.x, b.y - joueurVarie.y) - b.angle, 6.2831853f))));
+}
+
+// Il fonce et explose au contact : un coup pour le joueur, et l'ennemi d'à côté est détruit ; détruit de loin, rien
+void test_kamikaze() {
+  preparerVarie();
+  varie.ajouterEnnemi(joueurVarie.x + 45, joueurVarie.y, -1.5707963f, Genre::KAMIKAZE);
+  uint16_t evt = avancerVarie(3);
+  TEST_ASSERT_TRUE(evt & EVT_COUP);
+  TEST_ASSERT_FALSE(evt & EVT_TIR_ENNEMI);
+  TEST_ASSERT_EQUAL(0, varie.nbEnnemis());
+  preparerVarie();
+  varie.ajouterEnnemi(joueurVarie.x + 40, joueurVarie.y, -1.5707963f, Genre::KAMIKAZE);
+  varie.ajouterEnnemi(joueurVarie.x + 50, joueurVarie.y, 1.5707963f);
+  TEST_ASSERT_TRUE(varie.tirer(joueurVarie));
+  evt = avancerVarie(0.4f);
+  TEST_ASSERT_FALSE(evt & EVT_COUP);
+  TEST_ASSERT_EQUAL(2, varie.detruits());
+}
+
+// Le trait annonce le tir : immobile, le joueur est touché ; s'il bouge pendant que le trait est figé, non
+void test_tireur() {
+  for (int bouge = 0; bouge < 2; bouge++) {
+    preparerVarie();
+    varie.ajouterEnnemi(joueurVarie.x + 50, joueurVarie.y, -1.5707963f, Genre::TIREUR);
+    float trait = 0;
+    uint16_t evt = 0;
+    for (float t = 0; t < 8 && !(evt & EVT_TIR_ENNEMI); t += DT) {
+      evt |= avancerVarie(DT / 2);
+      const float visee = varie.ennemi(0).visee;
+      trait += visee > 0 ? DT : 0;
+      if (bouge && visee > 0 && visee < VISEE_FIGEE_S) joueurVarie.y += 45 * DT;
+    }
+    TEST_ASSERT_TRUE(evt & EVT_TIR_ENNEMI);
+    TEST_ASSERT_FLOAT_WITHIN(0.1f, VISEE_S, trait);
+    evt = avancerVarie(0.6f);
+    TEST_ASSERT_EQUAL(!bouge, (evt & EVT_COUP) != 0);
+  }
+}
+
+// Il tourne autour du joueur sans s'arrêter ni le percuter, et tire
+void test_eclaireur() {
+  preparerVarie();
+  varie.ajouterEnnemi(joueurVarie.x + 40, joueurVarie.y, 0, Genre::ECLAIREUR);
+  float tour = 0, avant = 1.5707963f;
+  uint16_t evt = 0;
+  for (float t = 0; t < 12; t += DT) {
+    evt |= avancerVarie(DT / 2, true);
+    const pixelroad::Voiture& e = varie.ennemi(0).tank;
+    const float a = atan2f(e.x - joueurVarie.x, joueurVarie.y - e.y);
+    tour += fabsf(remainderf(a - avant, 6.2831853f));
+    avant = a;
+    TEST_ASSERT_TRUE(hypotf(e.x - joueurVarie.x, e.y - joueurVarie.y) > 12);
+  }
+  TEST_ASSERT_TRUE(evt & EVT_TIR_ENNEMI);
+  TEST_ASSERT_GREATER_THAN(3, (int)tour);  // rad
+}
+
+// Aucun nouveau genre sans cristal, un de plus à chaque cristal, un seul de chaque à la fois
+void test_genres_selon_les_cristaux() {
+  for (int niveau = 0; niveau <= 6; niveau++) {
+    int vus = 0;
+    preparerVarie();
+    for (int g = 0; g < 80; g++) {  // 80 débuts de partie : la première arrivée ; un sur dix continue 20 s
+      varie.commencer(g + 1);
+      varie.varier(niveau);
+      for (int k = 0; k < (g % 10 ? 10 : 1000); k++) {
+        varie.actualiser(DT, monde, decorVarie, laveVide, joueurVarie, 5, 3, 0, true);
+        int nb[NB_GENRES] = {};
+        for (int n = 0; n < MAX_ENNEMIS; n++)
+          if (varie.ennemi(n).actif) {
+            vus |= 1 << (int)varie.ennemi(n).genre;
+            nb[(int)varie.ennemi(n).genre]++;
+          }
+        for (int genre = 1; genre < NB_GENRES; genre++) TEST_ASSERT_LESS_OR_EQUAL(1, nb[genre]);
+      }
+    }
+    const int attendus = niveau < NB_GENRES ? niveau + 1 : NB_GENRES;
+    TEST_ASSERT_EQUAL((1 << attendus) - 1, vus);
+  }
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_lieu_du_cristal);
@@ -2028,5 +2172,10 @@ int main() {
   RUN_TEST(test_caisse_seulement_si_manque);
   RUN_TEST(test_volcan);
   RUN_TEST(test_chef);
+  RUN_TEST(test_blinde);
+  RUN_TEST(test_kamikaze);
+  RUN_TEST(test_tireur);
+  RUN_TEST(test_eclaireur);
+  RUN_TEST(test_genres_selon_les_cristaux);
   return UNITY_END();
 }

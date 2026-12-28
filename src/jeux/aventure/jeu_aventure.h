@@ -128,6 +128,7 @@ class JeuAventure : public noyau::Jeu {
   int ecart_ = 0;  // pièces en moins (ou en plus) au dernier achat, montrées à côté du compteur
   uint32_t ouverte_ = 0;  // millis() : Valider ignoré juste après l'arrivée
   int region_ = -1, regionVue_ = -1;
+  uint8_t genresVus_ = 1;  // un bit par aventure::Genre déjà annoncé (pas le tank ordinaire)
   float depuisRegion_ = 0, nomRegion_ = 0;  // s
 
   Phase phase_ = Phase::Attente;

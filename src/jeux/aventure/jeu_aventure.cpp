@@ -579,7 +579,8 @@ void JeuAventure::sonsDuCombat(uint16_t evt, bool effetPris) {
     else if (evt & EVT_MINE) jouerSon(sonMine_, VOIX_EFFET, 1.0f);
     else if (evt & (EVT_COUP | EVT_TOUCHE)) jouerSon(sonImpact_, VOIX_EFFET, evt & EVT_COUP ? 1.0f : 0.8f);
     else if (siffle) {
-    } else if (evt & EVT_IMPACT) jouerSon(sonMur_, VOIX_EFFET, 0.5f);
+    } else if (evt & EVT_RICOCHET) jouerSon(sonMur_, VOIX_EFFET, 1.0f);
+    else if (evt & EVT_IMPACT) jouerSon(sonMur_, VOIX_EFFET, 0.5f);
     else if (evt & EVT_TIR_ENNEMI) jouerSon(sonTirEnnemi_, VOIX_EFFET, 0.5f);
   }
   if (evt & EVT_COEUR) jouerSon(sonCoeur_, VOIX_ARME, 0.8f);
@@ -677,6 +678,15 @@ void JeuAventure::actualiser(uint32_t dtMs) {
       if (partie_.auVolcan() && (partie_.combat().evenements() & aventure::EVT_CHEF)) {
         annonces_.ajouter(v.x, v.y - 12, "CHEF DETRUIT !", ORANGE);
         noyau::journal.printf("[aventure] %.1f s : chef detruit, %d vie(s)\n", partie_.duree(), partie_.vies());
+      }
+      for (int k = 0; k < aventure::MAX_ENNEMIS; k++) {  // nouveau genre d'ennemi : son nom, la première fois à l'écran
+        const aventure::Ennemi& e = partie_.combat().ennemi(k);
+        if (!e.actif || genresVus_ >> (int)e.genre & 1 || fabsf(e.tank.x - v.x) > 56 || fabsf(e.tank.y - v.y) > 50) continue;
+        genresVus_ |= 1 << (int)e.genre;
+        char t[16];
+        snprintf(t, sizeof(t), "%s !", aventure::nomGenre(e.genre));
+        annonces_.ajouter(e.tank.x, e.tank.y - 12, t, ORANGE);
+        noyau::journal.printf("[aventure] %.1f s : premier %s\n", partie_.duree(), aventure::nomGenre(e.genre));
       }
       if (evt & aventure::EVT_CRATERE_FERME) annonces_.ajouter(v.x, v.y - 12, "DETRUIS LE CHEF !", ORANGE);
       if (evt & aventure::EVT_RENFORT) {

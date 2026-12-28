@@ -322,7 +322,8 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   murs de lave du volcan, forteresse des cristaux), forteresse.h (3 plans dessinés de 31 x 31 cases de 8 px, tournés, deux
   régions chacun, couleurs de la région ; douves de lave, 2 tours au plus (3 obus chacune), pont-levis levé tant qu'une tour
   tient ; à la prise du cristal, renforts et lave dans la cour, jamais dans Parcours::couloir : on peut toujours sortir ;
-  jamais d'eau devant le pont ; image gardée dans l'arène ; la NVS ne garde que le plan et le sens), combat.h (ennemis, gardiens, sentinelles, embuscades, caisses), postes.h (barrières sur les routes),
+  jamais d'eau devant le pont ; image gardée dans l'arène ; la NVS ne garde que le plan et le sens), combat.h (ennemis, gardiens, sentinelles, embuscades, caisses ; Genre = éclaireur, blindé, kamikaze, tireur, un de plus
+  par cristal gagné, valeurs dans REGLAGES de aventure_combat.cpp), postes.h (barrières sur les routes),
   base.h (château), quete.h (améliorations, sauvegarde), gardes.h (lieux et postes gardés en NVS pour une reprise rapide ;
   augmenter VERSION_LIEUX si le monde ou les lieux changent), jour.h (jour / nuit), lave.h, decor.h (cactus, buissons et
   arbres écrasés), chenilles.h. Monde en grandes régions : Monde::initialiser(graine, false, true), AVENTURE seulement.

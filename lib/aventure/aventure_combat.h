@@ -46,6 +46,18 @@ constexpr int VIES_CHEF = 8;            // le gros tank qui garde le cratère : 
 constexpr float RAYON_CHEF_EN_PLUS = 3;  // px : plus gros à toucher
 constexpr float ECART_TIRS_CHEF = 0.3f;  // rad : il tire trois obus en éventail
 constexpr float VITESSE_CHEF = 0.7f;     // part de celle des autres
+// Ennemis variés, dans tous les biomes : un genre de plus à chaque cristal gagné, un seul de chaque à la fois
+//   Éclaireur : rapide, tourne autour du joueur, tire peu. Blindé : lent, l'avant arrête les obus (pas les mines ni les
+//   méga-obus). Kamikaze : fonce sur le joueur et explose, en blessant aussi les ennemis proches. Tireur : reste loin,
+//   un trait annonce son tir rapide.
+enum class Genre : uint8_t { TANK, ECLAIREUR, BLINDE, KAMIKAZE, TIREUR };
+constexpr int NB_GENRES = 5;
+const char* nomGenre(Genre g);            // sans accent, pour l'écran
+constexpr uint32_t CHANCE_GENRE = 60;     // % des arrivées, dès qu'un genre est possible
+constexpr float RAYON_BLINDE_EN_PLUS = 2;  // px : plus gros à toucher
+constexpr float RAYON_KAMIKAZE = 16;      // px : son explosion
+constexpr float VISEE_S = 1.1f, VISEE_FIGEE_S = 0.4f;  // tireur : durée du trait, dont la fin sans suivre le joueur
+constexpr float VITESSE_OBUS_TIREUR = 170;             // px/s
 constexpr uint32_t CHANCE_CHASSEUR = 40;  // % des ennemis
 constexpr int TANKS_EMBUSCADE = 3, VIES_EMBUSCADE = 1;  // arrivent ensemble, détruits d'un seul obus
 constexpr int MINES_PONTS = 4;  // posées près des ponts (miner()), en même temps
@@ -69,7 +81,8 @@ enum EvenementCombat : uint16_t {
   EVT_TIR_ENNEMI = 1, EVT_IMPACT = 2, EVT_TOUCHE = 4, EVT_DETRUIT = 8, EVT_MINE = 16, EVT_COUP = 32, EVT_COEUR = 64,
   EVT_CAISSE = 128, EVT_MEGA = 256, EVT_RAFALE = 512,  // un coup de mitraillette
   EVT_CHEF = 1024,   // le gros tank chef est détruit
-  EVT_TOUR = 2048    // une tour est détruite
+  EVT_TOUR = 2048,   // une tour est détruite
+  EVT_RICOCHET = 4096  // obus arrêté par l'avant d'un blindé
 };
 
 // Forcer un arbre freine un tank, joueur ou ennemi
@@ -90,6 +103,9 @@ struct Ennemi {
   bool alerte = false;         // gardien qui a repéré le joueur
   bool sentinelle = false, fixe = false;  // d'un poste ; fixe : à son poste
   bool chef = false;           // le gros tank du volcan (un gardien)
+  Genre genre = Genre::TANK;
+  bool horaire = false;        // éclaireur : son sens autour du joueur
+  float visee = 0, portee = 0;  // tireur : s avant son tir (0 : ne vise pas), longueur du trait
   uint8_t numero = 0;          // du gardien, dans son parcours
   uint8_t versRonde = 0;       // prochain bout de sa ronde
   float rx[2] = {}, ry[2] = {};
@@ -130,6 +146,7 @@ class Combat {
   }
   const Limites& limites() const { return limites_; }
   bool chefVivant() const;
+  void varier(int niveau) { niveau_ = niveau < NB_GENRES ? niveau : NB_GENRES - 1; }  // genres possibles (0 : aucun)
   int nbGardiens() const;
   int nbArrives() const { return nbEnnemis() - nbGardiens() - sentinelle(); }  // ni gardiens ni sentinelle à son poste
   bool manque() const { return obus_ < limites_.obus || mines_ < limites_.mines; }
@@ -198,7 +215,7 @@ class Combat {
       }
   }
 
-  void ajouterEnnemi(float x, float y, float angle);  // tests
+  void ajouterEnnemi(float x, float y, float angle, Genre genre = Genre::TANK);  // tests
   void poserCoeur(float x, float y);
   void poserCaisse(float x, float y, bool doree = false);
   void ouvrir(Contenu c, int vies);  // donne le contenu (adapté s'il ne sert à rien), vies du joueur
@@ -216,6 +233,7 @@ class Combat {
     float x, y, age;
     bool active;
     uint8_t trace;  // rayon de la trace à laisser au sol (0 : déjà faite)
+    bool etincelle;  // ricochet
   };
   struct Objet {
     float x, y, age;
@@ -231,6 +249,8 @@ class Combat {
   uint32_t hasard(uint32_t n);
   bool lancer(const pixelroad::Voiture& tank, float vitesse, bool ennemi, bool mega = false);
   void exploser(float x, float y, int rayonTrace);
+  void ricocher(float x, float y);
+  void souffler(float x, float y, int joueurVies);  // explosion d'un kamikaze
   void exploserMega(float x, float y, int joueurVies);
   void blesser(Ennemi& e, int joueurVies);
   int apparaitre(const pixelroad::Monde& monde, Decor& decor, const Lave& lave, const pixelroad::Voiture& j);
@@ -258,6 +278,9 @@ class Combat {
   int obus_ = OBUS_MAX, mines_ = MINES_MAX, detruits_ = 0, minesEnnemies_ = 0, vols_ = 0;
   float recharge_ = 0, rechargeMine_ = 0, retourObus_ = 0, retourMine_ = 0;
   float avantEnnemi_ = 0, finEmbuscade_ = 0;
+  int niveau_ = 0;                       // varier()
+  float xJoueur_ = 0, yJoueur_ = 0;
+  bool souffle_ = false;                 // un kamikaze a explosé tout près du joueur
   int embuscade_ = 0;  // tanks encore attendus
   float xPaix_ = 0, yPaix_ = 0, rPaix_ = 0;
   float xZone_ = 0, yZone_ = 0, rZone_ = 0;

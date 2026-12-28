@@ -84,8 +84,12 @@ void Partie::viserVolcan(const Lieu& volcan, bool versCratere) {
   choisirLieu();
 }
 
-void Partie::entrerCratere(const Cratere& cratere) {
+void Partie::entrerCratere(Cratere& cratere) {
   cratere_ = &cratere;
+  cratere.relever();
+  boss_.commencer();
+  for (auto& c : coffresBoss_) c = {};
+  coffrePris_ = 0;
   volcan_ = volcanEteint_ = grotte_ = surSeuil_ = false;
   lieux_ = nullptr;
   nb_ = 0;
@@ -104,10 +108,11 @@ void Partie::entrerCratere(const Cratere& cratere) {
   postes_ = nullptr;
   decor_.forteresse(nullptr);
   decor_.sansMontagne();
-  decor_.cratere(&cratere);
+  decor_.cratere(&cratere, &boss_);
   lave_.remplir(CENTRE_CRATERE, CENTRE_CRATERE, CASES_CRATERE, [&](int i, int j) { return cratere.lave(i, j); });
   combat_.commencer(graine_ + retours_);
   combat_.limites(ameliorations_.limites);
+  combat_.affronter(&boss_);
   police_.commencer(*monde_);
   region_ = Region::DESERT;
   tank_.vx = tank_.vy = 0;
@@ -176,9 +181,9 @@ void Partie::repartir() {
   choisirLieu();
 }
 
-// Les deux derniers : le genre le plus récent, et un autre selon le lieu. Au volcan : un tireur et un kamikaze
+// Les deux derniers : le genre le plus récent, et un autre selon le lieu. Au volcan : un tireur et un kamikaze. Jamais de gros
 Genre Partie::genreGardien(int lieu, int g, int nb) const {
-  const int n = nbCristaux(gagnes_), genres = n < NB_GENRES - 1 ? n : NB_GENRES - 1, rang = nb - 1 - g;
+  const int n = nbCristaux(gagnes_), genres = n < (int)Genre::TIREUR ? n : (int)Genre::TIREUR, rang = nb - 1 - g;
   if (rang >= 2 || rang >= genres) return Genre::TANK;
   return rang == 0 ? (Genre)genres : (Genre)(1 + (volcan_ ? 2 : lieu) % (genres - 1));
 }
@@ -383,6 +388,7 @@ void Partie::perdreVie() {
 }
 
 void Partie::encaisser() {
+  if (cratere_ && boss_.actif() && boss_.zone() == ZoneBoss::DETRUIT) return;  // il explose : c'est gagné
   if (!bouclier_) return perdreVie();
   bouclier_ = false;
   evenements_ |= EVT_BOUCLIER;
@@ -606,6 +612,7 @@ void Partie::actualiser(float dt, const Commande& commande) {
   nbEcrases_ = 0;
   gain_ = 0;
   coffre_ = false;
+  coffrePris_ = 0;
   decor_.viderChutes();
   if (!monde_) return;
   if (etat_ != Etat::COURSE) ralenti_ = 0;
@@ -623,6 +630,7 @@ void Partie::actualiser(float dt, const Commande& commande) {
     if (etat_ != Etat::COURSE) return;
     lave_.actualiser(dt, *monde_, tank_.x, tank_.y, tank_.vx, tank_.vy);
     combat_.actualiser(dt, *monde_, decor_, lave_, tank_, vies_, 0, 0, depuisCoup_ < INTOUCHABLE_S);
+    suivreBoss(dt);
     return subir();
   }
   decor_.suivre(tank_.x, tank_.y);
@@ -706,7 +714,7 @@ void Partie::actualiser(float dt, const Commande& commande) {
   }
   const bool paix = dBase < RAYON_PAIX;
   const bool calme = paix || dansZone() || depuisDepart_ < PREMIER_ENNEMI_S;
-  const int ennemis = calme ? 0 : 1 + cristalPorte() + (nbCristaux(gagnes_) >= 1) + (nbCristaux(gagnes_) >= 3);  // porté : on veut le lui reprendre
+  const int ennemis = calme ? 0 : 1 + cristalPorte() + (nbCristaux(gagnes_) >= 3);  // porté : on veut le lui reprendre
   if (region_ == Region::FORET && !calme && (avantEmbuscade_ -= dt) <= 0 && combat_.nbArrives() <= 1) {
     avantEmbuscade_ = ENTRE_EMBUSCADES_S;
     combat_.embuscade();
@@ -731,6 +739,43 @@ void Partie::actualiser(float dt, const Commande& commande) {
   for (int k = 0; k < MAX_ENNEMIS; k++)
     if (combat_.ennemi(k).actif && ecraser(combat_.ennemi(k).tank.x, combat_.ennemi(k).tank.y)) combat_.freiner(k);
   subir();
+}
+
+void Partie::suivreBoss(float dt) {
+  boss_.actualiser(dt, *cratere_, tank_.x, tank_.y);
+  if ((boss_.evenements() & BOSS_ZONE) && boss_.zone() != ZoneBoss::DETRUIT) poserCoffreBoss((int)boss_.zone() - 1);
+  if (boss_.actif() && boss_.zone() == ZoneBoss::DETRUIT && (avantEclat_ -= dt) <= 0) {
+    avantEclat_ = 0.12f;
+    const float a = fmodf(duree_ * 37, 6.2831853f), d = fmodf(duree_ * 91, 40);
+    combat_.eclater(boss_.x() + d * cosf(a), boss_.y() + d * sinf(a));
+  }
+  for (int k = 0; k < COFFRES_BOSS; k++) {
+    CoffreBoss& c = coffresBoss_[k];
+    if (!c.pose || c.pris || hypotf(tank_.x - c.x, tank_.y - c.y) > RAYON_TANK + 8) continue;
+    c.pris = true;
+    coffrePris_ = k + 1;
+    if (vies_ < ameliorations_.limites.vies) vies_++;
+    combat_.recharger();
+    if (k != 1) bouclier_ = true;
+    if (k != 0) combat_.donnerMega();
+  }
+}
+
+// Le plus près du joueur, mais pas sur lui, ni contre le boss ou un autre coffre, loin de la lave
+void Partie::poserCoffreBoss(int k) {
+  float meilleur = 1e9f;
+  for (float r = 24; r <= 160; r += 8)
+    for (int n = 0; n < 24; n++) {
+      const float a = n * 0.2617994f, x = tank_.x + r * cosf(a), y = tank_.y + r * sinf(a);
+      if (r >= meilleur || !decor_.libre(x, y, lave_) || boss_.contact(x, y, 14)) continue;
+      const float d = lave_.distance(x, y, Lave::BRULANTE, 2);
+      if (d >= 0 && d < 12) continue;
+      bool pris = false;
+      for (int m = 0; m < k; m++) pris |= coffresBoss_[m].pose && hypotf(x - coffresBoss_[m].x, y - coffresBoss_[m].y) < 32;
+      if (pris) continue;
+      meilleur = r;
+      coffresBoss_[k] = {x, y, true, false};
+    }
 }
 
 void Partie::subir() {

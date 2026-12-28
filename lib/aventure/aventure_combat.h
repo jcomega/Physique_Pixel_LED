@@ -43,17 +43,18 @@ constexpr int VIES_TOUR = 3;
 constexpr float DEMI_TOUR_PX = 12, PORTEE_TOUR = 72;  // px : demi-côté, distance au joueur
 constexpr float RECHARGE_TOUR_S = 3;                  // plus 0 à 0,8 s au hasard
 constexpr int VIES_CHEF = 8;            // le gros tank qui garde le cratère : une mine ou un méga-obus en enlève 3
+constexpr int VIES_GROS = 4;            // le même, sur les routes : mine ou méga-obus, 3 aussi
 constexpr float RAYON_CHEF_EN_PLUS = 3;  // px : plus gros à toucher
 constexpr float ECART_TIRS_CHEF = 0.3f;  // rad : il tire trois obus en éventail
 constexpr float VITESSE_CHEF = 0.7f;     // part de celle des autres
 // Ennemis variés, dans tous les biomes : un genre de plus à chaque cristal gagné, un seul de chaque à la fois
 //   Éclaireur : rapide, tourne autour du joueur, tire peu. Blindé : lent, l'avant arrête les obus (pas les mines ni les
 //   méga-obus). Kamikaze : fonce sur le joueur et explose, en blessant aussi les ennemis proches. Tireur : reste loin,
-//   un trait annonce son tir rapide.
-enum class Genre : uint8_t { TANK, ECLAIREUR, BLINDE, KAMIKAZE, TIREUR };
-constexpr int NB_GENRES = 5;
+//   un trait annonce son tir rapide. Gros : comme le chef du volcan (trois obus en éventail), moins résistant.
+enum class Genre : uint8_t { TANK, ECLAIREUR, BLINDE, KAMIKAZE, TIREUR, GROS };
+constexpr int NB_GENRES = 6;
 const char* nomGenre(Genre g);            // sans accent, pour l'écran
-constexpr uint32_t CHANCE_GENRE = 80;     // % des arrivées, dès qu'un genre est possible
+constexpr uint32_t CHANCE_GENRE = 60;     // % des arrivées, dès qu'un genre est possible
 // Un blindé sur deux a un champ de force : une bulle qui absorbe des obus de tous les côtés avant d'éclater
 constexpr int COUPS_CHAMP = 2;               // obus ; mine, méga-obus ou explosion : éclate d'un coup
 constexpr float RAYON_CHAMP = 12, CHAMP_EN_PLUS = 5;  // px : dessin ; plus gros à toucher
@@ -64,7 +65,7 @@ constexpr float VITESSE_OBUS_TIREUR = 170;             // px/s
 constexpr uint32_t CHANCE_CHASSEUR = 40;  // % des ennemis
 constexpr int TANKS_EMBUSCADE = 3, VIES_EMBUSCADE = 1;  // arrivent ensemble, détruits d'un seul obus
 constexpr int MINES_PONTS = 4;  // posées près des ponts (miner()), en même temps
-constexpr float ENTRE_ENNEMIS_S = 5;  // répit après une arrivée ou un ennemi semé (exploration : plus long que LAVE RUSH)
+constexpr float ENTRE_ENNEMIS_S = 8;  // répit après une arrivée ou un ennemi semé (exploration : plus long que LAVE RUSH)
 constexpr float VITESSE_OBUS_ENNEMI = 85;  // px/s : on peut l'éviter
 constexpr float DUREE_COEUR_S = 12;
 constexpr int MAX_CAISSES = 3;                            // posées à la fois...
@@ -152,12 +153,7 @@ class Combat {
   }
   const Limites& limites() const { return limites_; }
   bool chefVivant() const;
-  // Genres possibles (0 : aucun). Un de plus en cours de route (cristal gagné) : il est le prochain à arriver
-  void varier(int niveau) {
-    niveau = niveau < NB_GENRES ? niveau : NB_GENRES - 1;
-    if (niveau_ >= 0 && niveau > niveau_) nouveau_ = true;
-    niveau_ = niveau;
-  }
+  void varier(int niveau) { niveau_ = niveau < NB_GENRES ? niveau : NB_GENRES - 1; }  // genres possibles (0 : aucun)
   int nbGardiens() const;
   int nbArrives() const { return nbEnnemis() - nbGardiens() - sentinelle(); }  // ni gardiens ni sentinelle à son poste
   bool manque() const { return obus_ < limites_.obus || mines_ < limites_.mines; }
@@ -184,6 +180,7 @@ class Combat {
   bool miner(float x, float y);  // une mine ennemie là ; false : MINES_PONTS mines ennemies ou plus déjà posées
   // Patrouilles que les obus et les mines du joueur détruisent (nullptr : aucune). Après commencer()
   void surveiller(pixelroad::Police* police) { police_ = police; }
+  void affronter(Boss* boss) { boss_ = boss; }  // le boss du cratère (nullptr : aucun). Après commencer()
   void recolter(Butin* butin) { butin_ = butin; }  // chaque tank détruit y laisse une pièce
 
   bool degage(float x, float y) const;  // ni ennemi ni mine ennemie tout près (dépannage)
@@ -195,6 +192,11 @@ class Combat {
   void tirsJoueur(F tir) const {  // tir(x, y) : les obus du joueur en vol
     for (const auto& o : tirs_)
       if (o.actif && !o.ennemi) tir(o.x, o.y);
+  }
+  int tirsEnnemis() const {  // obus ennemis en vol
+    int n = 0;
+    for (const auto& o : tirs_) n += o.actif && o.ennemi;
+    return n;
   }
   bool mega() const { return mega_; }
   bool donnerMega() {  // false : une arme spéciale est déjà prête
@@ -290,8 +292,7 @@ class Combat {
   int obus_ = OBUS_MAX, mines_ = MINES_MAX, detruits_ = 0, minesEnnemies_ = 0, vols_ = 0;
   float recharge_ = 0, rechargeMine_ = 0, retourObus_ = 0, retourMine_ = 0;
   float avantEnnemi_ = 0, finEmbuscade_ = 0;
-  bool nouveau_ = false;                 // le dernier genre n'est pas encore arrivé
-  int niveau_ = -1;                      // varier()
+  int niveau_ = 0;                       // varier()
   float xJoueur_ = 0, yJoueur_ = 0;
   bool souffle_ = false;                 // un kamikaze a explosé tout près du joueur
   int embuscade_ = 0;  // tanks encore attendus
@@ -302,6 +303,7 @@ class Combat {
   bool enPaix(float x, float y) const;
   int coupsBarriere_ = 0;
   Butin* butin_ = nullptr;
+  Boss* boss_ = nullptr;
   pixelroad::Police* police_ = nullptr;
   bool toucherPolice(float x, float y, float rayon);  // détruit celles à rayon px
   int tourDeDecider_ = 0;  // un ennemi réfléchit par image

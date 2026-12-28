@@ -20,6 +20,7 @@
 // long de l'eau et du décor. Hors route, il ralentit peu. Un objet pris par la lave a brûlé : on passe.
 // Les tanks (joueur et ennemis) roulent sur les cactus et les buissons et les écrasent : un obus passe alors dessus.
 #include "aventure_base.h"
+#include "aventure_boss.h"
 #include "aventure_combat.h"
 #include "aventure_decor.h"
 #include "aventure_lave.h"
@@ -104,7 +105,17 @@ class Partie {
   void viserVolcan(const Lieu& volcan, bool versCratere = false);
   // Le cratère du boss (aventure_cratere.h), à garder valable : vies et munitions pleines, plus rien du monde. Après
   // commencer(), à tout moment ; plus de vie : repartir() y ramène
-  void entrerCratere(const Cratere& cratere);
+  // Le boss (aventure_boss.h) y attend. Chaque zone détruite fait apparaître un coffre : un cœur et les munitions pleines,
+  // plus un bouclier (1er), un méga-obus (2e) ou les deux (3e)
+  void entrerCratere(Cratere& cratere);
+  const Boss& boss() const { return boss_; }
+  struct CoffreBoss {
+    float x, y;
+    bool pose, pris;
+  };
+  static constexpr int COFFRES_BOSS = NB_ZONES_BOSS - 1;
+  const CoffreBoss& coffreBoss(int k) const { return coffresBoss_[k]; }
+  int coffrePris() const { return coffrePris_; }  // pendant cette image : 1 à 3, 0 : aucun
   bool auCratere() const { return cratere_ != nullptr; }
   bool auVolcan() const { return volcan_; }
   bool volcanEteint() const { return volcanEteint_; }
@@ -177,6 +188,7 @@ class Partie {
   void placer(float x, float y, float angle);
   Lave& laveModifiable() { return lave_; }
   Combat& combatModifiable() { return combat_; }
+  Boss& bossModifiable() { return boss_; }
 
  private:
   void perdreVie();
@@ -190,6 +202,8 @@ class Partie {
   void minerPonts();  // une case du monde par image
   void quitterPoste();
   void envoyerRenforts(float dt);
+  void suivreBoss(float dt);
+  void poserCoffreBoss(int k);
   void subir();  // cœurs ramassés et coups reçus pendant cette image
   Genre genreGardien(int lieu, int g, int nb) const;  // un ou deux gardiens variés par lieu, selon les cristaux gagnés
   void activer(int k);
@@ -234,7 +248,11 @@ class Partie {
   uint8_t gagnes_ = 0;
   bool volcan_ = false, volcanEteint_ = false, grotte_ = false;  // grotte_ : ouverte
   bool versCratere_ = false;
-  const Cratere* cratere_ = nullptr;
+  Cratere* cratere_ = nullptr;
+  Boss boss_;
+  CoffreBoss coffresBoss_[COFFRES_BOSS] = {};
+  int coffrePris_ = 0;
+  float avantEclat_ = 0;  // le boss explose de partout
   bool surSeuil_ = false;   // pour ne l'annoncer qu'en arrivant
   int actif_ = -1;          // lieu actif
   int sorti_ = -1;          // celui du cristal porté ou tombé

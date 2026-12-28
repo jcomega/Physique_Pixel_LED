@@ -1142,9 +1142,8 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
       - 3 cristaux, **kamikaze** (rouge clignotant) : 1 obus, fonce et explose à 16 px : une vie, et les ennemis proches.
       - 4 cristaux, **tireur** (vert foncé) : 2 obus, reste loin ; un trait rouge suit le joueur 0,7 s, se fige 0,4 s,
         puis l'obus part, deux fois plus vite que les autres.
-    - **Ennemis durcis** (demandé le 2026-12-28, un joueur les trouve trop faciles ; codé, à essayer) : le genre débloqué par un cristal
-      arrive en premier ; genres spéciaux 80 % des arrivées au lieu de 60 ; 5 s entre deux au lieu de 8 ; à la fois sur la
-      route 1, 2 dès le 1er cristal, 3 à partir de 3 (avant : 1, puis 2 à partir de 3), un de plus en portant un cristal.
+      - 5 cristaux, **gros tank** (demandé le 2026-12-28) : le chef du volcan sur les routes, rose violacé, trois obus en
+        éventail ; 4 obus au lieu de 8, mine ou méga-obus : 3 vies. Pas parmi les gardiens. À essayer.
     - **Le boss final** (demandé le 2026-12-28 : un joueur trouve la fin trop facile ; plan proposé, à valider avant de coder) :
       - **Décidé par l'utilisateur** : une montagne avec une grotte, gardée par le chef actuel ; lui battu, le joueur entre et
         arrive sur une carte à part, immense cratère de désert, de lave et de rochers, avec pour seul ennemi un boss géant
@@ -1195,6 +1194,13 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
         essais. Rivière de lave en anneau à trois passages, 15 rochers, centre libre de 70 px ; caisses comme dans le monde.
         ESSAI VOLCAN y mène par la grotte, ESSAI BOSS tout de suite ; une vraie partie se termine encore à la grotte, tant que
         le boss n'est pas fait. On en sort par le menu.
+      - **Étape 3 codée le 2026-12-28, à essayer** (aventure_boss.h) : le boss sort du fond en 3 s (invulnérable), roule vers le
+        joueur (20 px/s, 11 avec une seule chenille), à 75 px du centre au plus (104 au premier essai : trop près du bord), passe sur la lave, écrase les rochers (revenus si on recommence), puis
+        tourne sur place sans chenilles. Il s'arrête contre le tank : aucun dégât avant l'étape 4. 1 s de répit entre deux
+        zones, un coffre à chacune ; on peut faire le tour du cratère sans toucher la lave (demandé au premier essai) ; barre de vie en bas de l'écran, flèche au bord quand il est loin. À la fin : explosions,
+        les cristaux plongent, « MONDE SAUVE ! », puis l'accueil. Environ 41 images/s sur la table (2026-12-28).
+        Une vraie partie descend maintenant au cratère par la grotte (demandé ce jour-là, elle finissait à l'entrée) ; la
+        victoire est écrite quand le boss est détruit.
       - **Technique** : module à part (aventure_cratere.h, aventure_boss.h, C++ pur testé en native) plutôt qu'un nouveau
         biome dans le Monde, partagé avec Pixel Road, Arène Combat et LAVE RUSH, qui risquerait de les changer.
         Fond peint une fois (~290 Ko de l'arène), conduite, tank, obus et explosions existants réutilisés. À mesurer : le

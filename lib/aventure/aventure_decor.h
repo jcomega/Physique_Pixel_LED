@@ -13,6 +13,8 @@ namespace aventure {
 
 constexpr float RAYON_TANK = 4.5f;  // px : la collision d'un tank est un disque
 
+class Boss;
+
 class Decor {
  public:
   static constexpr int RAYON = 2;  // cases autour de celle du joueur
@@ -42,7 +44,10 @@ class Decor {
   }
   void sansMontagne() { montagne_ = false; }
   // Le cratère du boss, à garder valable, gardé par commencer() (nullptr : le monde) : il remplace tout le reste
-  void cratere(const Cratere* c) { cratere_ = c; }
+  void cratere(const Cratere* c, const Boss* boss = nullptr) {  // et son boss, qui arrête les tanks
+    cratere_ = c;
+    boss_ = boss;
+  }
   bool surIle(float x, float y) const { return montagne_ && solIle(x - xMont_, y - yMont_) != SolIle::DEHORS; }
   pixelroad::Sol sol(float x, float y) const {  // celui du monde, ou de l'île qui le cache
     if (cratere_) return pixelroad::Sol::TERRE;
@@ -143,6 +148,7 @@ class Decor {
   float xBar_ = 0, yBar_ = 0, lBar_ = 0, hBar_ = 0;  // lBar_ = 0 : pas de barrière
   const Parcours* fort_ = nullptr;
   const Cratere* cratere_ = nullptr;
+  const Boss* boss_ = nullptr;
   float ruinesX_[MAX_RUINES] = {}, ruinesY_[MAX_RUINES] = {}, abimeesX_[MAX_ABIMEES] = {}, abimeesY_[MAX_ABIMEES] = {};
   uint8_t tirs_[MAX_ABIMEES] = {};
   int nbRuines_ = 0, prochaineRuine_ = 0, nbAbimees_ = 0, prochaineAbimee_ = 0;

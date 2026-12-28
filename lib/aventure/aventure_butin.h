@@ -21,6 +21,9 @@ struct Tas {
   bool ouvert = false;  // coffre déjà vidé
 };
 
+// Coffre doré centré en (x, y) de l'image ; aussi ceux du cratère du boss
+void dessinerCoffre(uint16_t* image, int largeur, int hauteur, int x, int y, bool ouvert, float temps);
+
 class Butin {
  public:
   // Nouvelle partie : rien n'est pris

@@ -83,7 +83,8 @@ void JeuAventure::init(noyau::Contexte& contexte) {
   montagne_ = c_->arene->allouer<uint16_t>((size_t)aventure::MONTAGNE_IMAGE_L * aventure::MONTAGNE_IMAGE_H);
   ile_ = c_->arene->allouer<uint16_t>((size_t)aventure::ILE_COTE * aventure::ILE_COTE);
   fondCratere_ = c_->arene->allouer<uint16_t>((size_t)aventure::COTE_CRATERE * aventure::COTE_CRATERE);
-  if (!image_ || !memoireTuiles || !forteresse_ || !montagne_ || !ile_ || !fondCratere_) {
+  imagesBoss_ = c_->arene->allouer<aventure::ImagesBoss>(1);
+  if (!image_ || !memoireTuiles || !forteresse_ || !montagne_ || !ile_ || !fondCratere_ || !imagesBoss_) {
     noyau::journal.println("[aventure] arene pleine : retour au menu");
     image_ = nullptr;
     quitter();
@@ -92,6 +93,7 @@ void JeuAventure::init(noyau::Contexte& contexte) {
   toile_.attacher(image_);
   aventure::preparerMontagne(montagne_);
   aventure::preparerIle(ile_);
+  aventure::preparerBoss(*imagesBoss_);
   tuiles_.initialiser(&monde_, memoireTuiles);
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_MOTEUR, sonMoteur_);
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_BRULURE, sonBrulure_);
@@ -308,7 +310,7 @@ void JeuAventure::allerAuVolcan() {
     return accueil();
   }
   const aventure::Lieu& l = *volcan_.premier();
-  partie_.viserVolcan(l, essai_);
+  partie_.viserVolcan(l, true);
   noyau::journal.printf("[aventure] volcan en x %.0f y %.0f, a %.0f px de la base, parcours de %d px\n", l.x, l.y,
                         hypotf(l.x - partie_.base().dx, l.y - partie_.base().dy), l.parcours.longueur);
   annonces_.ajouter(partie_.tank().x, partie_.tank().y - 20, "AU VOLCAN !", ORANGE);
@@ -347,6 +349,41 @@ void JeuAventure::origine(int32_t& ox, int32_t& oy) const {
   if (partie_.auCratere()) return aventure::Cratere::cadrer(camera_.x(), camera_.y(), L, H, ox, oy);
   ox = (int32_t)floorf(camera_.x()) - L / 2;
   oy = (int32_t)floorf(camera_.y()) - H / 2;
+}
+
+void JeuAventure::suivreBoss() {
+  using namespace aventure;
+  const Boss& boss = partie_.boss();
+  const Voiture& v = partie_.tank();
+  const uint8_t evt = boss.evenements();
+  static const char* const VISER[] = {"LES CHENILLES !", "LES CANONS !", "LA TOURELLE !", "LE COEUR !"};
+  if (evt & (BOSS_SORTI | BOSS_ZONE)) {
+    camera_.secouer();
+    if (boss.zone() != ZoneBoss::DETRUIT) annonces_.ajouter(v.x, v.y - 12, VISER[(int)boss.zone()], ORANGE);
+  }
+  if (evt & BOSS_ZONE) {
+    jouerSon(sonChef_, VOIX_EFFET, 1.0f);
+    finChef_ = millis() + DUREE_CHEF_MS;
+    noyau::journal.printf("[aventure] %.1f s : zone %d du boss detruite, %d vie(s), %d obus\n", partie_.duree(), (int)boss.zone(),
+                          partie_.vies(), partie_.combat().obus());
+  }
+  if (evt & BOSS_ROCHER) jouerSon(sonMur_, VOIX_EFFET, 1.0f);
+  if (const int k = partie_.coffrePris()) {
+    static const char* const CONTENUS[] = {"BOUCLIER !", "MEGA-OBUS !", "SUPER COFFRE !"};
+    annonces_.ajouter(v.x, v.y - 12, CONTENUS[k - 1], JAUNE);
+    jouerSon(sonCaisse_, VOIX_ARME, 1.0f);
+    noyau::journal.printf("[aventure] %.1f s : coffre %d du boss, %d vie(s)\n", partie_.duree(), k, partie_.vies());
+  }
+  if (evt & BOSS_VAINCU) sauverLeMonde();
+}
+
+void JeuAventure::dessinerBoss(int32_t ox, int32_t oy) {
+  const aventure::Boss& boss = partie_.boss();
+  aventure::dessinerBoss(image_, L, H, ox, oy, boss, *imagesBoss_, temps_);
+  for (int k = 0; k < Partie::COFFRES_BOSS; k++) {
+    const auto& c = partie_.coffreBoss(k);
+    if (c.pose) aventure::dessinerCoffre(image_, L, H, (int)floorf(c.x) - ox, (int)floorf(c.y) - oy, c.pris, temps_);
+  }
 }
 
 void JeuAventure::sauverLeMonde() {
@@ -567,7 +604,7 @@ void JeuAventure::evenement(const noyau::Evenement& e) {
       prendre(j);
       if (tousLesCristaux()) allerAuVolcan();
       break;
-    case Phase::Fini:  // pas avant la fin du plongeon : on était peut-être en train de tirer
+    case Phase::Fini:  // pas tout de suite : on était peut-être en train de tirer
       if ((int32_t)(millis() - finPhase_) >= 0) accueil();
       break;
     default: break;
@@ -691,7 +728,7 @@ void JeuAventure::actualiser(uint32_t dtMs) {
       const float vitesse = v.vitesseAvant();
       chenilles_ = fmodf(chenilles_ + vitesse * dt, 1000);
       poussiere_.emettre(v, partie_.sol(), false, dt);
-      if (!auCratere) suivreRegion(dt);
+      auCratere ? suivreBoss() : suivreRegion(dt);
       traces_.avancer(v, partie_.sol(), dt,
                       [this, auCratere](float x, float y, pixelroad::GenreTrace g) { auCratere ? cratere_.marquer(x, y) : tuiles_.marquer(x, y, g); });
       partie_.combatModifiable().traces([this, auCratere](float x, float y, int r) { auCratere ? cratere_.noircir(x, y, r) : tuiles_.noircir(x, y, r); });
@@ -746,7 +783,7 @@ void JeuAventure::actualiser(uint32_t dtMs) {
         noyau::journal.printf("[aventure] %.1f s : pont-levis baisse, %d vie(s), %d obus\n", partie_.duree(), partie_.vies(),
                               partie_.combat().obus());
       }
-      if (evt & aventure::EVT_VOLCAN) essai_ ? descendre() : sauverLeMonde();
+      if (evt & aventure::EVT_VOLCAN) descendre();
       if (partie_.gainPieces()) {
         jouerSon(sonCaisse_, VOIX_ARME, 0.9f);
         if (partie_.coffreOuvert()) {
@@ -814,7 +851,7 @@ void JeuAventure::actualiser(uint32_t dtMs) {
         prendre(pilote_);
         noyau::journal.printf("[aventure] cratere pret apres %lu ms\n", (unsigned long)(millis() - finPhase_));
       }
-    } else if (essai_ && !cratere_.pret()) peindreCratere(BUDGET_PREPARATION_US);
+    } else if (tousLesCristaux() && !cratere_.pret()) peindreCratere(BUDGET_PREPARATION_US);
     else if (recherche_.avancer()) chercherLieux(BUDGET_PREPARATION_US);
     else if (!recherche_.trouve()) commencer(pilote_);
     else if (!chercherPostes() && (!tousLesCristaux() || chercherVolcan(BUDGET_PREPARATION_US)))
@@ -829,8 +866,6 @@ void JeuAventure::actualiser(uint32_t dtMs) {
   } else if (phase_ == Phase::Gagne) {
     partie_.actualiser(dt, Commande());  // la lave s'éteint
     if (tousLesCristaux()) chercherVolcan(BUDGET_RECHERCHE_US);
-  } else if (phase_ == Phase::Fini) {
-    partie_.actualiser(dt, Commande());
   }
   if (phase_ == Phase::Descente) {
     lueur_ = fmaxf(0, lueur_ - dt / DUREE_DESCENTE_S);
@@ -978,6 +1013,7 @@ void JeuAventure::dessiner() {
   if (partie_.auVolcan())
     aventure::dessinerMontagne(image_, L, H, (int)floorf(partie_.lieu(0).x) - ox, (int)floorf(partie_.lieu(0).y) - oy, montagne_,
                                temps_, partie_.grotteOuverte(), partie_.volcanEteint(), obscurite_);
+  if (auCratere) dessinerBoss(ox, oy);
   partie_.combat().dessinerSol(image_, L, H, ox, oy);
   for (int k = 0; k < MAX_POLICE; k++) {
     const Patrouille& p = partie_.police().patrouille(k);
@@ -1104,7 +1140,14 @@ void JeuAventure::dessinerCristaux(int32_t ox, int32_t oy) {
   arenecombat::remplirRect(image_, L, H, 1, 1, 31, 6, FOND_CADRE);
   for (int k = 0; k < aventure::NB_CRISTAUX; k++)
     arenecombat::remplirRect(image_, L, H, 2 + 5 * k, 2, 4, 4, cristaux_ >> k & 1 ? COULEURS_REGION[k] : rgb565(70, 70, 70));
-  if (partie_.auCratere()) return;
+  if (partie_.auCratere()) {
+    const aventure::Boss& boss = partie_.boss();
+    if (!boss.actif() || phase_ != Phase::Course) return;
+    aventure::dessinerBarreBoss(image_, L, H, 16, H - 8, boss);
+    const float dx = boss.x() - ox - L / 2.0f, dy = boss.y() - oy - H / 2.0f;
+    if (fabsf(dx) > L / 2 + 25 || fabsf(dy) > H / 2 + 25) toile_.flecheBord(dx, dy, ORANGE);
+    return;
+  }
   if (phase_ == Phase::Gagne || phase_ == Phase::Fini) return;  // il brille dans le château
   if (partie_.auVolcan()) {
     const float dx = partie_.lieu(0).x - ox - L / 2.0f, dy = partie_.lieu(0).y - oy - H / 2.0f;
@@ -1129,16 +1172,16 @@ void JeuAventure::dessinerCristaux(int32_t ox, int32_t oy) {
 
 void JeuAventure::dessinerFin(int32_t ox, int32_t oy) {
   const int32_t reste = (int32_t)(finPhase_ - millis());
-  if (reste > 0) {  // en tournant, de plus en plus près du cratère
+  if (reste > 0) {  // en tournant, de plus en plus près de l'endroit où le boss a explosé
     const float part = (float)reste / DUREE_PLONGEON_MS;
     for (int k = 0; k < aventure::NB_CRISTAUX; k++) {
       const float a = k * 1.0472f + temps_ * 4, r = 34 * part;
-      aventure::dessinerCristal(image_, L, H, (int)floorf(partie_.lieu(0).x + r * cosf(a)) - ox,
-                                (int)floorf(partie_.lieu(0).y - aventure::MONTAGNE_CRATERE + r * sinf(a)) - oy, COULEURS_REGION[k], temps_);
+      aventure::dessinerCristal(image_, L, H, (int)floorf(partie_.boss().x() + r * cosf(a)) - ox,
+                                (int)floorf(partie_.boss().y() + r * sinf(a)) - oy, COULEURS_REGION[k], temps_);
     }
     return;
   }
-  cadre(60, 44);  // sous le sommet : le volcan éteint reste visible
+  cadre(60, 44);
   toile_.setTextSize(2);
   texteCentre(64, "MONDE", ORANGE);
   texteCentre(84, "SAUVE !", ORANGE);

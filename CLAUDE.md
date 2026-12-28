@@ -324,11 +324,12 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   à l'île du volcan, forteresse des cristaux), forteresse.h (3 plans dessinés de 31 x 31 cases de 8 px, tournés, deux
   régions chacun, couleurs de la région ; douves de lave, 2 tours au plus (3 obus chacune), pont-levis levé tant qu'une tour
   tient ; à la prise du cristal, renforts et lave dans la cour, jamais dans Parcours::couloir : on peut toujours sortir ;
-  jamais d'eau devant le pont ; image gardée dans l'arène ; la NVS ne garde que le plan et le sens), combat.h (ennemis, gardiens, sentinelles, embuscades, caisses ; Genre = éclaireur, blindé, kamikaze, tireur, un de plus
+  jamais d'eau devant le pont ; image gardée dans l'arène ; la NVS ne garde que le plan et le sens), combat.h (ennemis, gardiens, sentinelles, embuscades, caisses ; Genre = éclaireur, blindé, kamikaze, tireur, gros, un de plus
   par cristal gagné, valeurs dans REGLAGES de aventure_combat.cpp ; un ou deux gardiens variés par lieu, Partie::genreGardien()), postes.h (barrières sur les routes),
   base.h (château), quete.h (améliorations, sauvegarde), gardes.h (lieux et postes gardés en NVS pour une reprise rapide ;
   augmenter VERSION_LIEUX si le monde ou les lieux changent), cratere.h (carte à part
-  du boss final, en cours : Partie::entrerCratere(), Decor et Lave y sont communs), jour.h (jour / nuit), lave.h, decor.h (cactus, buissons et
+  du boss final : Partie::entrerCratere(), Decor et Lave y sont communs), boss.h (Boss : quatre zones dans l'ordre, une seule
+  vulnérable, coffres dans Partie ; pas encore d'attaques ; détruit = partie gagnée), jour.h (jour / nuit), lave.h, decor.h (cactus, buissons et
   arbres écrasés), chenilles.h. Monde en grandes régions : Monde::initialiser(graine, false, true), AVENTURE seulement.
   Jeu src/jeux/aventure/ : voix comme LAVE RUSH ; NVS, espace « aventure » (partie écrite à chaque cristal et à la
   victoire seulement). « ESSAI VOLCAN » sur l'accueil (gardé pour l'entraînement) : les six cristaux d'emblée, rien n'est écrit. Sons du

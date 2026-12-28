@@ -15,8 +15,8 @@
 //   3. Plus de vies : 2,5 s puis retour à la base, 5 vies ; un cristal porté est tombé en route (voir partie.h).
 //   4. Cristal déposé : Valider = repartir chercher les autres. Les six : direction le volcan.
 //   5. Le volcan, loin de la base : une montagne sur une île, un seul pont, 6 gardiens, des boules de feu, et un gros tank chef devant sa
-//      grotte. Le chef détruit, la grille s'ouvre : y entrer gagne la partie. « ESSAI VOLCAN » sur l'accueil (entraînement, gardé) y va directement sans toucher à la sauvegarde.
-//   6. Le cratère du boss final (aventure_cratere.h, en cours) : « ESSAI VOLCAN » y mène par la grotte, « ESSAI BOSS » tout
+//      grotte. Le chef détruit, la grille s'ouvre : elle mène au cratère du boss final. Le boss détruit, la partie est gagnée. « ESSAI VOLCAN » sur l'accueil (entraînement, gardé) y va directement sans toucher à la sauvegarde.
+//   6. Le cratère du boss final (aventure_cratere.h, aventure_boss.h ; pas encore d'attaques) : « ESSAI VOLCAN » y mène par la grotte, « ESSAI BOSS » tout
 //      de suite. Une vraie partie se termine encore en entrant dans la grotte, tant que le boss n'est pas fait.
 // Pilote déconnecté = pause ; il revient, ou un autre valide et prend sa place.
 // Sans téléphone ni télécommande (BOOT) : à l'inclinaison, le tank va vers le côté le plus bas.
@@ -119,6 +119,9 @@ class JeuAventure : public noyau::Jeu {
   aventure::Cratere cratere_;       // du boss : peint une fois, avant d'y arriver
   uint16_t* fondCratere_ = nullptr;
   bool versBoss_ = false;           // « ESSAI BOSS » : directement dans le cratère
+  aventure::ImagesBoss* imagesBoss_ = nullptr;
+  void suivreBoss();                // sons, messages et journal
+  void dessinerBoss(int32_t ox, int32_t oy);
   float lueur_ = 1;                 // 0 : écran noir (descente et arrivée)
   int32_t iForteresse_ = INT32_MAX, jForteresse_ = 0;  // laquelle
   void dessinerFort(int32_t ox, int32_t oy);

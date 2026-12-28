@@ -15,6 +15,7 @@ constexpr float PLACE_BOSS = 70;                        // px autour du centre :
 
 struct Rocher {
   float x, y, r;
+  bool debout;
 };
 
 class Cratere {
@@ -28,6 +29,8 @@ class Cratere {
 
   bool lave(int i, int j) const { return i >= 0 && j >= 0 && i < CASES_CRATERE && j < CASES_CRATERE && (lave_[j] >> i & 1); }
   const Rocher& rocher(int k) const { return rochers_[k]; }
+  void ecraser(int k);  // le boss a roulé dessus : le sol est repeint, avec des débris
+  void relever();       // tous de nouveau debout
   bool dur(float x, float y) const;             // paroi ou rocher : arrête un obus
   bool libre(float x, float y, float r) const;  // un disque de rayon r ne touche ni paroi ni rocher
 
@@ -39,6 +42,7 @@ class Cratere {
   void noircir(float x, float y, int r);
 
  private:
+  void peindre(int x0, int y0, int x1, int y1);  // x1, y1 exclus
   uint16_t* pixels_ = nullptr;
   int ligne_ = 0;
   uint64_t lave_[CASES_CRATERE] = {};

@@ -4,6 +4,8 @@
 #endif
 #include "aventure_combat.h"
 
+#include "aventure_boss.h"
+
 #include <cmath>
 #include <initializer_list>
 #include <cstdlib>
@@ -41,7 +43,8 @@ constexpr uint32_t CAISSE_RISQUE = 40;              // % des essais qui veulent 
 float entre(float a, float b, float t) { return a + (b - a) * t; }
 float ecartAngle(float a) { return remainderf(a, 2 * PI_F); }
 float capVers(float dx, float dy) { return atan2f(dx, -dy); }
-float enPlus(const Ennemi& e) { return e.chef ? RAYON_CHEF_EN_PLUS : e.champ > 0 ? CHAMP_EN_PLUS : e.genre == Genre::BLINDE ? RAYON_BLINDE_EN_PLUS : 0; }
+bool gros(const Ennemi& e) { return e.chef || e.genre == Genre::GROS; }
+float enPlus(const Ennemi& e) { return gros(e) ? RAYON_CHEF_EN_PLUS : e.champ > 0 ? CHAMP_EN_PLUS : e.genre == Genre::BLINDE ? RAYON_BLINDE_EN_PLUS : 0; }
 
 // Selon le genre : vies, part de la vitesse, rad/s, px gardés avec le joueur (à l'arrêt), px où il recule, taille
 struct Reglage {
@@ -52,7 +55,8 @@ constexpr Reglage REGLAGES[NB_GENRES] = {{VIES_ENNEMI, 1, ROTATION_ENNEMI, PRES,
                                          {1, 1.5f, 4, 0, 0, 0.8f},
                                          {VIES_ENNEMI, 0.55f, 0.6f, PRES, 0, 1.3f},
                                          {1, 1.35f, 3, 0, 0, 0.9f},
-                                         {VIES_ENNEMI, 0.9f, ROTATION_ENNEMI, 58, 36, 1}};
+                                         {VIES_ENNEMI, 0.9f, ROTATION_ENNEMI, 58, 36, 1},
+                                         {VIES_GROS, VITESSE_CHEF, ROTATION_ENNEMI, PRES, 24, 1.6f}};
 const Reglage& reglage(const Ennemi& e) { return REGLAGES[(int)e.genre]; }
 constexpr float TOUR_ECLAIREUR = 38;      // px : rayon de son cercle autour du joueur
 constexpr float CONTACT_KAMIKAZE = 12.5f;  // px : il explose
@@ -60,7 +64,7 @@ constexpr float COS_BLINDAGE = 0.64f;     // l'avant : 50° de chaque côté
 }  // namespace
 
 const char* nomGenre(Genre g) {
-  static const char* const NOMS[NB_GENRES] = {"TANK", "ECLAIREUR", "BLINDE", "KAMIKAZE", "TIREUR"};
+  static const char* const NOMS[NB_GENRES] = {"TANK", "ECLAIREUR", "BLINDE", "KAMIKAZE", "TIREUR", "GROS TANK"};
   return NOMS[(int)g];
 }
 
@@ -445,10 +449,10 @@ bool Combat::degage(float x, float y) const {
   return true;
 }
 
-// Détruit d'un coup (le chef : 3 vies), ou fait seulement éclater un champ de force
+// Détruit d'un coup (le chef et le gros : 3 vies), ou fait seulement éclater un champ de force
 void Combat::frapper(Ennemi& e, int joueurVies) {
   if (e.champ > 0) e.champ = 1;
-  else e.vies = e.chef ? (e.vies > 2 ? e.vies - 2 : 1) : 1;
+  else e.vies = gros(e) ? (e.vies > 2 ? e.vies - 2 : 1) : 1;
   blesser(e, joueurVies);
 }
 
@@ -500,6 +504,7 @@ void Combat::exploserMega(float x, float y, int joueurVies) {
       frapper(e, joueurVies);
     }
   toucherPolice(x, y, RAYON_MEGA);
+  if (boss_ && boss_->exploser(x, y, RAYON_MEGA)) evenements_ |= EVT_TOUCHE;
   exploser(x, y, TRACE_MINE);
   for (int k = 0; k < 6; k++) {
     const float a = k * PI_F / 3;
@@ -524,10 +529,7 @@ int Combat::apparaitre(const Monde& monde, Decor& decor, const Lave& lave, const
     while (place < MAX_ENNEMIS && ennemis_[place].actif) place++;
     if (place == MAX_ENNEMIS) return -1;
     Genre genre = Genre::TANK;
-    if (nouveau_) {
-      genre = (Genre)niveau_;
-      nouveau_ = false;
-    } else if (niveau_ > 0 && hasard(100) < CHANCE_GENRE) {
+    if (niveau_ > 0 && hasard(100) < CHANCE_GENRE) {
       genre = (Genre)(1 + hasard(niveau_));
       for (const auto& e : ennemis_)
         if (e.actif && e.genre == genre) genre = Genre::TANK;
@@ -684,7 +686,7 @@ void Combat::conduire(Ennemi& e, float dt, const Monde& monde, Decor& decor, con
     if (eclaireur) v.angle = vers;
     v.angle += ((int)hasard(2 * ERREUR_VISEE + 1) - ERREUR_VISEE) / 1000.0f;
     if (lancer(v, VITESSE_OBUS_ENNEMI, true)) evenements_ |= EVT_TIR_ENNEMI;
-    if (e.chef) {
+    if (gros(e)) {
       for (float cote : {-ECART_TIRS_CHEF, ECART_TIRS_CHEF}) {
         Voiture w = v;
         w.angle += cote;
@@ -743,9 +745,7 @@ void Combat::actualiser(float dt, const Monde& monde, Decor& decor, const Lave& 
     if (apparaitre(monde, decor, lave, j) >= 0) avantEnnemi_ = ENTRE_ENNEMIS_S;
   }
   if (embuscade_ > 0) {
-    const bool attendu = nouveau_;  // il arrivera après l'embuscade
     const int k = apparaitre(monde, decor, lave, j);
-    nouveau_ = attendu;
     if (k >= 0) {
       ennemis_[k].genre = Genre::TANK;
       ennemis_[k].champ = 0;
@@ -798,7 +798,12 @@ void Combat::actualiser(float dt, const Monde& monde, Decor& decor, const Lave& 
     for (int p = 0; p < pas && o.actif; p++) {
       o.x += o.vx * dt / pas;
       o.y += o.vy * dt / pas;
-      if (!o.ennemi && toucherTour(o.x, o.y, o.mega)) {
+      const Impact surBoss = !boss_ || o.ennemi ? Impact::RIEN : boss_->toucher(o.x, o.y);
+      if (surBoss != Impact::RIEN) {
+        o.actif = false;
+        ricochet = surBoss == Impact::RICOCHET;
+        if (!ricochet) evenements_ |= EVT_TOUCHE;
+      } else if (!o.ennemi && toucherTour(o.x, o.y, o.mega)) {
         o.actif = false;
       } else if (decor.arreteObus(o.x, o.y, lave)) {
         o.actif = false;
@@ -851,6 +856,10 @@ void Combat::actualiser(float dt, const Monde& monde, Decor& decor, const Lave& 
           frapper(e, vies);
         }
       if (m.active && toucherPolice(m.x, m.y, RAYON_TANK + 2.5f)) m.active = false;
+      if (m.active && boss_ && boss_->contact(m.x, m.y, 2.5f)) {
+        m.active = false;
+        if (boss_->exploser(m.x, m.y, 1e9f)) evenements_ |= EVT_TOUCHE;
+      }
     }
     if (!m.active) {
       evenements_ |= EVT_MINE;
@@ -929,7 +938,7 @@ void Combat::dessinerSol(uint16_t* image, int L, int H, int32_t ox, int32_t oy) 
     if (c.actif && (c.age < DUREE_COEUR_S - 3 || (int)(c.age * 6) % 2)) dessinerCoeur(image, L, H, px(c.x) - 3, py(c.y) - 3, true);
   for (const auto& c : caisses_)
     if (c.actif && (c.age < DUREE_CAISSE_S - 3 || (int)(c.age * 6) % 2)) dessinerCaisse(image, L, H, px(c.x), py(c.y), c.age, c.doree);
-  static const uint8_t GENRES[NB_GENRES][3] = {{120, 60, 170}, {240, 200, 30}, {62, 66, 76}, {235, 35, 25}, {25, 90, 45}}, MECHE[3] = {255, 170, 40};
+  static const uint8_t GENRES[NB_GENRES][3] = {{120, 60, 170}, {240, 200, 30}, {62, 66, 76}, {235, 35, 25}, {25, 90, 45}, {210, 30, 150}}, MECHE[3] = {255, 170, 40};
   for (const auto& e : ennemis_)
     if (e.actif)
       dessinerTank(image, L, H, e.tank.x - ox, e.tank.y - oy, e.tank.angle, e.distance,
@@ -951,10 +960,10 @@ void Combat::dessinerSol(uint16_t* image, int L, int H, int32_t ox, int32_t oy) 
         const int x = px(e.tank.x + RAYON_CHAMP * cosf(a)), y = py(e.tank.y + RAYON_CHAMP * sinf(a));
         if (x >= 0 && y >= 0 && x < L && y < H) image[y * L + x] = (k + (int)(e.distance * 2)) % 9 ? 0x3DFF : 0xFFFF;
       }
-  for (const auto& e : ennemis_)  // la vie du chef
-    if (e.actif && e.chef) {
-      const int x = px(e.tank.x) - VIES_CHEF, y = py(e.tank.y) - 17;
-      arenecombat::remplirRect(image, L, H, x - 1, y - 1, 2 * VIES_CHEF + 2, 4, 0x0000);
+  for (const auto& e : ennemis_)  // la vie du chef et du gros
+    if (e.actif && gros(e)) {
+      const int vies = e.chef ? VIES_CHEF : VIES_GROS, x = px(e.tank.x) - vies, y = py(e.tank.y) - 17;
+      arenecombat::remplirRect(image, L, H, x - 1, y - 1, 2 * vies + 2, 4, 0x0000);
       arenecombat::remplirRect(image, L, H, x, y, 2 * e.vies, 2, 0xF9A0);
     }
   for (const auto& e : ennemis_)

@@ -6,6 +6,8 @@
 
 #include <cmath>
 
+#include "aventure_boss.h"
+
 namespace aventure {
 
 using namespace pixelroad;
@@ -136,7 +138,7 @@ bool Decor::connu(float x, float y) const {
 }
 
 bool Decor::libre(float x, float y, const Lave& lave, bool roule) {
-  if (cratere_) return cratere_->libre(x, y, R);
+  if (cratere_) return cratere_->libre(x, y, R) && !(boss_ && boss_->contact(x, y, R));
   if (lMur_ > 0) {
     const float dx = fmaxf(0, fabsf(x - xMur_) - lMur_), dy = fmaxf(0, fabsf(y - yMur_) - hMur_);
     if (dx * dx + dy * dy < R * R) return false;

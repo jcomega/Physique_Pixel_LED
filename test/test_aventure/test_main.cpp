@@ -2,6 +2,7 @@
 #include <unity.h>
 
 #include <cmath>
+#include <new>
 #include <cstdio>
 #include <cstring>
 #include <functional>
@@ -55,7 +56,7 @@ void test_lave_eveillee() {
   monde.initialiser(7, false, true);
   lave.commencer(1, 0, 0);
   static Parcours parcours;
-  preparerParcours(monde, 0, 0, parcours, atelier, false);  // le mur du volcan
+  preparerParcours(monde, 0, 0, parcours, atelier, false);  // le volcan : pas de mur de lave
   lave.garder(0, 0, parcours);
   lave.actualiser(DT, monde, 0, 0, 0, 0);
   const int anneau = lave.nbBrulantes();
@@ -1862,9 +1863,19 @@ void test_caisse_seulement_si_manque() {
 
 // Le volcan : toujours trouvé, au même endroit, loin de la base et des cristaux ; le gros tank chef, les boules de feu ;
 // atteindre le cratère gagne, et une défaite y ramène
+// De jour, avant la première nuit, les couleurs ne changent pas (mémoire de l'arène pas remise à zéro)
+void test_couleurs_de_jour() {
+  alignas(Obscurite) static uint8_t memoire[sizeof(Obscurite)];
+  memset(memoire, 0xA5, sizeof(memoire));
+  const Obscurite* o = new (memoire) Obscurite;
+  TEST_ASSERT_TRUE(o->jour());
+  for (uint32_t c = 0; c < 65536; c++) TEST_ASSERT_EQUAL_HEX16(c, o->vu((uint16_t)c));
+}
+
 void test_volcan() {
   static RechercheLieu volcan, autre;
-  int proches = 0, essais = 0, chefLibre = 0, longueurs = 0;
+  int proches = 0, essais = 0;
+  float ecartMax = 0;
   auto chercher = [](RechercheLieu& r) {
     r.commencer(monde, base.dx, base.dy, TOUTES_LES_REGIONS, DISTANCE_VOLCAN, recherche.lieux(), NB_CRISTAUX, false);
     while (!r.premier() && r.avancer()) {
@@ -1885,31 +1896,35 @@ void test_volcan() {
     TEST_ASSERT_TRUE(hypotf(l->x - base.dx, l->y - base.dy) >= DISTANCE_VOLCAN);
     for (int k = 0; k < NB_CRISTAUX; k++)
       TEST_ASSERT_TRUE(hypotf(l->x - recherche.lieux()[k].x, l->y - recherche.lieux()[k].y) >= ENTRE_CRISTAUX);
-    // Jamais d'eau, de pont ni de maison sous la montagne et devant la grotte ; la ronde du chef est libre
+    // L'île : la ronde du chef et les gardiens sont libres, le bout du pont est sur la terre ferme
     static Decor decor;
     static Lave lave;
     lave.commencer(1, l->x, l->y);
-    int mouilles = 0;
     decor.commencer(monde, l->x, l->y);
     decor.montagne(l->x, l->y, false);
-    for (int dy = -70; dy <= 70; dy++)
-      for (int dx = -60; dx <= 60; dx++) {
-        const Sol s = monde.sol(l->x + dx, l->y + dy);
-        mouilles += s == Sol::EAU || s == Sol::GLACE || s == Sol::PONT;
+    for (int dx = -(int)RONDE_CHEF; dx <= RONDE_CHEF; dx += 2) TEST_ASSERT_TRUE(decor.libre(l->x + dx, l->y + DEVANT_CHEF, lave, true));
+    for (int g = 0; g < MAX_GARDIENS; g++)
+      for (const Point& p : l->parcours.postes[g]) {
+        TEST_ASSERT_TRUE(decor.libre(p.x, p.y, lave, true));
+        ecartMax = fmaxf(ecartMax, fabsf(p.y - l->y - (g < 2 ? 118 : g < 4 ? 52 : 18)));
       }
-    TEST_ASSERT_EQUAL(0, mouilles);
-    chefLibre += decor.libre(l->x - RONDE_CHEF, l->y + DEVANT_CHEF, lave, true) && decor.libre(l->x + RONDE_CHEF, l->y + DEVANT_CHEF, lave, true);
-    longueurs += l->parcours.longueur;
-    for (int g = 0; g < MAX_GARDIENS; g++)  // les gardiens : pas dans la montagne, du bon côté de la lave
-      for (const Point& p : l->parcours.postes[g]) TEST_ASSERT_FALSE(toucheMontagne(p.x - l->x, p.y - l->y, RAYON_TANK));
+    for (float dy = 8; dy < 125; dy += 1) TEST_ASSERT_TRUE(decor.libre(l->x, l->y + dy, lave, true));  // tout droit jusqu'à la grotte
+    // Une seule entrée : ailleurs, l'eau (ou la montagne) fait tout le tour
+    for (int a = 0; a < 360; a++) {
+      const float ux = sinf(a * 0.0174533f), uy = cosf(a * 0.0174533f);
+      bool passe = true;
+      for (float d = 60; d < 110; d += 1) passe &= decor.libre(l->x + ux * d, l->y + uy * d, lave, true);
+      TEST_ASSERT_EQUAL(a <= 3 || a >= 357, passe && (a < 5 || a > 355));
+      if (a > 10 && a < 350) TEST_ASSERT_FALSE(passe);
+    }
+    TEST_ASSERT_TRUE(decor.sol(l->x, l->y - 85) == Sol::EAU);  // derrière la montagne
     if (essais > 3) continue;
     const Lieu* m = chercher(autre);
     TEST_ASSERT_EQUAL_FLOAT(l->x, m->x);
     TEST_ASSERT_EQUAL_FLOAT(l->y, m->y);
   }
   TEST_ASSERT_EQUAL(0, proches);
-  printf("  volcan : ronde du chef libre %d fois sur 20, parcours de %d px en moyenne\n", chefLibre, longueurs / 20);
-  TEST_ASSERT_EQUAL(20, chefLibre);
+  printf("  volcan : gardiens a %.0f px au plus de leur place voulue\n", ecartMax);
 
   const Lieu l = *chercher(volcan);
   Commande c;
@@ -2194,6 +2209,7 @@ int main() {
   RUN_TEST(test_cactus_ecrase_tuiles);
   RUN_TEST(test_noircir_pixel);
   RUN_TEST(test_caisse_seulement_si_manque);
+  RUN_TEST(test_couleurs_de_jour);
   RUN_TEST(test_volcan);
   RUN_TEST(test_chef);
   RUN_TEST(test_blinde);

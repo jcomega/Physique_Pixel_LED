@@ -14,7 +14,7 @@
 //      Caisses surprises et tanks ennemis comme dans LAVE RUSH. Postes de contrôle : lib/aventure/aventure_postes.h.
 //   3. Plus de vies : 2,5 s puis retour à la base, 5 vies ; un cristal porté est tombé en route (voir partie.h).
 //   4. Cristal déposé : Valider = repartir chercher les autres. Les six : direction le volcan.
-//   5. Le volcan, loin de la base : une montagne entourée de lave, 6 gardiens, des boules de feu, et un gros tank chef devant sa
+//   5. Le volcan, loin de la base : une montagne sur une île, un seul pont, 6 gardiens, des boules de feu, et un gros tank chef devant sa
 //      grotte. Le chef détruit, la grille s'ouvre : y entrer gagne la partie. « ESSAI VOLCAN » sur l'accueil (entraînement, gardé) y va directement sans toucher à la sauvegarde.
 // Pilote déconnecté = pause ; il revient, ou un autre valide et prend sa place.
 // Sans téléphone ni télécommande (BOOT) : à l'inclinaison, le tank va vers le côté le plus bas.
@@ -108,7 +108,7 @@ class JeuAventure : public noyau::Jeu {
   noyau::Toile toile_;
   uint16_t* image_ = nullptr;
   uint16_t* forteresse_ = nullptr;  // celle du lieu actif, dessinée une fois puis recopiée
-  uint16_t* montagne_ = nullptr;    // celle du volcan, préparée au lancement
+  uint16_t *montagne_ = nullptr, *ile_ = nullptr;  // du volcan, préparées au lancement
   int32_t iForteresse_ = INT32_MAX, jForteresse_ = 0;  // laquelle
   void dessinerFort(int32_t ox, int32_t oy);
   uint16_t eau_[4] = {};   // nuances d'eau de l'image en cours

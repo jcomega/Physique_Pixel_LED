@@ -59,7 +59,7 @@ bool RechercheLieu::examiner(int32_t i, int32_t j, Axe axe) {
     Monde::point(r, u, ax, ay);
     if (monde_->sol(ax, ay) == Sol::PONT) return false;
   }
-  if (!forteresse_ && !placeMontagne(*monde_, x, y)) return false;
+  if (!forteresse_ && !placeIle(*monde_, x, y)) return false;
   Lieu& lieu = lieux_[(int)region];
   if (!preparerParcours(*monde_, x, y, lieu.parcours, atelier_, forteresse_)) return false;
   Monde::point(r, 0.47f, ax, ay);

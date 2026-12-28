@@ -80,7 +80,8 @@ void JeuAventure::init(noyau::Contexte& contexte) {
   void* memoireTuiles = c_->arene->allouer(Tuiles::tailleMemoire(), 4);
   forteresse_ = c_->arene->allouer<uint16_t>((size_t)aventure::COTE_FORTERESSE * aventure::COTE_FORTERESSE);
   montagne_ = c_->arene->allouer<uint16_t>((size_t)aventure::MONTAGNE_IMAGE_L * aventure::MONTAGNE_IMAGE_H);
-  if (!image_ || !memoireTuiles || !forteresse_ || !montagne_) {
+  ile_ = c_->arene->allouer<uint16_t>((size_t)aventure::ILE_COTE * aventure::ILE_COTE);
+  if (!image_ || !memoireTuiles || !forteresse_ || !montagne_ || !ile_) {
     noyau::journal.println("[aventure] arene pleine : retour au menu");
     image_ = nullptr;
     quitter();
@@ -88,6 +89,7 @@ void JeuAventure::init(noyau::Contexte& contexte) {
   }
   toile_.attacher(image_);
   aventure::preparerMontagne(montagne_);
+  aventure::preparerIle(ile_);
   tuiles_.initialiser(&monde_, memoireTuiles);
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_MOTEUR, sonMoteur_);
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_BRULURE, sonBrulure_);
@@ -899,6 +901,8 @@ void JeuAventure::dessiner() {
   dessinerFort(ox, oy);
   partie_.magasins().dessiner(image_, L, H, ox, oy);
   postes_.dessiner(image_, L, H, ox, oy);
+  if (partie_.auVolcan())  // cache tout ce qui est dessous
+    aventure::dessinerIle(image_, L, H, (int)floorf(partie_.lieu(0).x) - ox, (int)floorf(partie_.lieu(0).y) - oy, ile_, eau_);
   poussiere_.dessiner(image_, L, H, ox, oy);
   nuit(ox, oy);
   aventure::dessinerLave(image_, L, H, ox, oy, partie_.lave(), eau_, millis());  // elle brille dans la nuit

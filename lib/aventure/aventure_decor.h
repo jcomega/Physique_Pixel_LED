@@ -40,6 +40,13 @@ class Decor {
     grotte_ = ouverte;
   }
   void sansMontagne() { montagne_ = false; }
+  bool surIle(float x, float y) const { return montagne_ && solIle(x - xMont_, y - yMont_) != SolIle::DEHORS; }
+  pixelroad::Sol sol(float x, float y) const {  // celui du monde, ou de l'île qui le cache
+    const SolIle s = montagne_ ? solIle(x - xMont_, y - yMont_) : SolIle::DEHORS;
+    return s == SolIle::DEHORS ? monde_->sol(x, y) : s == SolIle::EAU ? pixelroad::Sol::EAU : s == SolIle::PONT ? pixelroad::Sol::PONT : pixelroad::Sol::TERRE;
+  }
+  // Le décor du monde n'existe pas dans une forteresse ni sur l'île
+  bool cache(float x, float y) const { return (fort_ && fort_->enceinteEn(x, y)) || surIle(x, y); }
   bool surDalles(float x, float y) const { return fort_ && fort_->enceinteEn(x, y); }
   // Barrière du poste de contrôle proche (aventure_postes.h), une au plus : arrête les tanks et les obus
   void barriere(float x, float y, float demiL, float demiH) {
@@ -96,7 +103,7 @@ class Decor {
         if (!c) continue;
         for (int k = 0; k < c->nb; k++) {
           const pixelroad::Objet& o = c->objets[k];
-          if (fort_ && fort_->enceinteEn(o.x, o.y)) continue;
+          if (cache(o.x, o.y)) continue;
           if ((o.type != pixelroad::TypeObjet::BUISSON && !ecrasable(o.type)) || estEcrase(o.x, o.y)) continue;
           const float dx = x - o.x, dy = y - o.y, r = RAYON_TANK + o.demiL;
           if (dx * dx + dy * dy >= r * r) continue;

@@ -1154,9 +1154,13 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
         la grotte ; mur de lave ouvert derrière la montagne, d'un côté ou de l'autre : on la contourne. Mesuré sur 170 mondes : toujours une place,
         à 1007 px de la base en médiane, 1563 au plus. Le chef détruit,
         la grille s'ouvre (« GROTTE OUVERTE ! ») ; en attendant le cratère, y entrer termine le jeu comme avant.
-        **À faire plus tard** (demandé le 2026-12-28) : un dégradé entre la base du volcan et ce qu'il recouvre (routes, champs,
-        sol de la région), au lieu du bord net. Idée : sol volcanique sombre, cendres et cailloux de plus en plus clairsemés
-        sur 10 à 15 px autour de la base, peint dans les tuiles (rien de plus à dessiner à chaque image).
+        **Île codée le 2026-12-28, à essayer sur la table** (demandée : pas de bug de collision, une seule entrée) : la montagne
+        est sur une île de cendre, de l'eau tout autour et derrière, un seul pont en bois face à la grotte. Elle remplace le mur
+        de lave et cache tout ce que le monde a dessous. 6 gardiens : deux devant le pont, quatre sur l'île ; les boules
+        de feu ne tombent pas dans l'eau. Mesuré sur 170 mondes : toujours une place, à 890 px du château (médiane, 1270 au plus).
+        La rive clairsemée fait le dégradé avec le biome (demandé le 2026-12-28) ; les routes s'arrêtent au bord de l'eau.
+        Couleurs fausses de la montagne vues sur la table le 2026-12-28, corrigé : tables d'Obscurite vides avant la première nuit.
+        Fluidité relevée ce jour-là (avant l'île) : 28 à 41 images/s près du volcan, 28 à 39 ailleurs.
       - **L'arrivée** : l'écran s'assombrit, vies et munitions pleines, l'entrée s'effondre, le boss sort du fond du cratère.
       - **Le cratère** : 384 x 384 px (3 x 3 écrans), fermé par des parois ; rivières de lave avec passages, rochers qui
         arrêtent les obus des deux camps ; le boss les écrase en roulant.

@@ -25,6 +25,11 @@ class Butin {
  public:
   // Nouvelle partie : rien n'est pris
   void commencer(const pixelroad::Monde& monde, float xBase, float yBase, const Lieu* lieux, int nbLieux);
+  void eviter(const Lieu* lieux, int nbLieux) {  // d'autres lieux dont rester loin (le volcan) : coffres recherchés
+    lieux_ = lieux;
+    nbLieux_ = nbLieux;
+    for (auto& b : blocs_) b.valide = false;
+  }
   // Un petit pas de recherche autour de (x, y) : false = tout est trouvé
   bool suivre(float x, float y);
   void lacher(float x, float y);  // pièce d'un tank détruit

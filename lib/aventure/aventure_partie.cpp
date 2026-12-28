@@ -73,6 +73,10 @@ void Partie::viserVolcan(const Lieu& volcan) {
   actif_ = sorti_ = -1;
   etatCristal_ = EtatCristal::EN_PLACE;
   chercherMagasins();  // loin du volcan
+  butin_.eviter(lieux_, nb_);
+  for (int k = 0; postes_ && k < postes_->nb(); k++)  // l'île les recouvre
+    if (hypotf(postes_->poste(k).x - volcan.x, postes_->poste(k).y - volcan.y) < ILE_RAYON + 30) postes_->ouvrir(k);
+  decor_.montagne(volcan.x, volcan.y, grotte_ = false);
   choisirLieu();
 }
 
@@ -417,6 +421,7 @@ bool Partie::sur(float x, float y, int marge) {
   if (enFuite() && hypotf(x - lieux_[actif_].x, y - lieux_[actif_].y) > RAYON_ZONE - 16) return false;  // pas pour s'enfuir
   if (actif_ >= 0 && lieux_[actif_].parcours.enceinteEn(x, y) != lieux_[actif_].parcours.enceinteEn(tank_.x, tank_.y))
     return false;  // ne fait ni entrer dans la forteresse ni en sortir
+  if (decor_.surIle(x, y) != decor_.surIle(tank_.x, tank_.y)) return false;  // l'île : seulement par le pont
   if (poste_ >= 0 && !postes_->poste(poste_).memeCote(tank_.x, tank_.y, x, y)) return false;  // ne fait pas passer la barrière
   const int32_t ci = Lave::caseDe(x), cj = Lave::caseDe(y);
   for (int32_t j = -marge; j <= marge; j++)
@@ -502,7 +507,7 @@ void Partie::pas(const Commande& c) {
   depuisContact_ += PAS_S;
   depuisDepannage_ += PAS_S;
   ralenti_ = fmaxf(0, ralenti_ - PAS_S);
-  sol_ = decor_.surDalles(tank_.x, tank_.y) ? Sol::ROUTE : monde_->sol(tank_.x, tank_.y);
+  sol_ = decor_.surDalles(tank_.x, tank_.y) ? Sol::ROUTE : decor_.sol(tank_.x, tank_.y);
   dansLaLave_ = lave_.brule(tank_.x, tank_.y);
   if (dansLaLave_ && depuisBrulure_ >= ameliorations_.brulure) {
     depuisBrulure_ = 0;

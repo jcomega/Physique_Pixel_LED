@@ -48,7 +48,7 @@ int Decor::toucherMaison(float x, float y, int tirs) {
   for (int k = 0; k < c->nb; k++) {
     const Objet& o = c->objets[k];
     if (!batiment(o.type) || fabsf(x - o.x) >= o.demiL || fabsf(y - o.y) >= o.demiH || estRuine(o.x, o.y)) continue;
-    if (fort_ && fort_->enceinteEn(o.x, o.y)) continue;
+    if (cache(o.x, o.y)) continue;
     int n = 0;
     while (n < nbAbimees_ && (abimeesX_[n] != o.x || abimeesY_[n] != o.y)) n++;
     if (n == nbAbimees_) {  // premier tir sur elle
@@ -75,7 +75,7 @@ int Decor::demolir(float x, float y, float rayon) {
     if (!c.valide) continue;
     for (int k = 0; k < c.nb; k++) {
       const Objet& o = c.objets[k];
-      if (!batiment(o.type) || estRuine(o.x, o.y) || (fort_ && fort_->enceinteEn(o.x, o.y))) continue;
+      if (!batiment(o.type) || estRuine(o.x, o.y) || cache(o.x, o.y)) continue;
       const float dx = fmaxf(0, fabsf(x - o.x) - o.demiL), dy = fmaxf(0, fabsf(y - o.y) - o.demiH);
       if (dx * dx + dy * dy >= rayon * rayon) continue;
       ecrouler(o);
@@ -148,7 +148,7 @@ bool Decor::libre(float x, float y, const Lave& lave, bool roule) {
     if (dx * dx + dy * dy < R * R) return false;
   }
   for (const auto& p : POINTS)
-    if (monde_->sol(x + p[0], y + p[1]) == Sol::EAU && !(fort_ && fort_->enceinteEn(x + p[0], y + p[1]))) return false;
+    if (sol(x + p[0], y + p[1]) == Sol::EAU && !(fort_ && fort_->enceinteEn(x + p[0], y + p[1]))) return false;
   for (int32_t j = caseMonde(y - R); j <= caseMonde(y + R); j++)
     for (int32_t i = caseMonde(x - R); i <= caseMonde(x + R); i++) {
       const CaseDecor& c = exiger(i, j);
@@ -156,7 +156,7 @@ bool Decor::libre(float x, float y, const Lave& lave, bool roule) {
         const Objet& o = c.objets[k];
         if (!o.bloquant || (ecrasable(o.type) && (roule || estEcrase(o.x, o.y)))) continue;
         if (batiment(o.type) && estRuine(o.x, o.y)) continue;
-        if (fort_ && fort_->enceinteEn(o.x, o.y)) continue;
+        if (cache(o.x, o.y)) continue;
         float dx = fabsf(x - o.x), dy = fabsf(y - o.y), r = R;
         if (o.rond) r += o.demiL;
         else {
@@ -182,7 +182,7 @@ bool Decor::arreteObus(float x, float y, const Lave& lave) const {
     const Objet& o = c->objets[k];
     if (!o.bloquant || (ecrasable(o.type) && estEcrase(o.x, o.y))) continue;
     if (batiment(o.type) && estRuine(o.x, o.y)) continue;
-    if (fort_ && fort_->enceinteEn(o.x, o.y)) continue;
+    if (cache(o.x, o.y)) continue;
     const float dx = x - o.x, dy = y - o.y;
     const bool dedans = o.rond ? dx * dx + dy * dy < o.demiL * o.demiL : fabsf(dx) < o.demiL && fabsf(dy) < o.demiH;
     if (dedans && !lave.brule(o.x, o.y)) return true;

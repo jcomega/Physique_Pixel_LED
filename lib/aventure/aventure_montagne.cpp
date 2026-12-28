@@ -44,7 +44,27 @@ float bruit(float x, float y) {  // 0 à 1, une maille d'un px
   const auto n = [](int a, int b) { return (melange(a, b) & 1023) / 1023.0f; };
   return (n(i, j) * (1 - u) + n(i + 1, j) * u) * (1 - v) + (n(i, j + 1) * (1 - u) + n(i + 1, j + 1) * u) * v;
 }
+
+// Bords irréguliers : ondule(dx, 0) + ondule(dy, 1)
+float ondule(float v, int axe) { return 2.5f * sinf(axe ? v * 0.11f : v * 0.09f + 1); }
+// demi : demi-largeur de la montagne à cette hauteur (0 : pas de montagne)
+SolIle solIle(float dx, float dy, float onde, float demi) {
+  if (fabsf(dx) < PONT_DEMI_L && dy >= PONT_DEBUT && dy < PONT_FIN) return SolIle::PONT;
+  const float r = ILE_RAYON + onde;
+  if (dx * dx + dy * dy > r * r) return SolIle::DEHORS;
+  const float u = dx / (78 + onde), v = (dy - 26) / (46 + onde);
+  return u * u + v * v < 1 || fabsf(dx) < demi ? SolIle::TERRE : SolIle::EAU;
+}
+float demiRive(float dy) {  // la montagne et 5 px de rive
+  if (dy > 0 || dy < -MONTAGNE_H - 5) return 0;
+  return demiLargeur(dy < -MONTAGNE_H ? -MONTAGNE_H : dy) + 5;
+}
 }  // namespace
+
+SolIle solIle(float dx, float dy) {
+  if (fabsf(dx) >= ILE_COTE / 2 || fabsf(dy) >= ILE_COTE / 2) return SolIle::DEHORS;
+  return solIle(dx, dy, ondule(dx, 0) + ondule(dy, 1), demiRive(dy));
+}
 
 bool surMontagne(float dx, float dy, bool ouverte) {
   if (dy >= 0 || dy < -MONTAGNE_H || fabsf(dx) >= MONTAGNE_DEMI_L) return false;
@@ -60,24 +80,23 @@ bool toucheMontagne(float dx, float dy, float r, bool ouverte) {
          surMontagne(dx - d, dy + d, ouverte) || surMontagne(dx + d, dy - d, ouverte) || surMontagne(dx - d, dy - d, ouverte);
 }
 
-bool placeMontagne(const Monde& monde, float x, float y) {
-  constexpr int HAUT = -(int)MONTAGNE_H - 4, BAS = (int)PLACE_DEVANT, COTE = (int)PLACE_COTE;
-  constexpr float SEUIL_L = 22, SEUIL_H = 32;  // px : juste devant la grotte, là où le chef fait sa ronde, pas de rocher
-  for (int pas : {8, 3, 1})  // en gros d'abord (la plupart des refus), puis chaque pixel : un filet d'eau peut être très fin
-    for (int dy = HAUT; dy <= BAS; dy += pas)
-      for (int dx = -COTE; dx <= COTE; dx += pas) {
-        const Sol s = monde.sol(x + dx, y + dy);
-        if (s == Sol::EAU || s == Sol::GLACE || s == Sol::PONT) return false;
-      }
+bool placeIle(const Monde& monde, float x, float y) {
+  constexpr int COTE = 14, HAUT = 104, BAS = 134;
+  for (int dy = HAUT; dy <= BAS; dy += 2)
+    for (int dx = -COTE; dx <= COTE; dx += 2) {
+      if (solIle(dx, dy) != SolIle::DEHORS) continue;
+      const Sol s = monde.sol(x + dx, y + dy);
+      if (s == Sol::EAU || s == Sol::GLACE || s == Sol::PONT) return false;
+    }
   Objet o[MAX_OBJETS];
   const auto caseMonde = [](float v) { return (int32_t)floorf(v / CASE); };
   for (int32_t j = caseMonde(y + HAUT); j <= caseMonde(y + BAS); j++)
     for (int32_t i = caseMonde(x - COTE); i <= caseMonde(x + COTE); i++) {
       const int n = monde.objets(i, j, o);
       for (int k = 0; k < n; k++) {
-        const float dx = fabsf(o[k].x - x) - o[k].demiL, dy = o[k].y - y, h = o[k].rond ? o[k].demiL : o[k].demiH;
-        if (Decor::batiment(o[k].type) && dx < COTE && dy + h > HAUT && dy - h < BAS) return false;
-        if (o[k].bloquant && !Decor::ecrasable(o[k].type) && dx < SEUIL_L && dy + h > 0 && dy - h < SEUIL_H) return false;
+        const float dy = o[k].y - y, h = o[k].rond ? o[k].demiL : o[k].demiH;
+        if (o[k].bloquant && !Decor::ecrasable(o[k].type) && fabsf(o[k].x - x) - o[k].demiL < COTE && dy + h > HAUT && dy - h < BAS)
+          return false;
       }
     }
   return true;
@@ -193,6 +212,54 @@ void dessinerMontagne(uint16_t* image, int L, int H, int x, int y, const uint16_
       for (int px = fx - r; px <= fx + r; px++)
         if (px >= 0 && py >= 0 && px < L && py < H && (px - fx) * (px - fx) + (py - fy) * (py - fy) <= r * r && ((px + py) & 1))
           image[py * L + px] = c;
+  }
+}
+
+void preparerIle(uint16_t* p) {
+  constexpr int R = ILE_COTE / 2;
+  float ondeX[ILE_COTE];
+  for (int k = 0; k < ILE_COTE; k++) ondeX[k] = ondule(k - R, 0);
+  for (int dy = -R; dy <= R; dy++) {
+    const float ondeY = ondule(dy, 1), demi = demiRive(dy);
+    for (int dx = -R; dx <= R; dx++, p++) {
+      const auto sol = [&](int u, int v) {  // voisin proche
+        if (abs(dx + u) > R || abs(dy + v) > R) return SolIle::DEHORS;
+        return solIle(dx + u, dy + v, ondeX[dx + u + R] + (v ? ondule(dy + v, 1) : ondeY), v ? demiRive(dy + v) : demi);
+      };
+      const uint32_t h = melange(dx, dy);
+      const SolIle s = sol(0, 0);
+      if (s == SolIle::DEHORS) {  // rive de sable et de cendre, de plus en plus clairsemée
+        const float loin = sqrtf((float)(dx * dx + dy * dy)) - ILE_RAYON - ondeX[dx + R] - ondeY;
+        const bool grain = loin < 2 || (loin < 10 && (float)(h & 255) > 255 * (loin - 2) / 8);
+        *p = !grain ? VIDE : h & 256 ? rgb565(112, 98, 84) : rgb565(150, 130, 100);
+      } else if (s == SolIle::PONT) {  // planches en travers, garde-corps
+        const int a = abs(dx);
+        const float usure = 0.88f + 0.24f * ((h >> 4 & 15) / 15.0f);
+        *p = a >= 10 ? rgb565(52, 32, 18) : a == 9 ? rgb565(186, 134, 78) : (dy + R) % 4 == 3 ? rgb565(84, 54, 30)
+                                                                          : teinte(148 * usure, 102 * usure, 58 * usure);
+      } else if (s == SolIle::EAU) {
+        const bool ecume = sol(2, 0) == SolIle::TERRE || sol(-2, 0) == SolIle::TERRE || sol(0, 2) == SolIle::TERRE || sol(0, -2) == SolIle::TERRE;
+        const int vague = (int)floorf((dx + 2 * dy) / 7.0f + 3 * bruit(dx * 0.07f + 90, dy * 0.07f + 90));
+        *p = ecume && h % 3 ? rgb565(150, 200, 214) : (uint16_t)(EAU_REPERE + (vague & 3));
+      } else {  // sol volcanique : cendre sombre, quelques braises, rive plus claire
+        const bool rive = sol(2, 0) == SolIle::EAU || sol(-2, 0) == SolIle::EAU || sol(0, 2) == SolIle::EAU || sol(0, -2) == SolIle::EAU;
+        const float l = 0.72f + 0.42f * bruit(dx * 0.09f + 40, dy * 0.09f + 40) + ((int)(h % 9) - 4) * 0.018f;
+        *p = rive ? teinte(134 * l, 114 * l, 92 * l) : h % 211 == 0 ? rgb565(214, 84, 24) : h % 37 == 0 ? rgb565(48, 40, 42) : teinte(98 * l, 82 * l, 78 * l);
+      }
+    }
+  }
+}
+
+void dessinerIle(uint16_t* image, int L, int H, int x, int y, const uint16_t* pixels, const uint16_t eau[4]) {
+  constexpr int R = ILE_COTE / 2;
+  const int g = x - R > 0 ? x - R : 0, d = x + R + 1 < L ? x + R + 1 : L;
+  for (int iy = y - R > 0 ? y - R : 0; iy <= y + R && iy < H; iy++) {
+    const uint16_t* source = pixels + (iy - y + R) * ILE_COTE - (x - R);
+    uint16_t* ligne = image + iy * L;
+    for (int ix = g; ix < d; ix++) {
+      const uint16_t c = source[ix];
+      if (c != VIDE) ligne[ix] = estEau(c) ? eau[c & 3] : c;
+    }
   }
 }
 

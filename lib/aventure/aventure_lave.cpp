@@ -179,7 +179,7 @@ void Lave::jaillir(float dt, const pixelroad::Monde& monde, float x, float y, fl
   if (hasard(2) && vx * vx + vy * vy > 100) a = atan2f(vy, vx) + ((int)hasard(2001) - 1000) / 1000.0f;
   const float d = JET_MIN + hasard((uint32_t)(JET_MAX - JET_MIN)), jx = x + d * cosf(a), jy = y + d * sinf(a);
   if (volcan) {
-    if (hypotf(jx - sx_, jy - sy_) < 3 * TAILLE_LAVE || surMontagne(jx - sx_, jy - sy_)) return;
+    if (hypotf(jx - sx_, jy - sy_) < 3 * TAILLE_LAVE || solIle(jx - sx_, jy - sy_) == SolIle::EAU || surMontagne(jx - sx_, jy - sy_)) return;
   } else {
     if (monde.region(jx, jy) != pixelroad::Region::DESERT) return;
     if (mode_ != ModeLave::CALME && hypotf(jx - sx_, jy - sy_) < RAYON_ZONE + 2 * TAILLE_LAVE) return;
@@ -187,7 +187,9 @@ void Lave::jaillir(float dt, const pixelroad::Monde& monde, float x, float y, fl
   *jet = {caseDe(jx), caseDe(jy), 0, 0, true, false};
   for (int k = 0; k < 5; k++) {
     const int32_t i = jet->i + CROIX[k][0], j = jet->j + CROIX[k][1];
-    if (!dedans(i, j) || cases_[place(i, j)] != RIEN || !terreFerme(monde, i, j)) continue;
+    if (!dedans(i, j) || cases_[place(i, j)] != RIEN) continue;
+    const SolIle ile = volcan ? solIle((i + 0.5f) * TAILLE_LAVE - sx_, (j + 0.5f) * TAILLE_LAVE - sy_) : SolIle::DEHORS;
+    if (ile == SolIle::EAU || (ile == SolIle::DEHORS && !terreFerme(monde, i, j))) continue;
     cases_[place(i, j)] = ANNONCEE;
     delais_[place(i, j)] = 255;  // c'est vieillirJets() qui l'allume
     jet->siennes |= 1 << k;

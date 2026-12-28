@@ -26,7 +26,7 @@ struct Lieu {
 class RechercheLieu {
  public:
   // voulues : un bit par région, dans l'ordre de pixelroad::Region
-  // forteresse = false : le volcan, avec la place de sa montagne (aventure_montagne.h), sans eau ni pont
+  // forteresse = false : le volcan, au milieu de son île (aventure_montagne.h)
   // dMin : distance au moins à (x0, y0) ; eviter : lieux dont rester à ENTRE_CRISTAUX px (le volcan)
   void commencer(const pixelroad::Monde& monde, float x0, float y0, uint8_t voulues = TOUTES_LES_REGIONS,
                  float dMin = DISTANCE_MIN, const Lieu* eviter = nullptr, int nbEviter = 0, bool forteresse = true);

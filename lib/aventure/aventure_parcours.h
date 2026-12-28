@@ -1,8 +1,7 @@
 #pragma once
 // AVENTURE : le parcours autour d'un cristal (C++ pur, sans allocation, testé en native).
-// Au volcan : un mur de lave autour de la montagne, rond ou carré, ouvert derrière elle, d'un côté ou de l'autre : il faut
-// la contourner pour arriver devant la grotte (le « cristal » est son seuil). Le mur suit la grille de la lave (cases de 8 px, aventure_lave.h) et recouvre les routes.
-// Plusieurs formes sont essayées ; seule une forme dont on peut atteindre le cristal est gardée (eau et décor compris).
+// Au volcan : son île (aventure_montagne.h), sans mur de lave ; le « cristal » est le seuil de la grotte. Gardée seulement
+// si on peut l'atteindre par le pont.
 // Même monde, même lieu = même parcours.
 // Les cristaux ont une forteresse (aventure_forteresse.h), dans une zone de 200 px et un peu plus.
 #include "monde.h"

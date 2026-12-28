@@ -583,7 +583,7 @@ void Combat::decider(Ennemi& e, const Monde& monde, const Decor& decor, const La
     for (; d <= 38; d += 8) {
       const float x = e.tank.x + ux * d, y = e.tank.y + uy * d;
       if (chaud(x, y) != brule ? !brule : (brule && d > 24)) break;  // en feu : la sortie la plus proche
-      if (monde.sol(x, y) == Sol::EAU || decor.arreteObus(x, y, lave)) break;
+      if (decor.sol(x, y) == Sol::EAU || decor.arreteObus(x, y, lave)) break;
       if (brule && !chaud(x, y)) {
         d = 60 - d;  // sortie trouvée : d'autant mieux qu'elle est proche
         break;

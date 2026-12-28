@@ -4,6 +4,7 @@
 // 5 x 5 cases autour du joueur, complétées d'une case au plus par image.
 #include <cmath>
 
+#include "aventure_cratere.h"
 #include "aventure_lave.h"
 #include "aventure_montagne.h"
 #include "aventure_parcours.h"
@@ -40,13 +41,16 @@ class Decor {
     grotte_ = ouverte;
   }
   void sansMontagne() { montagne_ = false; }
+  // Le cratère du boss, à garder valable, gardé par commencer() (nullptr : le monde) : il remplace tout le reste
+  void cratere(const Cratere* c) { cratere_ = c; }
   bool surIle(float x, float y) const { return montagne_ && solIle(x - xMont_, y - yMont_) != SolIle::DEHORS; }
   pixelroad::Sol sol(float x, float y) const {  // celui du monde, ou de l'île qui le cache
+    if (cratere_) return pixelroad::Sol::TERRE;
     const SolIle s = montagne_ ? solIle(x - xMont_, y - yMont_) : SolIle::DEHORS;
     return s == SolIle::DEHORS ? monde_->sol(x, y) : s == SolIle::EAU ? pixelroad::Sol::EAU : s == SolIle::PONT ? pixelroad::Sol::PONT : pixelroad::Sol::TERRE;
   }
-  // Le décor du monde n'existe pas dans une forteresse ni sur l'île
-  bool cache(float x, float y) const { return (fort_ && fort_->enceinteEn(x, y)) || surIle(x, y); }
+  // Le décor du monde n'existe pas dans une forteresse, sur l'île ni dans le cratère
+  bool cache(float x, float y) const { return cratere_ || (fort_ && fort_->enceinteEn(x, y)) || surIle(x, y); }
   bool surDalles(float x, float y) const { return fort_ && fort_->enceinteEn(x, y); }
   // Barrière du poste de contrôle proche (aventure_postes.h), une au plus : arrête les tanks et les obus
   void barriere(float x, float y, float demiL, float demiH) {
@@ -138,6 +142,7 @@ class Decor {
   int nbEcrases_ = 0, prochainEcrase_ = 0;
   float xBar_ = 0, yBar_ = 0, lBar_ = 0, hBar_ = 0;  // lBar_ = 0 : pas de barrière
   const Parcours* fort_ = nullptr;
+  const Cratere* cratere_ = nullptr;
   float ruinesX_[MAX_RUINES] = {}, ruinesY_[MAX_RUINES] = {}, abimeesX_[MAX_ABIMEES] = {}, abimeesY_[MAX_ABIMEES] = {};
   uint8_t tirs_[MAX_ABIMEES] = {};
   int nbRuines_ = 0, prochaineRuine_ = 0, nbAbimees_ = 0, prochaineAbimee_ = 0;

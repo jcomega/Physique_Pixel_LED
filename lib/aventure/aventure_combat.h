@@ -54,6 +54,9 @@ enum class Genre : uint8_t { TANK, ECLAIREUR, BLINDE, KAMIKAZE, TIREUR };
 constexpr int NB_GENRES = 5;
 const char* nomGenre(Genre g);            // sans accent, pour l'écran
 constexpr uint32_t CHANCE_GENRE = 60;     // % des arrivées, dès qu'un genre est possible
+// Un blindé sur deux a un champ de force : une bulle qui absorbe des obus de tous les côtés avant d'éclater
+constexpr int COUPS_CHAMP = 2;               // obus ; mine, méga-obus ou explosion : éclate d'un coup
+constexpr float RAYON_CHAMP = 12, CHAMP_EN_PLUS = 5;  // px : dessin ; plus gros à toucher
 constexpr float RAYON_BLINDE_EN_PLUS = 2;  // px : plus gros à toucher
 constexpr float RAYON_KAMIKAZE = 16;      // px : son explosion
 constexpr float VISEE_S = 1.1f, VISEE_FIGEE_S = 0.4f;  // tireur : durée du trait, dont la fin sans suivre le joueur
@@ -104,6 +107,7 @@ struct Ennemi {
   bool sentinelle = false, fixe = false;  // d'un poste ; fixe : à son poste
   bool chef = false;           // le gros tank du volcan (un gardien)
   Genre genre = Genre::TANK;
+  int8_t champ = 0;            // blindé : obus que son champ de force arrête encore
   bool horaire = false;        // éclaireur : son sens autour du joueur
   float visee = 0, portee = 0;  // tireur : s avant son tir (0 : ne vise pas), longueur du trait
   uint8_t numero = 0;          // du gardien, dans son parcours
@@ -128,6 +132,7 @@ class Combat {
     rZone_ = rayon;
   }
   void poursuite(bool active) { poursuite_ = active; }
+  void proteger(int k) { ennemis_[k].champ = COUPS_CHAMP; }  // champ de force (tests)
   // Et sa ronde, de (x0, y0) à (x1, y1)
   void ajouterGardien(int numero, float x0, float y0, float x1, float y1, Genre genre = Genre::TANK);
   void ajouterChef(float x0, float y0, float x1, float y1);  // et sa ronde ; compte comme un gardien
@@ -254,6 +259,7 @@ class Combat {
   void souffler(float x, float y, int joueurVies);  // explosion d'un kamikaze
   void exploserMega(float x, float y, int joueurVies);
   void blesser(Ennemi& e, int joueurVies);
+  void frapper(Ennemi& e, int joueurVies);  // mine ou explosion
   int apparaitre(const pixelroad::Monde& monde, Decor& decor, const Lave& lave, const pixelroad::Voiture& j);
   Contenu tirerContenu(int vies);
   bool caisseProche(const Ennemi& e, float& x, float& y) const;  // la plus proche, à PORTEE_CHASSEUR px

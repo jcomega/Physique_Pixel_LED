@@ -40,6 +40,9 @@ void Partie::commencer(const Monde& monde, uint32_t graine, const Lieu* lieux, i
   etatCristal_ = EtatCristal::EN_PLACE;
   decor_.murs(base.x, base.y, BASE_DEMI_L, BASE_DEMI_H);
   volcan_ = volcanEteint_ = grotte_ = false;
+  versCratere_ = false;
+  cratere_ = nullptr;
+  decor_.cratere(nullptr);
   decor_.sansMontagne();
   graine_ = graine;
   duree_ = 0;
@@ -62,7 +65,8 @@ void Partie::commencer(const Monde& monde, uint32_t graine, const Lieu& cristal,
   activer(0);
 }
 
-void Partie::viserVolcan(const Lieu& volcan) {
+void Partie::viserVolcan(const Lieu& volcan, bool versCratere) {
+  versCratere_ = versCratere;
   unique_ = volcan;
   lieux_ = &unique_;
   nb_ = 1;
@@ -78,6 +82,36 @@ void Partie::viserVolcan(const Lieu& volcan) {
     if (hypotf(postes_->poste(k).x - volcan.x, postes_->poste(k).y - volcan.y) < ILE_RAYON + 30) postes_->ouvrir(k);
   decor_.montagne(volcan.x, volcan.y, grotte_ = false);
   choisirLieu();
+}
+
+void Partie::entrerCratere(const Cratere& cratere) {
+  cratere_ = &cratere;
+  volcan_ = volcanEteint_ = grotte_ = surSeuil_ = false;
+  lieux_ = nullptr;
+  nb_ = 0;
+  actif_ = sorti_ = -1;
+  etatCristal_ = EtatCristal::EN_PLACE;
+  etat_ = Etat::COURSE;
+  ameliorations_ = ameliorations(gagnes_);
+  vies_ = ameliorations_.limites.vies;
+  reste_ = ralenti_ = 0;
+  renforts_ = 0;
+  pontLeve_ = contactConnu_ = dansLaLave_ = glisse_ = false;
+  depuisBrulure_ = depuisCoup_ = depuisDepannage_ = 100;
+  depannages_ = 0;
+  evenements_ = 0;
+  quitterPoste();
+  postes_ = nullptr;
+  decor_.forteresse(nullptr);
+  decor_.sansMontagne();
+  decor_.cratere(&cratere);
+  lave_.remplir(CENTRE_CRATERE, CENTRE_CRATERE, CASES_CRATERE, [&](int i, int j) { return cratere.lave(i, j); });
+  combat_.commencer(graine_ + retours_);
+  combat_.limites(ameliorations_.limites);
+  police_.commencer(*monde_);
+  region_ = Region::DESERT;
+  tank_.vx = tank_.vy = 0;
+  placer(ENTREE_CRATERE_X, ENTREE_CRATERE_Y, 0);
 }
 
 void Partie::continuer() {
@@ -101,6 +135,7 @@ float Partie::distanceBase() const { return hypotf(tank_.x - base_.dx, tank_.y -
 
 void Partie::repartir() {
   retours_++;
+  if (cratere_) return entrerCratere(*cratere_);
   if (cristalPorte()) {
     if (enFuite()) {
       sorti_ = -1;
@@ -336,8 +371,8 @@ void Partie::placer(float x, float y, float angle) {
   tank_.y = y;
   tank_.angle = angle;
   vitesse_ = 0;
-  sol_ = monde_->sol(x, y);
   decor_.commencer(*monde_, x, y);
+  sol_ = decor_.sol(x, y);
 }
 
 void Partie::perdreVie() {
@@ -424,7 +459,7 @@ bool Partie::memeCote(float x, float y) const {
 
 bool Partie::sur(float x, float y, int marge) {
   // Dans un parcours : ne fait pas passer un mur
-  if (lave_.mode() == ModeLave::GARDE && dansZone() && !memeCote(x, y)) return false;
+  if ((cratere_ || (lave_.mode() == ModeLave::GARDE && dansZone())) && !memeCote(x, y)) return false;
   if (enFuite() && hypotf(x - lieux_[actif_].x, y - lieux_[actif_].y) > RAYON_ZONE - 16) return false;  // pas pour s'enfuir
   if (actif_ >= 0 && lieux_[actif_].parcours.enceinteEn(x, y) != lieux_[actif_].parcours.enceinteEn(tank_.x, tank_.y))
     return false;  // ne fait ni entrer dans la forteresse ni en sortir
@@ -462,6 +497,7 @@ bool Partie::depanner() {
   constexpr int POINTS = 8;  // par route : environ tous les 8 px
   // Du plus proche au plus loin, par anneaux de 8 px : d'abord le milieu d'une route (pas un pont)
   auto surRoute = [&](float debut, float fin) {
+    if (cratere_) return false;
     const int32_t rayon = (int32_t)ceilf(fin / CASE);
     for (float r = debut; r < fin; r += 8)
       for (int32_t j = cj - rayon; j <= cj + rayon; j++)
@@ -574,12 +610,20 @@ void Partie::actualiser(float dt, const Commande& commande) {
   if (!monde_) return;
   if (etat_ != Etat::COURSE) ralenti_ = 0;
   if (dt > 0.1f) dt = 0.1f;
-  region_ = monde_->region(tank_.x, tank_.y);
-  glisse_ = region_ == Region::NEIGE && !dansZone();
+  if (!cratere_) {
+    region_ = monde_->region(tank_.x, tank_.y);
+    glisse_ = region_ == Region::NEIGE && !dansZone();
+  }
   reste_ += dt;
   while (reste_ >= PAS_S) {
     pas(commande);
     reste_ -= PAS_S;
+  }
+  if (cratere_) {
+    if (etat_ != Etat::COURSE) return;
+    lave_.actualiser(dt, *monde_, tank_.x, tank_.y, tank_.vx, tank_.vy);
+    combat_.actualiser(dt, *monde_, decor_, lave_, tank_, vies_, 0, 0, depuisCoup_ < INTOUCHABLE_S);
+    return subir();
   }
   decor_.suivre(tank_.x, tank_.y);
   suivreMagasins();
@@ -610,12 +654,13 @@ void Partie::actualiser(float dt, const Commande& commande) {
     surSeuil_ = seuil;
   }
   if (volcan_ && grotte_ && surSeuil_ && tank_.y < cristal_.y - GROTTE_ATTEINTE) {
+    tank_.vx = tank_.vy = vitesse_ = 0;
+    evenements_ |= EVT_VOLCAN;
+    if (versCratere_) return;
     etat_ = Etat::GAGNEE;
     volcanEteint_ = true;
     lave_.eteindre();
     combat_.retirerGardiens();
-    tank_.vx = tank_.vy = vitesse_ = 0;
-    evenements_ |= EVT_VOLCAN;
     return;
   }
   const auto touche = [this](const Lieu& l) { return hypotf(tank_.x - l.x, tank_.y - l.y) < RAYON_TANK + TOUCHE_CRISTAL; };
@@ -685,6 +730,10 @@ void Partie::actualiser(float dt, const Commande& commande) {
   if (region_ == Region::LACS && !calme) minerPonts();
   for (int k = 0; k < MAX_ENNEMIS; k++)
     if (combat_.ennemi(k).actif && ecraser(combat_.ennemi(k).tank.x, combat_.ennemi(k).tank.y)) combat_.freiner(k);
+  subir();
+}
+
+void Partie::subir() {
   if ((combat_.evenements() & EVT_COEUR) && vies_ < ameliorations_.limites.vies) vies_++;
   if (combat_.evenements() & EVT_COUP) {
     depuisCoup_ = 0;

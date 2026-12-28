@@ -1129,6 +1129,7 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
       un obus du joueur qui traverse un arbre le couche (arbres abattus validés sur la table).
     - **Coffres et argent** (décidé le 2026-12-28, après les essais) : assez de coffres, fréquence inchangée ; l'argent venait
       trop vite : 5 pièces par coffre au lieu de 8, prix inchangés. À essayer sur la table.
+      Prix doublés (demandé le même jour, 205 pièces en caisse à 5 cristaux) : cœur 10, munitions 6, méga-obus 16, bouclier 16, mystère 8.
     - **Ennemis variés** (demandés le 2026-12-28, codés et testés en native, à essayer sur la table) : dans tous les biomes,
       un genre de plus à chaque cristal gagné (aucun avant le premier), un seul de chaque à la fois, environ 6 arrivées
       sur 10 ; nom affiché la première fois qu'on le voit. Le tank violet reste partout ; embuscades, gardiens et postes
@@ -1136,6 +1137,8 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
       - 1 cristal, **éclaireur** (petit, jaune) : 1 obus, rapide, tourne autour du joueur et tire peu.
       - 2 cristaux, **blindé** (gros, gris foncé, plaque bleu clair à l'avant) : lent ; les obus ricochent sur l'avant
         (50° de chaque côté) ; 2 obus de côté ou de dos ; mine ou méga-obus : d'un coup ; 2 pièces.
+        Une fois sur deux avec un **champ de force** (idée d'un joueur, 2026-12-28) : une bulle bleue absorbe deux obus de n'importe
+        quel côté avant d'éclater ; mine ou méga-obus : elle éclate, le blindé reste. À essayer.
       - 3 cristaux, **kamikaze** (rouge clignotant) : 1 obus, fonce et explose à 16 px : une vie, et les ennemis proches.
       - 4 cristaux, **tireur** (vert foncé) : 2 obus, reste loin ; un trait rouge suit le joueur 0,7 s, se fige 0,4 s,
         puis l'obus part, deux fois plus vite que les autres.
@@ -1185,6 +1188,10 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
       - **Défaite** : retour à l'entrée du cratère, boss entier, sans refaire le chef. En quittant le jeu, on garde les six
         cristaux et on repart de la base (la sauvegarde ne change pas).
       - **ESSAI BOSS** sur l'accueil, comme ESSAI VOLCAN : tout de suite dans le cratère, rien n'est écrit.
+      - **Étape 2 codée le 2026-12-28, à essayer** (aventure_cratere.h) : le cratère, la descente (écran qui s'assombrit), les deux
+        essais. Rivière de lave en anneau à trois passages, 15 rochers, centre libre de 70 px ; caisses comme dans le monde.
+        ESSAI VOLCAN y mène par la grotte, ESSAI BOSS tout de suite ; une vraie partie se termine encore à la grotte, tant que
+        le boss n'est pas fait. On en sort par le menu.
       - **Technique** : module à part (aventure_cratere.h, aventure_boss.h, C++ pur testé en native) plutôt qu'un nouveau
         biome dans le Monde, partagé avec Pixel Road, Arène Combat et LAVE RUSH, qui risquerait de les changer.
         Fond peint une fois (~290 Ko de l'arène), conduite, tank, obus et explosions existants réutilisés. À mesurer : le

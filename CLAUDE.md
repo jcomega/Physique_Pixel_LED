@@ -327,7 +327,8 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   jamais d'eau devant le pont ; image gardée dans l'arène ; la NVS ne garde que le plan et le sens), combat.h (ennemis, gardiens, sentinelles, embuscades, caisses ; Genre = éclaireur, blindé, kamikaze, tireur, un de plus
   par cristal gagné, valeurs dans REGLAGES de aventure_combat.cpp ; un ou deux gardiens variés par lieu, Partie::genreGardien()), postes.h (barrières sur les routes),
   base.h (château), quete.h (améliorations, sauvegarde), gardes.h (lieux et postes gardés en NVS pour une reprise rapide ;
-  augmenter VERSION_LIEUX si le monde ou les lieux changent), jour.h (jour / nuit), lave.h, decor.h (cactus, buissons et
+  augmenter VERSION_LIEUX si le monde ou les lieux changent), cratere.h (carte à part
+  du boss final, en cours : Partie::entrerCratere(), Decor et Lave y sont communs), jour.h (jour / nuit), lave.h, decor.h (cactus, buissons et
   arbres écrasés), chenilles.h. Monde en grandes régions : Monde::initialiser(graine, false, true), AVENTURE seulement.
   Jeu src/jeux/aventure/ : voix comme LAVE RUSH ; NVS, espace « aventure » (partie écrite à chaque cristal et à la
   victoire seulement). « ESSAI VOLCAN » sur l'accueil (gardé pour l'entraînement) : les six cristaux d'emblée, rien n'est écrit. Sons du

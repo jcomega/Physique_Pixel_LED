@@ -39,6 +39,7 @@ void Lave::commencer(uint32_t graine, float x, float y) {
   i0_ = caseDe(x) - N / 2;
   j0_ = caseDe(y) - N / 2;
   reste_ = 0;
+  fixe_ = false;
   mode_ = ModeLave::CALME;
   parcours_ = nullptr;
   for (auto& jet : jets_) jet.actif = false;
@@ -232,7 +233,7 @@ void Lave::pas(const pixelroad::Monde& monde, float t) {
 
 void Lave::actualiser(float dt, const pixelroad::Monde& monde, float x, float y, float vx, float vy) {
   const int32_t i0 = i0_, j0 = j0_;
-  deplacer(caseDe(x) - N / 2, caseDe(y) - N / 2);
+  if (!fixe_) deplacer(caseDe(x) - N / 2, caseDe(y) - N / 2);
   vieillirJets(dt);
   if (mode_ == ModeLave::CALME) return;
   if (mode_ == ModeLave::GARDE) {

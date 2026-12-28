@@ -100,12 +100,17 @@ class Partie {
   const Magasins& magasins() const { return magasins_; }
   // Les six cristaux gagnés : le volcan devient le seul lieu (copié), gardé comme un cristal, avec le gros tank chef et les
   // boules de feu ; entrer dans la grotte de sa montagne, le chef détruit, = victoire (GAGNEE + EVT_VOLCAN). Après commencer() ou continuer()
-  void viserVolcan(const Lieu& volcan);
+  // versCratere : la grotte mène au cratère (EVT_VOLCAN seulement, puis entrerCratere())
+  void viserVolcan(const Lieu& volcan, bool versCratere = false);
+  // Le cratère du boss (aventure_cratere.h), à garder valable : vies et munitions pleines, plus rien du monde. Après
+  // commencer(), à tout moment ; plus de vie : repartir() y ramène
+  void entrerCratere(const Cratere& cratere);
+  bool auCratere() const { return cratere_ != nullptr; }
   bool auVolcan() const { return volcan_; }
   bool volcanEteint() const { return volcanEteint_; }
   bool grotteOuverte() const { return volcan_ && grotte_; }
   void continuer();  // après GAGNEE
-  void repartir();  // de la base
+  void repartir();  // de la base, ou de l'entrée du cratère
   void actualiser(float dt, const pixelroad::Commande& commande);
 
   Etat etat() const { return etat_; }
@@ -185,6 +190,7 @@ class Partie {
   void minerPonts();  // une case du monde par image
   void quitterPoste();
   void envoyerRenforts(float dt);
+  void subir();  // cœurs ramassés et coups reçus pendant cette image
   Genre genreGardien(int lieu, int g, int nb) const;  // un ou deux gardiens variés par lieu, selon les cristaux gagnés
   void activer(int k);
   bool memeCote(float x, float y) const;  // pas de lave entre le tank et ce point
@@ -227,6 +233,8 @@ class Partie {
   Lieu unique_;             // tests
   uint8_t gagnes_ = 0;
   bool volcan_ = false, volcanEteint_ = false, grotte_ = false;  // grotte_ : ouverte
+  bool versCratere_ = false;
+  const Cratere* cratere_ = nullptr;
   bool surSeuil_ = false;   // pour ne l'annoncer qu'en arrivant
   int actif_ = -1;          // lieu actif
   int sorti_ = -1;          // celui du cristal porté ou tombé

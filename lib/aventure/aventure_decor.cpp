@@ -91,6 +91,7 @@ void Decor::commencer(const Monde& monde, float x, float y) {
   nbEcrases_ = prochainEcrase_ = 0;
   ci_ = caseMonde(x);
   cj_ = caseMonde(y);
+  if (cratere_) return;
   for (int32_t j = -1; j <= 1; j++)
     for (int32_t i = -1; i <= 1; i++) exiger(ci_ + i, cj_ + j);
 }
@@ -114,6 +115,7 @@ const Decor::CaseDecor& Decor::exiger(int32_t i, int32_t j) {
 }
 
 void Decor::suivre(float x, float y) {
+  if (cratere_) return;
   ci_ = caseMonde(x);
   cj_ = caseMonde(y);
   for (int32_t r = 0; r <= RAYON; r++)
@@ -126,6 +128,7 @@ void Decor::suivre(float x, float y) {
 }
 
 bool Decor::connu(float x, float y) const {
+  if (cratere_) return true;
   for (int32_t j = caseMonde(y - R); j <= caseMonde(y + R); j++)
     for (int32_t i = caseMonde(x - R); i <= caseMonde(x + R); i++)
       if (!trouver(i, j)) return false;
@@ -133,6 +136,7 @@ bool Decor::connu(float x, float y) const {
 }
 
 bool Decor::libre(float x, float y, const Lave& lave, bool roule) {
+  if (cratere_) return cratere_->libre(x, y, R);
   if (lMur_ > 0) {
     const float dx = fmaxf(0, fabsf(x - xMur_) - lMur_), dy = fmaxf(0, fabsf(y - yMur_) - hMur_);
     if (dx * dx + dy * dy < R * R) return false;
@@ -170,6 +174,7 @@ bool Decor::libre(float x, float y, const Lave& lave, bool roule) {
 }
 
 bool Decor::arreteObus(float x, float y, const Lave& lave) const {
+  if (cratere_) return cratere_->dur(x, y);
   if (fabsf(x - xMur_) < lMur_ && fabsf(y - yMur_) < hMur_) return true;
   if (surBarriere(x, y)) return true;
   if (montagne_ && surMontagne(x - xMont_, y - yMont_, grotte_)) return true;

@@ -16,11 +16,14 @@
 //   4. Cristal déposé : Valider = repartir chercher les autres. Les six : direction le volcan.
 //   5. Le volcan, loin de la base : une montagne sur une île, un seul pont, 6 gardiens, des boules de feu, et un gros tank chef devant sa
 //      grotte. Le chef détruit, la grille s'ouvre : y entrer gagne la partie. « ESSAI VOLCAN » sur l'accueil (entraînement, gardé) y va directement sans toucher à la sauvegarde.
+//   6. Le cratère du boss final (aventure_cratere.h, en cours) : « ESSAI VOLCAN » y mène par la grotte, « ESSAI BOSS » tout
+//      de suite. Une vraie partie se termine encore en entrant dans la grotte, tant que le boss n'est pas fait.
 // Pilote déconnecté = pause ; il revient, ou un autre valide et prend sa place.
 // Sans téléphone ni télécommande (BOOT) : à l'inclinaison, le tank va vers le côté le plus bas.
 // Image entière préparée en mémoire puis envoyée (pleinEcran()). Mesures sur le port série toutes les 2 s.
 #include "camera.h"
 #include "aventure_chenilles.h"
+#include "aventure_cratere.h"
 #include "aventure_gardes.h"
 #include "aventure_jour.h"
 #include "effets.h"
@@ -44,7 +47,7 @@ class JeuAventure : public noyau::Jeu {
   bool pleinEcran() const override { return true; }
 
  private:
-  enum class Phase : uint8_t { Attente, Confirmer, Preparation, Course, Pause, Perdu, Gagne, Fini, Boutique };
+  enum class Phase : uint8_t { Attente, Confirmer, Preparation, Course, Pause, Perdu, Gagne, Fini, Boutique, Descente };
   static constexpr uint8_t MAX_JOUEURS = noyau::Reseau::MAX_JOUEURS;
 
   void accueil();
@@ -57,6 +60,10 @@ class JeuAventure : public noyau::Jeu {
   bool tousLesCristaux() const { return cristaux_ == aventure::TOUS_LES_CRISTAUX; }
   bool chercherVolcan(uint32_t budgetUs);  // true : recherche finie. Les six lieux des cristaux doivent être connus
   void allerAuVolcan();
+  void descendre();        // l'écran s'assombrit, puis arriverAuCratere()
+  void arriverAuCratere();
+  void peindreCratere(uint32_t budgetUs);
+  void origine(int32_t& ox, int32_t& oy) const;  // coin de l'image, dans le monde ou le cratère
   void sauverLeMonde();
   void dessinerFin(int32_t ox, int32_t oy);  // les six cristaux plongent, puis le message
   bool enTour() const { return phase_ >= Phase::Course; }
@@ -109,6 +116,10 @@ class JeuAventure : public noyau::Jeu {
   uint16_t* image_ = nullptr;
   uint16_t* forteresse_ = nullptr;  // celle du lieu actif, dessinée une fois puis recopiée
   uint16_t *montagne_ = nullptr, *ile_ = nullptr;  // du volcan, préparées au lancement
+  aventure::Cratere cratere_;       // du boss : peint une fois, avant d'y arriver
+  uint16_t* fondCratere_ = nullptr;
+  bool versBoss_ = false;           // « ESSAI BOSS » : directement dans le cratère
+  float lueur_ = 1;                 // 0 : écran noir (descente et arrivée)
   int32_t iForteresse_ = INT32_MAX, jForteresse_ = 0;  // laquelle
   void dessinerFort(int32_t ox, int32_t oy);
   uint16_t eau_[4] = {};   // nuances d'eau de l'image en cours
@@ -117,7 +128,7 @@ class JeuAventure : public noyau::Jeu {
   uint32_t graine_ = 0;
   uint8_t cristaux_ = 0;   // gagnés, un bit par région
   aventure::Sauvegarde sauvegarde_;
-  enum Choix : uint8_t { CONTINUER, NOUVELLE, ESSAI };
+  enum Choix : uint8_t { CONTINUER, NOUVELLE, ESSAI, ESSAI_BOSS, NB_CHOIX };
   uint8_t choix_ = CONTINUER;  // de l'accueil
   // Boutique d'un magasin : le jeu est en pause
   void ouvrirBoutique();

@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <initializer_list>
 
+#include "aventure_bruit.h"
 #include "aventure_decor.h"
 #include "tuiles.h"
 
@@ -25,24 +26,6 @@ constexpr bool estRepere(uint16_t c) { return (c & 0xFFE0) == REPERE; }
 float demiLargeur(float dy) {
   const float t = (dy + MONTAGNE_H) / MONTAGNE_H;
   return SOMMET_DEMI_L + (MONTAGNE_DEMI_L - SOMMET_DEMI_L) * t * sqrtf(sqrtf(t));  // t puissance 1,25
-}
-
-uint16_t teinte(float r, float v, float b) {
-  const auto borne = [](float c) { return (uint8_t)(c < 0 ? 0 : c > 255 ? 255 : c); };
-  return rgb565(borne(r), borne(v), borne(b));
-}
-uint32_t melange(int x, int y) {
-  uint32_t h = (uint32_t)x * 374761393u + (uint32_t)y * 668265263u;
-  h = (h ^ h >> 13) * 1274126177u;
-  return h ^ h >> 16;
-}
-float bruit(float x, float y) {  // 0 à 1, une maille d'un px
-  const int i = (int)floorf(x), j = (int)floorf(y);
-  float u = x - i, v = y - j;
-  u = u * u * (3 - 2 * u);
-  v = v * v * (3 - 2 * v);
-  const auto n = [](int a, int b) { return (melange(a, b) & 1023) / 1023.0f; };
-  return (n(i, j) * (1 - u) + n(i + 1, j) * u) * (1 - v) + (n(i, j + 1) * (1 - u) + n(i + 1, j + 1) * u) * v;
 }
 
 // Bords irréguliers : ondule(dx, 0) + ondule(dy, 1)
@@ -118,7 +101,7 @@ void preparerMontagne(uint16_t* p) {
       const float s = dx / bord, r = bruit(dx / (6 + 10 * t) + 20, dy * 0.05f + 9);
       float lum = 0.66f - 0.32f * s + 0.2f * sinf(s * 9 + r * 7) + ((int)(melange(dx, dy) % 7) - 3) * 0.012f;
       lum *= 0.8f + 0.3f * (1 - t);
-      poser(dx, dy, abs(dx) > bord - 1 ? rgb565(36, 26, 28) : teinte(126 * lum, 95 * lum, 90 * lum));
+      poser(dx, dy, abs(dx) > bord - 1 ? rgb565(36, 26, 28) : teinteBornee(126 * lum, 95 * lum, 90 * lum));
     }
   }
   // Cratère
@@ -172,7 +155,7 @@ void dessinerMontagne(uint16_t* image, int L, int H, int x, int y, const uint16_
   uint16_t lave[16];
   for (int k = 0; k < 16; k++) {  // la lumière descend le long des coulées
     const float v = 0.5f + 0.5f * sinf(k * 0.3926991f - temps * 3);
-    lave[k] = eteint ? nuit.vu(teinte(74 + 14 * v, 70 + 12 * v, 74 + 12 * v)) : teinte(220 + 35 * v, 50 + 165 * v * v, 10 + 70 * v * v * v);
+    lave[k] = eteint ? nuit.vu(teinteBornee(74 + 14 * v, 70 + 12 * v, 74 + 12 * v)) : teinteBornee(220 + 35 * v, 50 + 165 * v * v, 10 + 70 * v * v * v);
   }
   const float bat = 0.5f + 0.5f * sinf(temps * 4);
   for (int py = 0; py < MONTAGNE_IMAGE_H; py++) {
@@ -188,8 +171,8 @@ void dessinerMontagne(uint16_t* image, int L, int H, int x, int y, const uint16_
       else if (!ouverte && ((dx + 60) % 5 == 0 || (dy + 63) % 9 == 0)) c = nuit.vu(rgb565(120, 122, 132));  // la grille
       else if (ouverte && !eteint) {  // une lueur monte du fond
         const float g = fmaxf(0, 1 + dy / 24.0f) * (0.75f + 0.25f * bat);
-        c = teinte(30 + 225 * g, 12 + 110 * g, 10);
-      } else c = teinte(14, 8, 10);
+        c = teinteBornee(30 + 225 * g, 12 + 110 * g, 10);
+      } else c = teinteBornee(14, 8, 10);
       image[iy * L + ix] = c;
     }
   }
@@ -207,7 +190,7 @@ void dessinerMontagne(uint16_t* image, int L, int H, int x, int y, const uint16_
   for (int k = 0; k < 4; k++) {  // fumée qui monte, de plus en plus claire et large
     const float t = fmodf(temps * 0.35f + k * 0.25f, 1);
     const int fx = x + (int)(8 * t + 2 * sinf(temps * 2 + k)), fy = y - (int)MONTAGNE_CRATERE - 4 - (int)(30 * t), r = 2 + (int)(4 * t);
-    const uint16_t c = nuit.vu(teinte(80 + 90 * t, 76 + 90 * t, 80 + 90 * t));
+    const uint16_t c = nuit.vu(teinteBornee(80 + 90 * t, 76 + 90 * t, 80 + 90 * t));
     for (int py = fy - r; py <= fy + r; py++)
       for (int px = fx - r; px <= fx + r; px++)
         if (px >= 0 && py >= 0 && px < L && py < H && (px - fx) * (px - fx) + (py - fy) * (py - fy) <= r * r && ((px + py) & 1))
@@ -236,7 +219,7 @@ void preparerIle(uint16_t* p) {
         const int a = abs(dx);
         const float usure = 0.88f + 0.24f * ((h >> 4 & 15) / 15.0f);
         *p = a >= 10 ? rgb565(52, 32, 18) : a == 9 ? rgb565(186, 134, 78) : (dy + R) % 4 == 3 ? rgb565(84, 54, 30)
-                                                                          : teinte(148 * usure, 102 * usure, 58 * usure);
+                                                                          : teinteBornee(148 * usure, 102 * usure, 58 * usure);
       } else if (s == SolIle::EAU) {
         const bool ecume = sol(2, 0) == SolIle::TERRE || sol(-2, 0) == SolIle::TERRE || sol(0, 2) == SolIle::TERRE || sol(0, -2) == SolIle::TERRE;
         const int vague = (int)floorf((dx + 2 * dy) / 7.0f + 3 * bruit(dx * 0.07f + 90, dy * 0.07f + 90));
@@ -244,7 +227,7 @@ void preparerIle(uint16_t* p) {
       } else {  // sol volcanique : cendre sombre, quelques braises, rive plus claire
         const bool rive = sol(2, 0) == SolIle::EAU || sol(-2, 0) == SolIle::EAU || sol(0, 2) == SolIle::EAU || sol(0, -2) == SolIle::EAU;
         const float l = 0.72f + 0.42f * bruit(dx * 0.09f + 40, dy * 0.09f + 40) + ((int)(h % 9) - 4) * 0.018f;
-        *p = rive ? teinte(134 * l, 114 * l, 92 * l) : h % 211 == 0 ? rgb565(214, 84, 24) : h % 37 == 0 ? rgb565(48, 40, 42) : teinte(98 * l, 82 * l, 78 * l);
+        *p = rive ? teinteBornee(134 * l, 114 * l, 92 * l) : h % 211 == 0 ? rgb565(214, 84, 24) : h % 37 == 0 ? rgb565(48, 40, 42) : teinteBornee(98 * l, 82 * l, 78 * l);
       }
     }
   }

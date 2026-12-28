@@ -65,6 +65,15 @@ class Lave {
   float distance(float x, float y, Etat e, int rayon) const;
 
   void poser(int32_t i, int32_t j, Etat e);  // tests
+  // Le cratère (aventure_cratere.h) : sa lave, d'un coup ; la fenêtre le couvre en entier et ne bouge plus
+  template <class EnLave>
+  void remplir(float cx, float cy, int cases, EnLave enLave) {
+    commencer(1, cx, cy);
+    fixe_ = true;
+    for (int j = 0; j < cases; j++)
+      for (int i = 0; i < cases; i++)
+        if (enLave(i, j)) poser(i, j, BRULANTE);
+  }
 
  private:
   uint32_t hasard(uint32_t n);
@@ -87,6 +96,7 @@ class Lave {
   float sx_ = 0, sy_ = 0;       // le lieu gardé
   const Parcours* parcours_ = nullptr;
   bool pontLeve_ = false;
+  bool fixe_ = false;           // remplir()
   float reste_ = 0, avantFoyer_ = 0, eveil_ = 0;  // eveil_ : secondes depuis le réveil
   struct Jet {  // une croix de 5 cases
     int32_t i, j;

@@ -44,38 +44,38 @@ void test_zone_et_entree() {
 }
 
 void test_prix_et_refus() {
-  TEST_ASSERT_EQUAL(5, prixArticle(Article::COEUR));
-  TEST_ASSERT_EQUAL(3, prixArticle(Article::MUNITIONS));
-  TEST_ASSERT_EQUAL(8, prixArticle(Article::MEGA));
-  TEST_ASSERT_EQUAL(8, prixArticle(Article::BOUCLIER));
-  TEST_ASSERT_EQUAL(4, prixArticle(Article::MYSTERE));
+  TEST_ASSERT_EQUAL(10, prixArticle(Article::COEUR));
+  TEST_ASSERT_EQUAL(6, prixArticle(Article::MUNITIONS));
+  TEST_ASSERT_EQUAL(16, prixArticle(Article::MEGA));
+  TEST_ASSERT_EQUAL(16, prixArticle(Article::BOUCLIER));
+  TEST_ASSERT_EQUAL(8, prixArticle(Article::MYSTERE));
   preparer();
   TEST_ASSERT_TRUE(partie.acheter(Article::BOUCLIER) == Achat::PAS_ASSEZ);
-  partie.crediter(20);
+  partie.crediter(40);
   TEST_ASSERT_TRUE(partie.acheter(Article::COEUR) == Achat::INUTILE);      // toutes ses vies
   TEST_ASSERT_TRUE(partie.acheter(Article::MUNITIONS) == Achat::INUTILE);  // déjà plein
-  TEST_ASSERT_EQUAL(20, partie.pieces());
+  TEST_ASSERT_EQUAL(40, partie.pieces());
 }
 
 void test_achats() {
   preparer();
-  partie.crediter(40);
+  partie.crediter(80);
   const int vies = partie.vies();
   partie.encaisser();
   TEST_ASSERT_EQUAL(vies - 1, partie.vies());
   TEST_ASSERT_TRUE(partie.acheter(Article::COEUR) == Achat::OK);
   TEST_ASSERT_EQUAL(vies, partie.vies());
-  TEST_ASSERT_EQUAL(35, partie.pieces());
+  TEST_ASSERT_EQUAL(70, partie.pieces());
   TEST_ASSERT_TRUE(partie.acheter(Article::MEGA) == Achat::OK);
   TEST_ASSERT_TRUE(partie.combat().mega());
   TEST_ASSERT_TRUE(partie.acheter(Article::MEGA) == Achat::INUTILE);
-  TEST_ASSERT_EQUAL(27, partie.pieces());
+  TEST_ASSERT_EQUAL(54, partie.pieces());
 }
 
 // Le bouclier arrête un coup puis éclate ; gardé au retour à la base, perdu à une nouvelle partie
 void test_bouclier() {
   preparer();
-  partie.crediter(16);
+  partie.crediter(32);
   TEST_ASSERT_TRUE(partie.acheter(Article::BOUCLIER) == Achat::OK);
   TEST_ASSERT_TRUE(partie.acheter(Article::BOUCLIER) == Achat::INUTILE);
   partie.repartir();
@@ -94,13 +94,13 @@ void test_mystere() {
   int vues = 0;
   preparer();
   for (int k = 0; k < 40; k++) {
-    partie.crediter(4);
+    partie.crediter(8);
     const int pieces = partie.pieces();
     TEST_ASSERT_TRUE(partie.acheter(Article::MYSTERE) == Achat::OK);
     const Surprise s = partie.surprise();
     vues |= 1 << (int)s;
-    if (s == Surprise::PIECES) TEST_ASSERT_TRUE(partie.pieces() > pieces - 4);
-    else TEST_ASSERT_EQUAL(pieces - 4, partie.pieces());
+    if (s == Surprise::PIECES) TEST_ASSERT_TRUE(partie.pieces() > pieces - 8);
+    else TEST_ASSERT_EQUAL(pieces - 8, partie.pieces());
   }
   TEST_ASSERT_TRUE((vues & (1 << (int)Surprise::PIECES)) && (vues & (1 << (int)Surprise::MEGA)) &&
                    (vues & (1 << (int)Surprise::BOUCLIER)));

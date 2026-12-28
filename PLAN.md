@@ -1139,6 +1139,43 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
       - 3 cristaux, **kamikaze** (rouge clignotant) : 1 obus, fonce et explose à 16 px : une vie, et les ennemis proches.
       - 4 cristaux, **tireur** (vert foncé) : 2 obus, reste loin ; un trait rouge suit le joueur 0,7 s, se fige 0,4 s,
         puis l'obus part, deux fois plus vite que les autres.
+    - **Le boss final** (demandé le 2026-12-28 : un joueur trouve la fin trop facile ; plan proposé, à valider avant de coder) :
+      - **Décidé par l'utilisateur** : une montagne avec une grotte, gardée par le chef actuel ; lui battu, le joueur entre et
+        arrive sur une carte à part, immense cratère de désert, de lave et de rochers, avec pour seul ennemi un boss géant
+        à plusieurs zones à détruire.
+      - **La montagne** (remplace le petit volcan, même endroit) : vue de face, 117 x 76 px, arrête tanks et obus ; grotte en
+        bas, fermée par une grille tant que le chef vit. Trop large pour le mur de lave intérieur (38 px) : il
+        disparaît, le mur extérieur (88 px), les 6 gardiens, les boules de feu et le chef (8 vies) restent.
+        Dessin validé le 2026-12-28. **Jamais d'eau sous la montagne ni devant la grotte** (demandé) : avec le choix de lieu
+        actuel, il y en aurait dans 109 mondes sur 170 ; en écartant ces lieux (ni eau ni pont dans 120 x 136 px), une
+        place existe dans les 170 mondes, à 934 px de la base en médiane au lieu de 881 (1382 au plus au lieu de 1158).
+      - **L'arrivée** : l'écran s'assombrit, vies et munitions pleines, l'entrée s'effondre, le boss sort du fond du cratère.
+      - **Le cratère** : 384 x 384 px (3 x 3 écrans), fermé par des parois ; rivières de lave avec passages, rochers qui
+        arrêtent les obus des deux camps ; le boss les écrase en roulant.
+      - **Caisses et coffres qui apparaissent** (coffres demandés le 2026-12-28, détails proposés) : une caisse de munitions
+        toutes les 12 s environ s'il en manque, 2 au plus, à l'écart du boss et de la lave, qui clignote avant de disparaître.
+        Un coffre à chaque zone détruite (3 en tout) : un cœur et les munitions pleines, plus un bouclier (1er), un
+        méga-obus (2e), les deux (3e). Pas de pièces : perdre et recommencer en ferait gagner sans fin.
+      - **Le boss** : forteresse roulante de 92 x 84 px. Quatre zones dans l'ordre ; seule celle qui clignote est
+        vulnérable, ailleurs les obus ricochent. Mine ou méga-obus : 3 coups, sur la zone vulnérable seulement.
+        Barre de vie en quatre couleurs. Environ 42 obus en tout, 2 à 3 min visées.
+
+        | Zone | Vies | Ses attaques | Une fois détruite |
+        |---|---|---|---|
+        | 1. Les deux chenilles | 5 chacune | roule vers le joueur (contact = 1 vie), 3 obus en éventail | il ne roule plus, il tourne |
+        | 2. Les deux canons latéraux | 5 chacun | tirs visés, un canon puis l'autre, trait rouge avant | plus de tirs visés |
+        | 3. La tourelle | 10 | couronne de 8 obus avec des trous où passer, boules de feu | elle saute, le cœur apparaît |
+        | 4. Le cœur | 12 | s'ouvre 4 s, se ferme 3 s ; la lave monte des bords, annoncée | grande explosion, « MONDE SAUVE ! » |
+
+      - **Défaite** : retour à l'entrée du cratère, boss entier, sans refaire le chef. En quittant le jeu, on garde les six
+        cristaux et on repart de la base (la sauvegarde ne change pas).
+      - **ESSAI BOSS** sur l'accueil, comme ESSAI VOLCAN : tout de suite dans le cratère, rien n'est écrit.
+      - **Technique** : module à part (aventure_cratere.h, aventure_boss.h, C++ pur testé en native) plutôt qu'un nouveau
+        biome dans le Monde, partagé avec Pixel Road, Arène Combat et LAVE RUSH, qui risquerait de les changer.
+        Fond peint une fois (~290 Ko de l'arène), conduite, tank, obus et explosions existants réutilisés. À mesurer : le
+        dessin du boss tourné à chaque image, objectif au moins 30 images/s.
+      - **Étapes** (accord après chacune) : 1. la montagne et la grotte ; 2. le cratère, l'arrivée et ESSAI BOSS ;
+        3. le boss et ses zones, sans attaque ; 4. ses attaques ; 5. la fin, les sons, la difficulté avec les joueurs.
 
 ### Configuration de l'écran (décidée le 2026-12-06)
 

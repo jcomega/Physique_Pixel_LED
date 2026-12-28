@@ -110,6 +110,7 @@ void Partie::entrerCratere(Cratere& cratere) {
   decor_.sansMontagne();
   decor_.cratere(&cratere, &boss_);
   lave_.remplir(CENTRE_CRATERE, CENTRE_CRATERE, CASES_CRATERE, [&](int i, int j) { return cratere.lave(i, j); });
+  lave_.dansCratere(&cratere);
   combat_.commencer(graine_ + retours_);
   combat_.limites(ameliorations_.limites);
   combat_.affronter(&boss_);
@@ -744,6 +745,9 @@ void Partie::actualiser(float dt, const Commande& commande) {
 
 void Partie::suivreBoss(float dt) {
   boss_.actualiser(dt, *cratere_, tank_.x, tank_.y);
+  for (int k = 0; k < boss_.nbTirs(); k++) combat_.tirerBoss(boss_.tir(k).x, boss_.tir(k).y, boss_.tir(k).angle, boss_.tir(k).vitesse);
+  if (boss_.bouleDeFeu()) lave_.jaillir(dt, *monde_, tank_.x, tank_.y, tank_.vx, tank_.vy);
+  if (boss_.actif() && boss_.zone() == ZoneBoss::COEUR && boss_.rayonLave() < LAVE_BORD) lave_.monter(dt, boss_.rayonLave());
   if (boss_.heurte(tank_.x, tank_.y) && depuisCoup_ >= INTOUCHABLE_S) {
     const float dx = tank_.x - boss_.x(), dy = tank_.y - boss_.y(), d = fmaxf(1, hypotf(dx, dy));
     xRecul_ = dx / d;
@@ -790,6 +794,7 @@ void Partie::poserCoffreBoss(int k) {
       if (r >= meilleur || !decor_.libre(x, y, lave_) || boss_.contact(x, y, 14)) continue;
       const float d = lave_.distance(x, y, Lave::BRULANTE, 2);
       if (d >= 0 && d < 12) continue;
+      if (k == COFFRES_BOSS - 1 && hypotf(x - CENTRE_CRATERE, y - CENTRE_CRATERE) > 90) continue;  // la lave va monter
       bool pris = false;
       for (int m = 0; m < k; m++) pris |= coffresBoss_[m].pose && hypotf(x - coffresBoss_[m].x, y - coffresBoss_[m].y) < 32;
       if (pris) continue;

@@ -4,7 +4,10 @@
 // latéraux, la tourelle, le cœur. Seule celle qui clignote est vulnérable ; le cœur s'ouvre et se referme. Les obus passent
 // au-dessus de la coque et ricochent sur les zones pas encore vulnérables. Mine ou méga-obus : COUPS_EXPLOSION.
 // Il roule vers le joueur (moins vite avec une seule chenille), passe sur la lave et écrase les rochers ; sans chenilles, il
-// tourne sur place. Il s'arrête contre le tank, le blesse et le repousse (Partie) : pas encore d'autre attaque (étape 4 du PLAN).
+// tourne sur place. Il s'arrête contre le tank, le blesse et le repousse (Partie).
+// Ses attaques, selon la zone à détruire : chenilles, trois obus en éventail devant lui ; canons, un tir visé, l'un puis
+// l'autre, annoncé par un trait rouge ; tourelle, une couronne d'obus, et des boules de feu (Lave::jaillir) ; cœur, la lave
+// monte des bords (Lave::monter). C'est Partie qui lance les obus et mène la lave.
 #include <cstdint>
 
 #include "aventure_cratere.h"
@@ -20,9 +23,18 @@ constexpr float SORTIE_BOSS_S = 3, REPIT_BOSS_S = 1;      // il sort ; entre deu
 constexpr float COEUR_OUVERT_S = 4, COEUR_FERME_S = 3;
 constexpr float CHUTE_BOSS_S = 2.5f;                      // il explose, puis disparaît
 constexpr float VITESSE_BOSS = 20, VITESSE_BOSS_ABIME = 11, ROTATION_BOSS = 0.45f, ROTATION_BOSS_FIXE = 0.3f;  // px/s, rad/s
+constexpr float ENTRE_EVENTAILS_S = 3.5f, ECART_EVENTAIL = 0.3f, VITESSE_EVENTAIL = 85;
+constexpr float ENTRE_VISEES_S = 1.3f, VISEE_BOSS_S = 0.9f, VISEE_BOSS_FIGEE_S = 0.35f, VITESSE_VISEE = 130;  // puis le tir
+constexpr float ENTRE_COURONNES_S = 3.2f, VITESSE_COURONNE = 70;
+constexpr int OBUS_COURONNE = 8;
+constexpr float PORTEE_BOSS = 125;                        // px : plus loin, ni éventail ni tir visé
+constexpr float LAVE_BORD = 174, LAVE_FIN = 122, VITESSE_LAVE = 3;  // px du centre du cratère, px/s
 constexpr float BOSS_LOIN = 75;                           // px du centre du cratère : on peut toujours passer entre lui et la paroi
 
-enum EvenementBoss : uint8_t { BOSS_SORTI = 1, BOSS_ROCHER = 2, BOSS_ZONE = 4, BOSS_VAINCU = 8 };
+enum EvenementBoss : uint8_t { BOSS_SORTI = 1, BOSS_ROCHER = 2, BOSS_ZONE = 4, BOSS_VAINCU = 8, BOSS_LAVE = 16 };  // la lave commence à monter
+struct TirBoss {
+  float x, y, angle, vitesse;
+};
 enum class Impact : uint8_t { RIEN, RICOCHET, TOUCHE };
 
 class Boss {
@@ -43,6 +55,12 @@ class Boss {
   bool vulnerable(int partie) const;  // clignote
   bool blanchi(int partie) const { return touche_[partie] > 0; }
   uint8_t evenements() const { return evenements_; }
+  int nbTirs() const { return nbTirs_; }  // partis pendant cette image
+  const TirBoss& tir(int k) const { return tirs_[k]; }
+  // Le trait de visée, de (x, y) sur portee px ; false : il ne vise pas
+  bool visee(float& x, float& y, float& angle, float& portee, bool& figee) const;
+  bool bouleDeFeu() const { return actif_ && zone_ == ZoneBoss::TOURELLE && repit_ <= 0; }
+  float rayonLave() const { return rayonLave_; }  // la lave prend tout ce qui est plus loin du centre du cratère
 
   bool heurte(float x, float y) const;  // le tank du joueur en (x, y) le touche ; pas pendant qu'il sort
   bool contact(float x, float y, float r) const;  // un disque touche sa coque
@@ -54,6 +72,9 @@ class Boss {
   void versLui(float x, float y, float& a, float& v) const;  // de côté, vers l'avant
   static float distance(int partie, float a, float v);
   void blesser(int partie, int coups);
+  void attaquer(float dt, float xJoueur, float yJoueur);
+  void tirer(float a, float v, float angle, float vitesse);
+  void place(float a, float v, float& x, float& y) const;
   bool actif_ = false;
   float x_ = CENTRE_CRATERE, y_ = CENTRE_CRATERE, angle_ = 0, echelle_ = 1;
   ZoneBoss zone_ = ZoneBoss::CHENILLES;
@@ -61,6 +82,11 @@ class Boss {
   float touche_[NB_PARTIES] = {};
   float repit_ = 0, coeur_ = 0, chute_ = 0;
   uint8_t evenements_ = 0;
+  TirBoss tirs_[OBUS_COURONNE] = {};
+  int nbTirs_ = 0;
+  float avantTir_ = 0, visee_ = 0, angleVisee_ = 0, portee_ = 0;  // visee_ : s avant le tir, 0 : ne vise pas
+  int canon_ = 0;                                                  // celui qui vise ; couronnes : leur décalage
+  float rayonLave_ = LAVE_BORD;
   bool annoncee_ = false;  // la zone détruite
 };
 
@@ -73,6 +99,7 @@ struct ImagesBoss {
 void preparerBoss(ImagesBoss& images);
 void dessinerBoss(uint16_t* image, int largeur, int hauteur, int32_t ox, int32_t oy, const Boss& boss, const ImagesBoss& images,
                   float temps);
+void dessinerVisee(uint16_t* image, int largeur, int hauteur, int32_t ox, int32_t oy, const Boss& boss);
 void dessinerBarreBoss(uint16_t* image, int largeur, int hauteur, int x, int y, const Boss& boss);  // 97 x 6 px
 
 }  // namespace aventure

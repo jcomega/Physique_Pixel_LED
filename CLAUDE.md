@@ -329,7 +329,8 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   base.h (château), quete.h (améliorations, sauvegarde), gardes.h (lieux et postes gardés en NVS pour une reprise rapide ;
   augmenter VERSION_LIEUX si le monde ou les lieux changent), cratere.h (carte à part
   du boss final : Partie::entrerCratere(), Decor et Lave y sont communs), boss.h (Boss : quatre zones dans l'ordre, une seule
-  vulnérable, coffres dans Partie ; pas encore d'attaques ; détruit = partie gagnée), jour.h (jour / nuit), lave.h, decor.h (cactus, buissons et
+  vulnérable, coffres dans Partie ; une attaque
+  par zone, lancée par Partie::suivreBoss() ; le toucher coûte un cœur ; détruit = partie gagnée), jour.h (jour / nuit), lave.h, decor.h (cactus, buissons et
   arbres écrasés), chenilles.h. Monde en grandes régions : Monde::initialiser(graine, false, true), AVENTURE seulement.
   Jeu src/jeux/aventure/ : voix comme LAVE RUSH ; NVS, espace « aventure » (partie écrite à chaque cristal et à la
   victoire seulement). « ESSAI VOLCAN » sur l'accueil (gardé pour l'entraînement) : les six cristaux d'emblée, rien n'est écrit. Sons du

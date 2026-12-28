@@ -335,6 +335,14 @@ bool Combat::lancer(const Voiture& v, float vitesse, bool ennemi, bool mega) {
   return false;
 }
 
+void Combat::tirerBoss(float x, float y, float angle, float vitesse) {
+  Voiture v;
+  v.x = x;
+  v.y = y;
+  v.angle = angle;
+  if (lancer(v, vitesse, true)) evenements_ |= EVT_TIR_ENNEMI;
+}
+
 bool Combat::tirer(const Voiture& joueur) {
   if (enRafale()) return false;
   if (rafale_ && recharge_ <= 0) {  // les coups partent dans actualiser()

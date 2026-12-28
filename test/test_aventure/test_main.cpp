@@ -2557,6 +2557,119 @@ void test_boss() {
   TEST_ASSERT_TRUE(ouvert > ferme && ferme > 150);
 }
 
+// Les attaques du boss, une par zone : éventail devant lui, tirs visés annoncés, couronne et boules de feu, lave qui monte
+void test_attaques_du_boss() {
+  static uint16_t pixels[COTE_CRATERE * COTE_CRATERE];
+  static Cratere cratere;
+  cratere.commencer(pixels);
+  while (cratere.peindre()) {
+  }
+  partie.commencer(monde, 3, nullptr, 0, TOUS_LES_CRISTAUX, base);
+  partie.entrerCratere(cratere);
+  static Boss b;
+  float xj = CENTRE_CRATERE, yj = CENTRE_CRATERE + 100;
+  b.commencer();
+  int salves = 0;
+  auto avancer = [&](float s, int obus) {  // chaque salve : obus tirs à la fois
+    salves = 0;
+    for (float t = 0; t < s; t += DT) {
+      b.actualiser(DT, cratere, xj, yj);
+      if (!b.nbTirs()) continue;
+      salves++;
+      TEST_ASSERT_EQUAL(obus, b.nbTirs());
+    }
+  };
+  avancer(SORTIE_BOSS_S, 0);
+  TEST_ASSERT_EQUAL(0, salves);
+  avancer(12, 3);
+  TEST_ASSERT_TRUE(salves == 3 || salves == 4);
+  xj = b.x();  // dans son dos : il se retourne avant de tirer
+  yj = b.y() - 70;
+  avancer(2, 3);
+  TEST_ASSERT_EQUAL(0, salves);
+  // Canons : le trait suit le joueur, se fige, puis l'obus part exactement là ; l'un puis l'autre
+  xj = CENTRE_CRATERE + 20;
+  yj = CENTRE_CRATERE + 120;
+  avancer(8, 3);
+  while (b.zone() == ZoneBoss::CHENILLES) b.exploser(b.x(), b.y(), 1e9f);
+  float x, y, angle, portee, dernierAngle = 0, xAvant = 0, yAvant = 0;
+  bool figee, vuSuivre = false, vuFige = false;
+  salves = 0;
+  for (float t = 0; t < 12; t += DT) {
+    xj += 10 * DT;
+    b.actualiser(DT, cratere, xj, yj);
+    if (b.nbTirs()) {
+      TEST_ASSERT_EQUAL(1, b.nbTirs());
+      TEST_ASSERT_TRUE(vuSuivre && vuFige);
+      TEST_ASSERT_FLOAT_WITHIN(0.001f, dernierAngle, b.tir(0).angle);
+      if (salves++) TEST_ASSERT_TRUE(hypotf(b.tir(0).x - xAvant, b.tir(0).y - yAvant) > 25);  // l'autre canon
+      xAvant = b.tir(0).x;
+      yAvant = b.tir(0).y;
+      vuSuivre = vuFige = false;
+    }
+    if (!b.visee(x, y, angle, portee, figee)) continue;
+    if (figee && vuFige) TEST_ASSERT_EQUAL_FLOAT(dernierAngle, angle);
+    (figee ? vuFige : vuSuivre) = true;
+    dernierAngle = angle;
+  }
+  TEST_ASSERT_TRUE(salves >= 4 && salves <= 6);
+  while (b.zone() == ZoneBoss::CANONS) b.exploser(b.x(), b.y(), 1e9f);
+  TEST_ASSERT_FALSE(b.visee(x, y, angle, portee, figee));
+  avancer(12, OBUS_COURONNE);
+  TEST_ASSERT_TRUE(salves >= 3 && b.bouleDeFeu());
+  while (b.zone() == ZoneBoss::TOURELLE) b.exploser(b.x(), b.y(), 1e9f);
+  avancer(REPIT_BOSS_S / 2, 0);
+  TEST_ASSERT_TRUE(b.rayonLave() == LAVE_BORD && !b.bouleDeFeu());
+  avancer(30, 0);
+  TEST_ASSERT_EQUAL_FLOAT(LAVE_FIN, b.rayonLave());
+  // Dans une vraie partie : boules de feu, puis lave annoncée avant de brûler, jamais sur les parois ni au centre
+  Boss& vrai = partie.bossModifiable();
+  Commande c;
+  auto jouer = [&](float s) {
+    for (float t = 0; t < s; t += DT) partie.actualiser(DT, c);
+  };
+  jouer(SORTIE_BOSS_S + 0.2f);
+  auto finir = [&](ZoneBoss z) {
+    while (vrai.zone() == z) vrai.exploser(vrai.x(), vrai.y(), 1e9f);
+    jouer(REPIT_BOSS_S + 0.1f);
+  };
+  finir(ZoneBoss::CHENILLES);
+  finir(ZoneBoss::CANONS);
+  int boules = 0;
+  for (int k = 0; k < 150; k++) {
+    partie.actualiser(DT, c);
+    partie.lave().jetsAnnonces([&](float, float, float) { boules++; });
+  }
+  TEST_ASSERT_GREATER_THAN(20, boules);
+  finir(ZoneBoss::TOURELLE);
+  partie.placer(CENTRE_CRATERE, vrai.y() > CENTRE_CRATERE ? CENTRE_CRATERE - 70 : CENTRE_CRATERE + 70, 0);
+  static uint8_t avant[CASES_CRATERE][CASES_CRATERE];
+  memset(avant, 0, sizeof(avant));
+  const int brulait = partie.lave().nbBrulantes();
+  for (float t = 0; t < 22; t += DT) {
+    partie.actualiser(DT, c);
+    for (int j = 0; j < CASES_CRATERE; j++)
+      for (int i = 0; i < CASES_CRATERE; i++) {
+        const uint8_t e = partie.lave().etat(i, j);
+        if (t > 0 && e == Lave::BRULANTE) TEST_ASSERT_NOT_EQUAL(Lave::RIEN, avant[j][i]);
+        avant[j][i] = e;
+      }
+  }
+  TEST_ASSERT_GREATER_THAN(brulait + 300, partie.lave().nbBrulantes());
+  int libres = 0;
+  for (int j = 0; j < CASES_CRATERE; j++)
+    for (int i = 0; i < CASES_CRATERE; i++) {
+      const float cx = i * 8 + 4, cy = j * 8 + 4, d = hypotf(cx - CENTRE_CRATERE, cy - CENTRE_CRATERE);
+      const bool brule = avant[j][i] == Lave::BRULANTE;
+      if (d < 90) TEST_ASSERT_FALSE(brule);
+      if (d > LAVE_FIN && !cratere.dur(cx, cy)) TEST_ASSERT_TRUE(brule);
+      if (brule && !cratere.lave(i, j)) TEST_ASSERT_FALSE(cratere.dur(cx, cy));
+      libres += d < 95 && partie.libre(cx, cy);
+    }
+  printf("  lave montee : %d cases libres au centre, a cote du boss\n", libres);
+  TEST_ASSERT_GREATER_THAN(150, libres);
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_lieu_du_cristal);
@@ -2616,6 +2729,7 @@ int main() {
   RUN_TEST(test_volcan);
   RUN_TEST(test_cratere);
   RUN_TEST(test_boss);
+  RUN_TEST(test_attaques_du_boss);
   RUN_TEST(test_chef);
   RUN_TEST(test_blinde);
   RUN_TEST(test_champ_de_force);

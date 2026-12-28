@@ -27,6 +27,7 @@ void Boss::commencer() {
   actif_ = true;
   angle_ = PI_F;  // vers l'entrée
   echelle_ = 0.3f;
+  avantTir_ = 2;
   for (int k = 0; k < NB_PARTIES; k++) vies_[k] = VIES_BOSS[zoneDe(k)];
 }
 
@@ -80,7 +81,8 @@ void Boss::blesser(int k, int coups) {
   if (viesZone(zone_) > 0) return;
   zone_ = (ZoneBoss)((int)zone_ + 1);
   repit_ = REPIT_BOSS_S;
-  coeur_ = 0;
+  coeur_ = visee_ = 0;
+  avantTir_ = 0.8f;
   evenements_ |= BOSS_ZONE;
 }
 
@@ -117,6 +119,7 @@ bool Boss::exploser(float x, float y, float rayon) {
 }
 
 void Boss::actualiser(float dt, Cratere& cratere, float xj, float yj) {
+  nbTirs_ = 0;
   if (!actif_) return;
   // Les zones détruites depuis la dernière image (obus, mines) restent annoncées une fois
   evenements_ &= BOSS_ZONE;
@@ -138,6 +141,8 @@ void Boss::actualiser(float dt, Cratere& cratere, float xj, float yj) {
   }
   repit_ = fmaxf(0, repit_ - dt);
   if (zone_ == ZoneBoss::COEUR && repit_ <= 0) coeur_ = fmodf(coeur_ + dt, COEUR_OUVERT_S + COEUR_FERME_S);
+
+  if (repit_ <= 0) attaquer(dt, xj, yj);
 
   // Vers le joueur, sans jamais lui rouler dessus
   const int chenilles = (vies_[0] > 0) + (vies_[1] > 0);
@@ -164,6 +169,76 @@ void Boss::actualiser(float dt, Cratere& cratere, float xj, float yj) {
     cratere.ecraser(k);
     evenements_ |= BOSS_ROCHER;
     break;  // un par image : le sol est repeint
+  }
+}
+
+void Boss::place(float a, float v, float& x, float& y) const {
+  const float s = sinf(angle_), c = cosf(angle_);
+  x = x_ + a * c + v * s;
+  y = y_ + a * s - v * c;
+}
+
+void Boss::tirer(float a, float v, float angle, float vitesse) {
+  if (nbTirs_ == OBUS_COURONNE) return;
+  TirBoss& t = tirs_[nbTirs_++];
+  place(a, v, t.x, t.y);
+  t.angle = angle;
+  t.vitesse = vitesse;
+}
+
+bool Boss::visee(float& x, float& y, float& angle, float& portee, bool& figee) const {
+  if (visee_ <= 0) return false;
+  place(canon_ ? CANON_A : -CANON_A, 47, x, y);
+  angle = angleVisee_;
+  portee = portee_;
+  figee = visee_ < VISEE_BOSS_FIGEE_S;
+  return true;
+}
+
+void Boss::attaquer(float dt, float xj, float yj) {
+  if (zone_ == ZoneBoss::COEUR) {
+    if (rayonLave_ == LAVE_BORD) evenements_ |= BOSS_LAVE;
+    rayonLave_ = fmaxf(LAVE_FIN, rayonLave_ - VITESSE_LAVE * dt);
+    return;
+  }
+  if (visee_ > 0) {
+    if (vies_[2 + canon_] <= 0) {  // détruit pendant qu'il visait
+      visee_ = 0;
+      return;
+    }
+    if (visee_ >= VISEE_BOSS_FIGEE_S) {
+      float x, y;
+      place(canon_ ? CANON_A : -CANON_A, 47, x, y);
+      angleVisee_ = atan2f(xj - x, y - yj);
+      portee_ = hypotf(xj - x, yj - y);
+    }
+    if ((visee_ -= dt) > 0) return;
+    visee_ = 0;
+    tirer(canon_ ? CANON_A : -CANON_A, 47, angleVisee_, VITESSE_VISEE);
+    avantTir_ = ENTRE_VISEES_S;
+    return;
+  }
+  if ((avantTir_ -= dt) > 0) return;
+  if (zone_ == ZoneBoss::TOURELLE) {  // une couronne sur deux passe dans les trous de l'autre
+    canon_ ^= 1;
+    for (int k = 0; k < OBUS_COURONNE; k++) {
+      const float a = (k + canon_ * 0.5f) * 2 * PI_F / OBUS_COURONNE;
+      tirer(18 * sinf(a), TOURELLE_V + 18 * cosf(a), angle_ + a, VITESSE_COURONNE);
+    }
+    avantTir_ = ENTRE_COURONNES_S;
+    return;
+  }
+  // Devant lui, et pas trop loin
+  const float ecart = fabsf(remainderf(atan2f(xj - x_, y_ - yj) - angle_, 2 * PI_F));
+  if (hypotf(xj - x_, yj - y_) > PORTEE_BOSS) return;
+  if (zone_ == ZoneBoss::CHENILLES) {
+    if (ecart > 0.6f) return;
+    for (int k = -1; k <= 1; k++) tirer(0, 48, angle_ + k * ECART_EVENTAIL, VITESSE_EVENTAIL);
+    avantTir_ = ENTRE_EVENTAILS_S;
+  } else {
+    if (ecart > 1.2f) return;
+    if (vies_[2 + (canon_ ^ 1)] > 0) canon_ ^= 1;
+    visee_ = VISEE_BOSS_S;
   }
 }
 
@@ -293,6 +368,19 @@ void dessinerBoss(uint16_t* image, int L, int H, int32_t ox, int32_t oy, const B
         else *p = q;
       }
     }
+  }
+}
+
+// Comme celui du tireur : pointillé, puis plein quand il ne suit plus le joueur
+void dessinerVisee(uint16_t* image, int L, int H, int32_t ox, int32_t oy, const Boss& b) {
+  float x, y, angle, portee;
+  bool figee;
+  if (!b.visee(x, y, angle, portee, figee)) return;
+  const float ux = sinf(angle), uy = -cosf(angle);
+  for (int d = 2; d < portee; d++) {
+    if (!figee && d % 4 > 1) continue;
+    const int px = (int)floorf(x + ux * d) - ox, py = (int)floorf(y + uy * d) - oy;
+    if (px >= 0 && py >= 0 && px < L && py < H) image[py * L + px] = 0xF904;
   }
 }
 

@@ -148,7 +148,7 @@ void JeuAventure::sonDesBoules() {
   float recente = 1;  // part de l'annonce déjà passée, de la dernière boule
   partie_.lave().jetsAnnonces([&](float, float, float part) { recente = fminf(recente, part); });
   const uint32_t t = millis();
-  if (partie_.auVolcan() && recente < partBoule_ && (int32_t)(finChef_ - t) <= 0) {
+  if ((partie_.auVolcan() || partie_.auCratere()) && recente < partBoule_ && (int32_t)(finChef_ - t) <= 0) {
     jouerSon(sonBoule_, VOIX_EFFET, 1.0f);
     finBoule_ = t + DUREE_BOULE_MS;
   }
@@ -367,6 +367,10 @@ void JeuAventure::suivreBoss() {
     noyau::journal.printf("[aventure] %.1f s : zone %d du boss detruite, %d vie(s), %d obus\n", partie_.duree(), (int)boss.zone(),
                           partie_.vies(), partie_.combat().obus());
   }
+  if (evt & BOSS_LAVE) {
+    annonces_.ajouter(v.x, v.y - 20, "LA LAVE MONTE !", ORANGE);
+    camera_.secouer();
+  }
   if (evt & BOSS_ROCHER) jouerSon(sonMur_, VOIX_EFFET, 1.0f);
   if (partie_.heurteParBoss()) {
     camera_.secouer();
@@ -385,6 +389,7 @@ void JeuAventure::suivreBoss() {
 void JeuAventure::dessinerBoss(int32_t ox, int32_t oy) {
   const aventure::Boss& boss = partie_.boss();
   aventure::dessinerBoss(image_, L, H, ox, oy, boss, *imagesBoss_, temps_);
+  aventure::dessinerVisee(image_, L, H, ox, oy, boss);
   for (int k = 0; k < Partie::COFFRES_BOSS; k++) {
     const auto& c = partie_.coffreBoss(k);
     if (c.pose) aventure::dessinerCoffre(image_, L, H, (int)floorf(c.x) - ox, (int)floorf(c.y) - oy, c.pris, temps_);
@@ -1035,7 +1040,7 @@ void JeuAventure::dessiner() {
   if (partie_.bouclier())
     toile_.drawCircle((int)floorf(v.x) - ox, (int)floorf(v.y) - oy, 9 + (int)(temps_ * 3) % 2, rgb565(90, 220, 255));
   partie_.combat().dessinerTirs(image_, L, H, ox, oy);
-  if (partie_.auVolcan())  // les boules de feu tombent sur les cases annoncées
+  if (partie_.auVolcan() || auCratere)  // les boules de feu tombent sur les cases annoncées
     partie_.lave().jetsAnnonces([&](float x, float y, float part) {
       aventure::dessinerBouleDeFeu(image_, L, H, (int)floorf(x) - ox, (int)floorf(y) - oy - (int)(56 * fmaxf(0, 1 - part)),
                                    temps_);

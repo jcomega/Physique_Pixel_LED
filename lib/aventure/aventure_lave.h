@@ -20,6 +20,7 @@
 namespace aventure {
 
 struct Parcours;
+class Cratere;
 
 constexpr int TAILLE_LAVE = 8;        // px par case
 constexpr float PAS_LAVE_S = 0.1f;
@@ -28,6 +29,7 @@ constexpr float FOYER_MIN = 48, FOYER_MAX = 88;  // px : distance d'un nouveau f
 constexpr float RAYON_ZONE = 200;                     // px : la lave réveillée ne va pas plus loin
 
 constexpr float ANNONCE_JET_S = 1.2f, DUREE_JET_S = 3, ENTRE_JETS_S = 1.3f;
+constexpr float ANNONCE_MONTEE_S = 1.5f;
 constexpr float JET_MIN = 34, JET_MAX = 80;  // px : distance au tank
 
 enum class ModeLave : uint8_t { CALME, GARDE, EVEILLEE, ETEINTE };
@@ -50,6 +52,9 @@ class Lave {
   // À chaque image tant que le tank est dans le désert : un jet de temps en temps
   // volcan : partout autour du tank, dans la zone gardée aussi, mais pas sur le cratère (les boules de feu)
   void jaillir(float dt, const pixelroad::Monde& monde, float x, float y, float vx, float vy, bool volcan = false);
+  // Dans le cratère : prend peu à peu tout ce qui est à plus de rayon px de son centre, chaque case annoncée ANNONCE_MONTEE_S
+  void monter(float dt, float rayon);
+  void dansCratere(const Cratere* cratere) { cratere_ = cratere; }  // ses parois et ses rochers arrêtent la lave. Après remplir()
   // Jets annoncés, pas encore allumés : f(x, y, part) au milieu de chacun ; part : 0 à 1 de l'annonce
   template <class F>
   void jetsAnnonces(F f) const {
@@ -97,6 +102,7 @@ class Lave {
   const Parcours* parcours_ = nullptr;
   bool pontLeve_ = false;
   bool fixe_ = false;           // remplir()
+  const Cratere* cratere_ = nullptr;
   float reste_ = 0, avantFoyer_ = 0, eveil_ = 0;  // eveil_ : secondes depuis le réveil
   struct Jet {  // une croix de 5 cases
     int32_t i, j;

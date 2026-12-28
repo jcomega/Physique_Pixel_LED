@@ -16,7 +16,7 @@
 //   4. Cristal déposé : Valider = repartir chercher les autres. Les six : direction le volcan.
 //   5. Le volcan, loin de la base : une montagne sur une île, un seul pont, 6 gardiens, des boules de feu, et un gros tank chef devant sa
 //      grotte. Le chef détruit, la grille s'ouvre : elle mène au cratère du boss final. Le boss détruit, la partie est gagnée. « ESSAI VOLCAN » sur l'accueil (entraînement, gardé) y va directement sans toucher à la sauvegarde.
-//   6. Le cratère du boss final (aventure_cratere.h, aventure_boss.h ; pas encore d'attaques) : « ESSAI VOLCAN » y mène par la grotte, « ESSAI BOSS » tout
+//   6. Le cratère du boss final (aventure_cratere.h, aventure_boss.h) : « ESSAI VOLCAN » y mène par la grotte, « ESSAI BOSS » tout
 //      de suite. Une vraie partie se termine encore en entrant dans la grotte, tant que le boss n'est pas fait.
 // Pilote déconnecté = pause ; il revient, ou un autre valide et prend sa place.
 // Sans téléphone ni télécommande (BOOT) : à l'inclinaison, le tank va vers le côté le plus bas.

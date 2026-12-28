@@ -1197,11 +1197,16 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
       - **Étape 3 codée le 2026-12-28, à essayer** (aventure_boss.h) : le boss sort du fond en 3 s (invulnérable), roule vers le
         joueur (20 px/s, 11 avec une seule chenille), à 75 px du centre au plus (104 au premier essai : trop près du bord), passe sur la lave, écrase les rochers (revenus si on recommence), puis
         tourne sur place sans chenilles. S'il touche le tank : un cœur (ou le bouclier), le tank est repoussé, puis protégé
-        2,5 s (demandé après l'essai). Pas d'autre attaque avant l'étape 4. 1 s de répit entre deux
+        2,5 s (demandé après l'essai). 1 s de répit entre deux
         zones, un coffre à chacune ; on peut faire le tour du cratère sans toucher la lave (demandé au premier essai) ; barre de vie en bas de l'écran, flèche au bord quand il est loin. À la fin : explosions,
         les cristaux plongent, « MONDE SAUVE ! », puis l'accueil. Environ 41 images/s sur la table (2026-12-28).
         Une vraie partie descend maintenant au cratère par la grotte (demandé ce jour-là, elle finissait à l'entrée) ; la
         victoire est écrite quand le boss est détruit.
+      - **Étape 4 codée le 2026-12-28, à essayer** : une attaque par zone à détruire. Chenilles : trois obus en éventail devant
+        lui toutes les 3,5 s. Canons : l'un puis l'autre, trait rouge 0,9 s (figé les 0,35 dernières), puis un obus rapide.
+        Tourelle : couronne de 8 obus toutes les 3,2 s, décalée une fois sur deux, et les boules de feu du volcan. Cœur : la
+        lave monte des bords (3 px/s, cases annoncées 1,5 s) jusqu'à 122 px du centre ; le 3e coffre reste au centre.
+        Pas d'éventail ni de tir visé au-delà de 125 px. Réglages en tête de aventure_boss.h.
       - **Technique** : module à part (aventure_cratere.h, aventure_boss.h, C++ pur testé en native) plutôt qu'un nouveau
         biome dans le Monde, partagé avec Pixel Road, Arène Combat et LAVE RUSH, qui risquerait de les changer.
         Fond peint une fois (~290 Ko de l'arène), conduite, tank, obus et explosions existants réutilisés. À mesurer : le

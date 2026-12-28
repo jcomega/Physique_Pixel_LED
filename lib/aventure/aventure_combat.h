@@ -181,6 +181,7 @@ class Combat {
   // Patrouilles que les obus et les mines du joueur détruisent (nullptr : aucune). Après commencer()
   void surveiller(pixelroad::Police* police) { police_ = police; }
   void affronter(Boss* boss) { boss_ = boss; }  // le boss du cratère (nullptr : aucun). Après commencer()
+  void tirerBoss(float x, float y, float angle, float vitesse);
   void recolter(Butin* butin) { butin_ = butin; }  // chaque tank détruit y laisse une pièce
 
   bool degage(float x, float y) const;  // ni ennemi ni mine ennemie tout près (dépannage)

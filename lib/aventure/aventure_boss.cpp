@@ -55,6 +55,9 @@ bool Boss::contact(float x, float y, float r) const {
   return da * da + dv * dv < r * r / (echelle_ * echelle_);
 }
 
+// Un peu plus que l'écart où il s'arrête : il avance ou tourne d'un pas à la fois
+bool Boss::heurte(float x, float y) const { return echelle_ >= 1 && contact(x, y, RAYON_TANK + ARRET + 1); }
+
 // 0 : dedans
 float Boss::distance(int k, float a, float v) {
   if (k < 2) {

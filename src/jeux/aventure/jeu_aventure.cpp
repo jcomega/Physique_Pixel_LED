@@ -368,6 +368,11 @@ void JeuAventure::suivreBoss() {
                           partie_.vies(), partie_.combat().obus());
   }
   if (evt & BOSS_ROCHER) jouerSon(sonMur_, VOIX_EFFET, 1.0f);
+  if (partie_.heurteParBoss()) {
+    camera_.secouer();
+    jouerSon(sonImpact_, VOIX_EFFET, 1.0f);
+    noyau::journal.printf("[aventure] %.1f s : heurte par le boss, %d vie(s)\n", partie_.duree(), partie_.vies());
+  }
   if (const int k = partie_.coffrePris()) {
     static const char* const CONTENUS[] = {"BOUCLIER !", "MEGA-OBUS !", "SUPER COFFRE !"};
     annonces_.ajouter(v.x, v.y - 12, CONTENUS[k - 1], JAUNE);

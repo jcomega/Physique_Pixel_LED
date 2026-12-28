@@ -36,6 +36,7 @@
 namespace aventure {
 
 constexpr float INTOUCHABLE_S = 2.5f;
+constexpr float RECUL_BOSS_S = 0.2f, VITESSE_RECUL = 110;  // px/s : repoussé quand le boss le touche
 constexpr float DISTANCE_VOLCAN = 800;  // px de la base au moins
 // Le cristal pris : des tanks sortent des bâtiments de la forteresse, l'un après l'autre
 constexpr float PREMIER_RENFORT_S = 1, ENTRE_RENFORTS_S = 1.5f;
@@ -115,6 +116,7 @@ class Partie {
   };
   static constexpr int COFFRES_BOSS = NB_ZONES_BOSS - 1;
   const CoffreBoss& coffreBoss(int k) const { return coffresBoss_[k]; }
+  bool heurteParBoss() const { return heurte_; }  // pendant cette image : un coup, et le tank recule
   int coffrePris() const { return coffrePris_; }  // pendant cette image : 1 à 3, 0 : aucun
   bool auCratere() const { return cratere_ != nullptr; }
   bool auVolcan() const { return volcan_; }
@@ -252,6 +254,8 @@ class Partie {
   Boss boss_;
   CoffreBoss coffresBoss_[COFFRES_BOSS] = {};
   int coffrePris_ = 0;
+  bool heurte_ = false;
+  float recul_ = 0, xRecul_ = 0, yRecul_ = 0;  // s restantes, direction
   float avantEclat_ = 0;  // le boss explose de partout
   bool surSeuil_ = false;   // pour ne l'annoncer qu'en arrivant
   int actif_ = -1;          // lieu actif

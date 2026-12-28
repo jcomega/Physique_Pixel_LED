@@ -4,7 +4,7 @@
 // latéraux, la tourelle, le cœur. Seule celle qui clignote est vulnérable ; le cœur s'ouvre et se referme. Les obus passent
 // au-dessus de la coque et ricochent sur les zones pas encore vulnérables. Mine ou méga-obus : COUPS_EXPLOSION.
 // Il roule vers le joueur (moins vite avec une seule chenille), passe sur la lave et écrase les rochers ; sans chenilles, il
-// tourne sur place. Il s'arrête contre le tank : pas encore d'attaques (étape 4 du PLAN).
+// tourne sur place. Il s'arrête contre le tank, le blesse et le repousse (Partie) : pas encore d'autre attaque (étape 4 du PLAN).
 #include <cstdint>
 
 #include "aventure_cratere.h"
@@ -44,6 +44,7 @@ class Boss {
   bool blanchi(int partie) const { return touche_[partie] > 0; }
   uint8_t evenements() const { return evenements_; }
 
+  bool heurte(float x, float y) const;  // le tank du joueur en (x, y) le touche ; pas pendant qu'il sort
   bool contact(float x, float y, float r) const;  // un disque touche sa coque
   Impact toucher(float x, float y);               // obus du joueur en (x, y) : un coup si la zone est vulnérable
   // Explosion : COUPS_EXPLOSION à la partie vulnérable la plus proche, si elle est à moins de rayon px

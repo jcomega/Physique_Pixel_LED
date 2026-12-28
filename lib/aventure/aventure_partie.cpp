@@ -98,7 +98,7 @@ void Partie::entrerCratere(Cratere& cratere) {
   etat_ = Etat::COURSE;
   ameliorations_ = ameliorations(gagnes_);
   vies_ = ameliorations_.limites.vies;
-  reste_ = ralenti_ = 0;
+  reste_ = ralenti_ = recul_ = 0;
   renforts_ = 0;
   pontLeve_ = contactConnu_ = dansLaLave_ = glisse_ = false;
   depuisBrulure_ = depuisCoup_ = depuisDepannage_ = 100;
@@ -613,6 +613,7 @@ void Partie::actualiser(float dt, const Commande& commande) {
   gain_ = 0;
   coffre_ = false;
   coffrePris_ = 0;
+  heurte_ = false;
   decor_.viderChutes();
   if (!monde_) return;
   if (etat_ != Etat::COURSE) ralenti_ = 0;
@@ -743,6 +744,25 @@ void Partie::actualiser(float dt, const Commande& commande) {
 
 void Partie::suivreBoss(float dt) {
   boss_.actualiser(dt, *cratere_, tank_.x, tank_.y);
+  if (boss_.heurte(tank_.x, tank_.y) && depuisCoup_ >= INTOUCHABLE_S) {
+    const float dx = tank_.x - boss_.x(), dy = tank_.y - boss_.y(), d = fmaxf(1, hypotf(dx, dy));
+    xRecul_ = dx / d;
+    yRecul_ = dy / d;
+    recul_ = RECUL_BOSS_S;
+    vitesse_ = 0;
+    depuisCoup_ = 0;
+    heurte_ = true;
+    encaisser();
+    if (etat_ != Etat::COURSE) return;
+  }
+  if (recul_ > 0) {  // ni dans la lave, ni dans un mur
+    recul_ -= dt;
+    const float x = tank_.x + xRecul_ * VITESSE_RECUL * dt, y = tank_.y + yRecul_ * VITESSE_RECUL * dt;
+    if (libre(x, y) && !lave_.brule(x + xRecul_ * RAYON_TANK, y + yRecul_ * RAYON_TANK)) {
+      tank_.x = x;
+      tank_.y = y;
+    }
+  }
   if ((boss_.evenements() & BOSS_ZONE) && boss_.zone() != ZoneBoss::DETRUIT) poserCoffreBoss((int)boss_.zone() - 1);
   if (boss_.actif() && boss_.zone() == ZoneBoss::DETRUIT && (avantEclat_ -= dt) <= 0) {
     avantEclat_ = 0.12f;

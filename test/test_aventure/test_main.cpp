@@ -2435,12 +2435,49 @@ void test_boss() {
   TEST_ASSERT_TRUE(frapper(-40, 0) != Impact::TOUCHE);  // pas pendant qu'il sort
   TEST_ASSERT_TRUE(passer(SORTIE_BOSS_S + 0.5f) & BOSS_SORTI);
   partie.placer(CENTRE_CRATERE, CENTRE_CRATERE + 95, 0);
-  passer(25);  // le joueur ne bouge pas : il arrive contre lui
-  TEST_ASSERT_TRUE(boss.contact(partie.tank().x, partie.tank().y, RAYON_TANK + 8));
+  auto rouler = [&](float s) {  // le boss seul : le joueur ne prend pas de coups
+    for (float t = 0; t < s; t += DT) {
+      b.actualiser(DT, cratere, partie.tank().x, partie.tank().y);
+      TEST_ASSERT_FALSE(boss.contact(partie.tank().x, partie.tank().y, RAYON_TANK));
+    }
+  };
+  rouler(25);  // le joueur ne bouge pas : il arrive contre lui
+  TEST_ASSERT_TRUE(boss.heurte(partie.tank().x, partie.tank().y));
+  // Touché : un cœur, repoussé, protégé un moment ; puis il revient et recommence
+  const int avantCoup = partie.vies();
+  const float loin = hypotf(partie.tank().x - boss.x(), partie.tank().y - boss.y());
+  partie.actualiser(DT, c);
+  TEST_ASSERT_TRUE(partie.heurteParBoss());
+  TEST_ASSERT_EQUAL(avantCoup - 1, partie.vies());
+  passer(0.3f);
+  TEST_ASSERT_TRUE(hypotf(partie.tank().x - boss.x(), partie.tank().y - boss.y()) > loin + 8);
+  passer(INTOUCHABLE_S - 0.4f);
+  TEST_ASSERT_EQUAL(avantCoup - 1, partie.vies());
+  passer(3);
+  TEST_ASSERT_EQUAL(avantCoup - 2, partie.vies());
+  // De tous les côtés : jamais poussé dans la lave
+  for (int k = 0; k < 24; k++) {
+    partie.entrerCratere(cratere);
+    passer(SORTIE_BOSS_S + 0.2f);
+    float x, y;
+    bool pose = false;
+    for (float r = 40; r < 70 && !pose; r += 0.5f) {
+      x = boss.x() + r * cosf(k * 0.2618f);
+      y = boss.y() + r * sinf(k * 0.2618f);
+      pose = partie.libre(x, y);
+    }
+    partie.placer(x, y, 0);
+    const int vies = partie.vies();
+    partie.actualiser(DT, c);
+    TEST_ASSERT_EQUAL(vies - 1, partie.vies());
+    passer(0.3f);
+    TEST_ASSERT_EQUAL(vies - 1, partie.vies());
+    TEST_ASSERT_FALSE(partie.lave().brule(partie.tank().x, partie.tank().y));
+  }
   for (int k = 0; k < 8; k++) {  // autour du cratère : il suit, dans son cercle
     partie.placer(CENTRE_CRATERE + 158 * cosf(k * 0.785f), CENTRE_CRATERE + 158 * sinf(k * 0.785f), 0);
     if (!partie.libre(partie.tank().x, partie.tank().y)) continue;
-    passer(8);
+    rouler(8);
     TEST_ASSERT_TRUE(hypotf(boss.x() - CENTRE_CRATERE, boss.y() - CENTRE_CRATERE) <= BOSS_LOIN + 0.1f);
   }
   int ecrases = 0;
@@ -2459,7 +2496,8 @@ void test_boss() {
   TEST_ASSERT_TRUE(partie.tirer());
   for (int k = 0; k < 20; k++) partie.actualiser(DT, c);
   TEST_ASSERT_EQUAL(VIES_BOSS[0] - 1, boss.vies(0));
-  // Dans l'ordre
+  // Dans l'ordre, le tank hors de portée
+  partie.placer(ENTREE_CRATERE_X, ENTREE_CRATERE_Y, 0);
   TEST_ASSERT_TRUE(frapper(0, -2) == Impact::RICOCHET);
   TEST_ASSERT_TRUE(frapper(27, 12) == Impact::RICOCHET);
   const float places[Boss::NB_PARTIES][2] = {{-40, 0}, {40, 0}, {-27, 12}, {27, 12}, {0, -2}, {0, -2}};

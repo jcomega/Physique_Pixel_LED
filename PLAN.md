@@ -1196,7 +1196,8 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
         le boss n'est pas fait. On en sort par le menu.
       - **Étape 3 codée le 2026-12-28, à essayer** (aventure_boss.h) : le boss sort du fond en 3 s (invulnérable), roule vers le
         joueur (20 px/s, 11 avec une seule chenille), à 75 px du centre au plus (104 au premier essai : trop près du bord), passe sur la lave, écrase les rochers (revenus si on recommence), puis
-        tourne sur place sans chenilles. Il s'arrête contre le tank : aucun dégât avant l'étape 4. 1 s de répit entre deux
+        tourne sur place sans chenilles. S'il touche le tank : un cœur (ou le bouclier), le tank est repoussé, puis protégé
+        2,5 s (demandé après l'essai). Pas d'autre attaque avant l'étape 4. 1 s de répit entre deux
         zones, un coffre à chacune ; on peut faire le tour du cratère sans toucher la lave (demandé au premier essai) ; barre de vie en bas de l'écran, flèche au bord quand il est loin. À la fin : explosions,
         les cristaux plongent, « MONDE SAUVE ! », puis l'accueil. Environ 41 images/s sur la table (2026-12-28).
         Une vraie partie descend maintenant au cratère par la grotte (demandé ce jour-là, elle finissait à l'entrée) ; la

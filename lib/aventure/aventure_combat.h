@@ -128,7 +128,8 @@ class Combat {
     rZone_ = rayon;
   }
   void poursuite(bool active) { poursuite_ = active; }
-  void ajouterGardien(int numero, float x0, float y0, float x1, float y1);  // et sa ronde, de (x0, y0) à (x1, y1)
+  // Et sa ronde, de (x0, y0) à (x1, y1)
+  void ajouterGardien(int numero, float x0, float y0, float x1, float y1, Genre genre = Genre::TANK);
   void ajouterChef(float x0, float y0, float x1, float y1);  // et sa ronde ; compte comme un gardien
   uint8_t retirerGardiens();  // un bit par gardien encore là
   void ajouterTour(int numero, float x, float y);

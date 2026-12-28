@@ -185,6 +185,7 @@ class Partie {
   void minerPonts();  // une case du monde par image
   void quitterPoste();
   void envoyerRenforts(float dt);
+  Genre genreGardien(int lieu, int g, int nb) const;  // un ou deux gardiens variés par lieu, selon les cristaux gagnés
   void activer(int k);
   bool memeCote(float x, float y) const;  // pas de lave entre le tank et ce point
   bool sur(float x, float y, int marge);  // libre, à plus de marge cases de la lave, loin des ennemis

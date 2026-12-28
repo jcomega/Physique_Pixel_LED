@@ -1159,6 +1159,9 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
         de lave et cache tout ce que le monde a dessous. 6 gardiens : deux devant le pont, quatre sur l'île ; les boules
         de feu ne tombent pas dans l'eau. Mesuré sur 170 mondes : toujours une place, à 890 px du château (médiane, 1270 au plus).
         La rive clairsemée fait le dégradé avec le biome (demandé le 2026-12-28) ; les routes s'arrêtent au bord de l'eau.
+        **Gardiens variés codés le 2026-12-28, à essayer** (demandés) : un gardien varié par château au 1er cristal gagné, puis
+        deux : le dernier genre débloqué et un autre selon le château ; le nombre de gardiens ne change pas. Sur l'île : un tireur
+        et un kamikaze.
         Couleurs fausses de la montagne vues sur la table le 2026-12-28, corrigé : tables d'Obscurite vides avant la première nuit.
         Fluidité relevée ce jour-là (avant l'île) : 28 à 41 images/s près du volcan, 28 à 39 ailleurs.
       - **L'arrivée** : l'écran s'assombrit, vies et munitions pleines, l'entrée s'effondre, le boss sort du fond du cratère.

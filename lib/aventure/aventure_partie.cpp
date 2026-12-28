@@ -141,6 +141,13 @@ void Partie::repartir() {
   choisirLieu();
 }
 
+// Les deux derniers : le genre le plus récent, et un autre selon le lieu. Au volcan : un tireur et un kamikaze
+Genre Partie::genreGardien(int lieu, int g, int nb) const {
+  const int n = nbCristaux(gagnes_), genres = n < NB_GENRES - 1 ? n : NB_GENRES - 1, rang = nb - 1 - g;
+  if (rang >= 2 || rang >= genres) return Genre::TANK;
+  return rang == 0 ? (Genre)genres : (Genre)(1 + (volcan_ ? 2 : lieu) % (genres - 1));
+}
+
 // Ils s'arrêtent dès que le joueur est sorti ; une porte prise par la lave ou un tank : la suivante
 void Partie::envoyerRenforts(float dt) {
   if (renforts_ <= 0) return;
@@ -314,7 +321,7 @@ void Partie::activer(int k) {
   const int nb = volcan_ ? MAX_GARDIENS : nbGardiens_ >= 0 ? nbGardiens_ : gardiensPour(gagnes_);
   for (int g = 0; g < nb; g++) {
     const Point* p = l.parcours.postes[g];
-    if (gardiens_[k] >> g & 1) combat_.ajouterGardien(g, p[0].x, p[0].y, p[1].x, p[1].y);
+    if (gardiens_[k] >> g & 1) combat_.ajouterGardien(g, p[0].x, p[0].y, p[1].x, p[1].y, genreGardien(k, g, nb));
   }
   if (volcan_) {
     combat_.ajouterChef(l.x - RONDE_CHEF, l.y + DEVANT_CHEF, l.x + RONDE_CHEF, l.y + DEVANT_CHEF);

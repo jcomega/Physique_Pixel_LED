@@ -121,10 +121,11 @@ uint8_t Combat::retirerGardiens() {
   return restants;
 }
 
-void Combat::ajouterGardien(int numero, float x0, float y0, float x1, float y1) {
+void Combat::ajouterGardien(int numero, float x0, float y0, float x1, float y1, Genre genre) {
   for (auto& e : ennemis_) {
     if (e.actif) continue;
-    ajouterEnnemi(x0, y0, capVers(x1 - x0, y1 - y0));  // prend cette place, la première libre
+    ajouterEnnemi(x0, y0, capVers(x1 - x0, y1 - y0), genre);  // prend cette place, la première libre
+    e.horaire = numero & 1;
     e.gardien = true;
     e.numero = numero;
     e.versRonde = 1;
@@ -605,7 +606,7 @@ void Combat::conduire(Ennemi& e, float dt, const Monde& monde, Decor& decor, con
   const float distance = hypotf(j.x - e.tank.x, j.y - e.tank.y);
   const bool brule = lave.brule(e.tank.x, e.tank.y);
   bool arret = e.fixe || e.visee > 0 || (e.vise && distance <= r.pres && distance > r.recule);
-  if (e.gardien && e.vise && !poursuite_) {  // tire sans s'éloigner de sa ronde
+  if (e.gardien && e.vise && !poursuite_ && r.pres > 0) {  // tire sans s'éloigner de sa ronde (éclaireur et kamikaze : libres)
     const float mx = (e.rx[0] + e.rx[1]) / 2, my = (e.ry[0] + e.ry[1]) / 2;
     arret |= hypotf(e.tank.x - mx, e.tank.y - my) > LAISSE;
   }
@@ -916,7 +917,7 @@ void Combat::dessinerSol(uint16_t* image, int L, int H, int32_t ox, int32_t oy) 
   for (const auto& e : ennemis_)
     if (e.actif)
       dessinerTank(image, L, H, e.tank.x - ox, e.tank.y - oy, e.tank.angle, e.distance,
-                   (int)(e.touche * 12) % 2 ? TOUCHE : e.chef ? CHEF : e.voleur ? VOLEUR : e.gardien || e.sentinelle ? GARDIEN : e.genre == Genre::KAMIKAZE && (int)(e.distance * 0.15f) % 2 ? MECHE : GENRES[(int)e.genre],
+                   (int)(e.touche * 12) % 2 ? TOUCHE : e.chef ? CHEF : e.voleur ? VOLEUR : (e.gardien && e.genre == Genre::TANK) || e.sentinelle ? GARDIEN : e.genre == Genre::KAMIKAZE && (int)(e.distance * 0.15f) % 2 ? MECHE : GENRES[(int)e.genre],
                    e.chef ? 1.6f : reglage(e).echelle);
   for (const auto& e : ennemis_)  // la plaque bleu clair du blindé : là où les obus ricochent
     if (e.actif && e.genre == Genre::BLINDE) {

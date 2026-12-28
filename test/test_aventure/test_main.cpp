@@ -2155,6 +2155,77 @@ void test_genres_selon_les_cristaux() {
   }
 }
 
+// Gardiens variés : gris sans cristal, un puis deux par lieu, d'un genre déjà rencontré ; les mêmes quand on revient. Sur
+// l'île, un kamikaze (il vient exploser sur le joueur) et un tireur
+void test_gardiens_varies() {
+  static Lieu lieux[NB_CRISTAUX];
+  for (uint32_t g = 1;; g++) {
+    monde.initialiser(g * 7919, false, true);
+    placerBase(monde, base);
+    recherche.commencer(monde, base.dx, base.dy);
+    if (recherche.terminer()) break;
+  }
+  memcpy(lieux, recherche.lieux(), sizeof(lieux));
+  auto varies = [](int* nb) {
+    int vus = 0;
+    *nb = 0;
+    for (int e = 0; e < MAX_ENNEMIS; e++) {
+      const Ennemi& n = partie.combat().ennemi(e);
+      if (!n.actif || !n.gardien || n.genre == Genre::TANK) continue;
+      vus |= 1 << (int)n.genre;
+      ++*nb;
+    }
+    return vus;
+  };
+  int tous = 0, nb = 0;
+  for (int niveau = 0; niveau < NB_CRISTAUX; niveau++) {
+    const uint8_t gagnes = (uint8_t)((1 << niveau) - 1);
+    partie.commencer(monde, 3, lieux, NB_CRISTAUX, gagnes, base);
+    int avant[NB_CRISTAUX] = {};
+    for (int tour = 0; tour < 2; tour++)
+      for (int k = 0; k < NB_CRISTAUX; k++) {
+        if (gagnes >> (int)lieux[k].region & 1) continue;
+        partie.placer(lieux[k].x + 170, lieux[k].y, 0);
+        partie.actualiser(DT, Commande());
+        Commande c;
+        c.volant = 0.2f;
+        for (int n = 0; n < 30; n++) partie.actualiser(DT, c);
+        TEST_ASSERT_EQUAL(k, partie.lieuActif());
+        TEST_ASSERT_EQUAL(gardiensPour(gagnes), partie.combat().nbGardiens());
+        const int vus = varies(&nb);
+        TEST_ASSERT_EQUAL(niveau < 2 ? niveau : 2, nb);
+        TEST_ASSERT_LESS_THAN(1 << (niveau + 1), vus);  // jamais un genre pas encore gagné
+        if (tour) TEST_ASSERT_EQUAL(avant[k], vus);
+        avant[k] = vus;
+        tous |= vus;
+      }
+  }
+  TEST_ASSERT_EQUAL(0x1E, tous);
+
+  static RechercheLieu volcan;
+  volcan.commencer(monde, base.dx, base.dy, TOUTES_LES_REGIONS, DISTANCE_VOLCAN, lieux, NB_CRISTAUX, false);
+  while (!volcan.premier() && volcan.avancer()) {
+  }
+  TEST_ASSERT_NOT_NULL(volcan.premier());
+  const Lieu ile = *volcan.premier();
+  partie.commencer(monde, 3, lieux, NB_CRISTAUX, TOUS_LES_CRISTAUX, base);
+  partie.viserVolcan(ile);
+  TEST_ASSERT_EQUAL(1 << (int)Genre::KAMIKAZE | 1 << (int)Genre::TIREUR, varies(&nb));
+  Point k{};
+  for (int e = 0; e < MAX_ENNEMIS; e++)
+    if (partie.combat().ennemi(e).actif && partie.combat().ennemi(e).genre == Genre::KAMIKAZE)
+      k = {partie.combat().ennemi(e).tank.x, partie.combat().ennemi(e).tank.y};
+  partie.placer(ile.x + (k.x < ile.x ? -14 : 14), ile.y + 46, 0);
+  Commande c;
+  c.volant = 0.2f;
+  bool explose = false;
+  for (int n = 0; n < 600 && !explose && enCours(); n++) {
+    partie.actualiser(DT, c);
+    explose = !(varies(&nb) >> (int)Genre::KAMIKAZE & 1);
+  }
+  TEST_ASSERT_TRUE(explose);
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_lieu_du_cristal);
@@ -2164,6 +2235,7 @@ int main() {
   RUN_TEST(test_ponts_larges);
   RUN_TEST(test_murs);
   RUN_TEST(test_gardiens);
+  RUN_TEST(test_gardiens_varies);
   RUN_TEST(test_six_cristaux);
   RUN_TEST(test_aventure_complete);
   RUN_TEST(test_changement_de_lieu);

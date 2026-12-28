@@ -90,6 +90,7 @@ void Partie::entrerCratere(Cratere& cratere) {
   boss_.commencer();
   for (auto& c : coffresBoss_) c = {};
   coffrePris_ = 0;
+  avantBouclier_ = PREMIER_BOUCLIER_S;
   volcan_ = volcanEteint_ = grotte_ = surSeuil_ = false;
   lieux_ = nullptr;
   nb_ = 0;
@@ -768,6 +769,11 @@ void Partie::suivreBoss(float dt) {
     }
   }
   if ((boss_.evenements() & BOSS_ZONE) && boss_.zone() != ZoneBoss::DETRUIT) poserCoffreBoss((int)boss_.zone() - 1);
+  const CoffreBoss& b = coffresBoss_[COFFRE_BOUCLIER];
+  if (boss_.zone() == ZoneBoss::CHENILLES && !bouclier_ && (!b.pose || b.pris) && (avantBouclier_ -= dt) <= 0) {
+    poserCoffreBoss(COFFRE_BOUCLIER);
+    avantBouclier_ = ENTRE_BOUCLIERS_S;
+  }
   if (boss_.actif() && boss_.zone() == ZoneBoss::DETRUIT && (avantEclat_ -= dt) <= 0) {
     avantEclat_ = 0.12f;
     const float a = fmodf(duree_ * 37, 6.2831853f), d = fmodf(duree_ * 91, 40);
@@ -778,6 +784,10 @@ void Partie::suivreBoss(float dt) {
     if (!c.pose || c.pris || hypotf(tank_.x - c.x, tank_.y - c.y) > RAYON_TANK + 8) continue;
     c.pris = true;
     coffrePris_ = k + 1;
+    if (k == COFFRE_BOUCLIER) {
+      bouclier_ = true;
+      continue;
+    }
     if (vies_ < ameliorations_.limites.vies) vies_++;
     combat_.recharger();
     if (k != 1) bouclier_ = true;
@@ -788,15 +798,15 @@ void Partie::suivreBoss(float dt) {
 // Le plus près du joueur, mais pas sur lui, ni contre le boss ou un autre coffre, loin de la lave
 void Partie::poserCoffreBoss(int k) {
   float meilleur = 1e9f;
-  for (float r = 24; r <= 160; r += 8)
+  for (float r = k == COFFRE_BOUCLIER ? 56 : 24; r <= 160; r += 8)  // le bouclier se mérite
     for (int n = 0; n < 24; n++) {
       const float a = n * 0.2617994f, x = tank_.x + r * cosf(a), y = tank_.y + r * sinf(a);
       if (r >= meilleur || !decor_.libre(x, y, lave_) || boss_.contact(x, y, 14)) continue;
       const float d = lave_.distance(x, y, Lave::BRULANTE, 2);
       if (d >= 0 && d < 12) continue;
-      if (k == COFFRES_BOSS - 1 && hypotf(x - CENTRE_CRATERE, y - CENTRE_CRATERE) > 90) continue;  // la lave va monter
+      if (k == COFFRE_BOUCLIER - 1 && hypotf(x - CENTRE_CRATERE, y - CENTRE_CRATERE) > 90) continue;  // la lave va monter
       bool pris = false;
-      for (int m = 0; m < k; m++) pris |= coffresBoss_[m].pose && hypotf(x - coffresBoss_[m].x, y - coffresBoss_[m].y) < 32;
+      for (int m = 0; m < COFFRES_BOSS; m++) pris |= m != k && coffresBoss_[m].pose && hypotf(x - coffresBoss_[m].x, y - coffresBoss_[m].y) < 32;
       if (pris) continue;
       meilleur = r;
       coffresBoss_[k] = {x, y, true, false};

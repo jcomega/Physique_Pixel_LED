@@ -1203,10 +1203,12 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
         Une vraie partie descend maintenant au cratère par la grotte (demandé ce jour-là, elle finissait à l'entrée) ; la
         victoire est écrite quand le boss est détruit.
       - **Étape 4 codée le 2026-12-28, à essayer** : une attaque par zone à détruire. Chenilles : trois obus en éventail devant
-        lui toutes les 3,5 s. Canons : l'un puis l'autre, trait rouge 0,9 s (figé les 0,35 dernières), puis un obus rapide.
+        lui toutes les 5 s (3,5 au premier essai). Canons : l'un puis l'autre, trait rouge 0,9 s (figé les 0,35 dernières), puis un obus rapide.
         Tourelle : couronne de 8 obus toutes les 3,2 s, décalée une fois sur deux, et les boules de feu du volcan. Cœur : la
         lave monte des bords (3 px/s, cases annoncées 1,5 s) jusqu'à 122 px du centre ; le 3e coffre reste au centre.
-        Pas d'éventail ni de tir visé au-delà de 125 px. Réglages en tête de aventure_boss.h.
+        Demandé à l'essai : tant que les chenilles tiennent, un coffre au bouclier de temps en temps (après 10 s, puis 20 s
+        après l'avoir ramassé, si le joueur n'en a plus).
+        Portée : éventail 125 px, tir visé 138 (125 au premier essai). Boss détruit : une pluie de bruits d'explosion. Réglages en tête de aventure_boss.h.
       - **Technique** : module à part (aventure_cratere.h, aventure_boss.h, C++ pur testé en native) plutôt qu'un nouveau
         biome dans le Monde, partagé avec Pixel Road, Arène Combat et LAVE RUSH, qui risquerait de les changer.
         Fond peint une fois (~290 Ko de l'arène), conduite, tank, obus et explosions existants réutilisés. À mesurer : le

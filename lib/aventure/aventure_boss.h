@@ -23,11 +23,11 @@ constexpr float SORTIE_BOSS_S = 3, REPIT_BOSS_S = 1;      // il sort ; entre deu
 constexpr float COEUR_OUVERT_S = 4, COEUR_FERME_S = 3;
 constexpr float CHUTE_BOSS_S = 2.5f;                      // il explose, puis disparaît
 constexpr float VITESSE_BOSS = 20, VITESSE_BOSS_ABIME = 11, ROTATION_BOSS = 0.45f, ROTATION_BOSS_FIXE = 0.3f;  // px/s, rad/s
-constexpr float ENTRE_EVENTAILS_S = 3.5f, ECART_EVENTAIL = 0.3f, VITESSE_EVENTAIL = 85;
+constexpr float ENTRE_EVENTAILS_S = 5, ECART_EVENTAIL = 0.3f, VITESSE_EVENTAIL = 85;
 constexpr float ENTRE_VISEES_S = 1.3f, VISEE_BOSS_S = 0.9f, VISEE_BOSS_FIGEE_S = 0.35f, VITESSE_VISEE = 130;  // puis le tir
 constexpr float ENTRE_COURONNES_S = 3.2f, VITESSE_COURONNE = 70;
 constexpr int OBUS_COURONNE = 8;
-constexpr float PORTEE_BOSS = 125;                        // px : plus loin, ni éventail ni tir visé
+constexpr float PORTEE_EVENTAIL = 125, PORTEE_VISEE = 138;  // px : plus loin, il ne tire pas
 constexpr float LAVE_BORD = 174, LAVE_FIN = 122, VITESSE_LAVE = 3;  // px du centre du cratère, px/s
 constexpr float BOSS_LOIN = 75;                           // px du centre du cratère : on peut toujours passer entre lui et la paroi
 

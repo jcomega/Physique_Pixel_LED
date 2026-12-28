@@ -2513,7 +2513,7 @@ void test_boss() {
     TEST_ASSERT_TRUE(frapper(0, -2) != Impact::TOUCHE);  // un répit
     TEST_ASSERT_TRUE(passer(REPIT_BOSS_S + 0.1f) & BOSS_ZONE);
     const int n = (int)zone;
-    if (n < Partie::COFFRES_BOSS) {
+    if (n < Partie::COFFRE_BOUCLIER) {
       const auto& coffre = partie.coffreBoss(n);
       TEST_ASSERT_TRUE(coffre.pose && !coffre.pris && !partie.lave().brule(coffre.x, coffre.y));
     }
@@ -2557,6 +2557,57 @@ void test_boss() {
   TEST_ASSERT_TRUE(ouvert > ferme && ferme > 150);
 }
 
+// Un coffre au bouclier de temps en temps, un seul à la fois, seulement pendant les chenilles et sans bouclier
+void test_coffre_bouclier() {
+  static uint16_t pixels[COTE_CRATERE * COTE_CRATERE];
+  static Cratere cratere;
+  cratere.commencer(pixels);
+  while (cratere.peindre()) {
+  }
+  partie.commencer(monde, 3, nullptr, 0, TOUS_LES_CRISTAUX, base);
+  partie.entrerCratere(cratere);
+  const auto& coffre = partie.coffreBoss(Partie::COFFRE_BOUCLIER);
+  Commande c;
+  auto jouer = [&](float s) {
+    for (float t = 0; t < s; t += DT) partie.actualiser(DT, c);
+  };
+  jouer(PREMIER_BOUCLIER_S - 0.5f);
+  TEST_ASSERT_FALSE(coffre.pose);
+  jouer(1);
+  TEST_ASSERT_TRUE(coffre.pose && !coffre.pris);
+  TEST_ASSERT_TRUE(partie.libre(coffre.x, coffre.y) && !partie.lave().brule(coffre.x, coffre.y));
+  TEST_ASSERT_TRUE(hypotf(coffre.x - partie.tank().x, coffre.y - partie.tank().y) > 40);
+  const float x = partie.tank().x, y = partie.tank().y;
+  const int vies = partie.vies();
+  partie.placer(coffre.x, coffre.y, 0);
+  partie.actualiser(DT, c);
+  TEST_ASSERT_EQUAL(Partie::COFFRE_BOUCLIER + 1, partie.coffrePris());
+  TEST_ASSERT_TRUE(partie.bouclier() && partie.vies() <= vies);
+  partie.placer(x, y, 0);
+  partie.encaisser();  // le bouclier est perdu : un autre plus tard
+  TEST_ASSERT_FALSE(partie.bouclier());
+  int attente = 0;
+  while (coffre.pris && attente < 2000 && partie.etat() == Etat::COURSE) {
+    for (int k = 0; k < 40 && attente % 100 == 0; k++) {  // reste dans son dos, loin de la lave
+      const float a = partie.boss().angle() + 1.5707963f + (k % 2 ? k : -k) * 0.04f;
+      const float px = CENTRE_CRATERE + 145 * cosf(a), py = CENTRE_CRATERE + 145 * sinf(a);
+      if (!partie.libre(px, py) || partie.lave().distance(px, py, Lave::BRULANTE, 1) >= 0) continue;
+      partie.placer(px, py, 0);
+      break;
+    }
+    partie.actualiser(DT, c);
+    attente++;
+  }
+  TEST_ASSERT_TRUE(coffre.pose && !coffre.pris);
+  TEST_ASSERT_TRUE(attente * DT > ENTRE_BOUCLIERS_S - 1);
+  // Les chenilles détruites : plus de nouveau
+  partie.entrerCratere(cratere);
+  jouer(SORTIE_BOSS_S + 0.2f);
+  while (partie.boss().zone() == ZoneBoss::CHENILLES) partie.bossModifiable().exploser(partie.boss().x(), partie.boss().y(), 1e9f);
+  jouer(PREMIER_BOUCLIER_S + 2);
+  TEST_ASSERT_FALSE(coffre.pose);
+}
+
 // Les attaques du boss, une par zone : éventail devant lui, tirs visés annoncés, couronne et boules de feu, lave qui monte
 void test_attaques_du_boss() {
   static uint16_t pixels[COTE_CRATERE * COTE_CRATERE];
@@ -2582,7 +2633,7 @@ void test_attaques_du_boss() {
   avancer(SORTIE_BOSS_S, 0);
   TEST_ASSERT_EQUAL(0, salves);
   avancer(12, 3);
-  TEST_ASSERT_TRUE(salves == 3 || salves == 4);
+  TEST_ASSERT_TRUE(salves == 2 || salves == 3);
   xj = b.x();  // dans son dos : il se retourne avant de tirer
   yj = b.y() - 70;
   avancer(2, 3);
@@ -2730,6 +2781,7 @@ int main() {
   RUN_TEST(test_cratere);
   RUN_TEST(test_boss);
   RUN_TEST(test_attaques_du_boss);
+  RUN_TEST(test_coffre_bouclier);
   RUN_TEST(test_chef);
   RUN_TEST(test_blinde);
   RUN_TEST(test_champ_de_force);

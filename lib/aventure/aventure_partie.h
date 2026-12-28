@@ -36,6 +36,7 @@
 namespace aventure {
 
 constexpr float INTOUCHABLE_S = 2.5f;
+constexpr float PREMIER_BOUCLIER_S = 10, ENTRE_BOUCLIERS_S = 20;  // coffres au bouclier du boss ; après l'avoir ramassé
 constexpr float RECUL_BOSS_S = 0.2f, VITESSE_RECUL = 110;  // px/s : repoussé quand le boss le touche
 constexpr float DISTANCE_VOLCAN = 800;  // px de la base au moins
 // Le cristal pris : des tanks sortent des bâtiments de la forteresse, l'un après l'autre
@@ -114,10 +115,11 @@ class Partie {
     float x, y;
     bool pose, pris;
   };
-  static constexpr int COFFRES_BOSS = NB_ZONES_BOSS - 1;
+  // Le dernier : un bouclier de temps en temps, tant que les chenilles tiennent et que le joueur n'en a pas
+  static constexpr int COFFRES_BOSS = NB_ZONES_BOSS, COFFRE_BOUCLIER = COFFRES_BOSS - 1;
   const CoffreBoss& coffreBoss(int k) const { return coffresBoss_[k]; }
   bool heurteParBoss() const { return heurte_; }  // pendant cette image : un coup, et le tank recule
-  int coffrePris() const { return coffrePris_; }  // pendant cette image : 1 à 3, 0 : aucun
+  int coffrePris() const { return coffrePris_; }  // pendant cette image : 1 à COFFRES_BOSS, 0 : aucun
   bool auCratere() const { return cratere_ != nullptr; }
   bool auVolcan() const { return volcan_; }
   bool volcanEteint() const { return volcanEteint_; }
@@ -254,6 +256,7 @@ class Partie {
   Boss boss_;
   CoffreBoss coffresBoss_[COFFRES_BOSS] = {};
   int coffrePris_ = 0;
+  float avantBouclier_ = 0;
   bool heurte_ = false;
   float recul_ = 0, xRecul_ = 0, yRecul_ = 0;  // s restantes, direction
   float avantEclat_ = 0;  // le boss explose de partout

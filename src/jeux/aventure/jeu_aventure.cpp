@@ -39,6 +39,7 @@ const char* const SON_BOULE = "/sons/boule_feu.wav";          // volcan : une bo
 const char* const SON_CHEF = "/sons/chef_detruit.wav";
 const char* const SON_MONDE = "/sons/monde_sauve.wav";
 constexpr uint32_t DUREE_BOULE_MS = 1300, DUREE_CHEF_MS = 1800;  // le temps que ces sons gardent leur voix
+constexpr uint32_t ENTRE_ECLATS_MS = 180;  // le boss final explose de partout
 constexpr uint8_t VOIX_ARME = 0, VOIX_MOTEUR = 1, VOIX_EFFET = 2, VOIX_LAVE = 3;  // tirs ennemis : VOIX_EFFET
 constexpr float LAVE_AUDIBLE = 64;  // px : grondement de la lave à partir de cette distance
 // Inclinaison : mêmes réglages que Pixel Road
@@ -367,6 +368,16 @@ void JeuAventure::suivreBoss() {
     noyau::journal.printf("[aventure] %.1f s : zone %d du boss detruite, %d vie(s), %d obus\n", partie_.duree(), (int)boss.zone(),
                           partie_.vies(), partie_.combat().obus());
   }
+  if (bossExplose() && (int32_t)(millis() - prochainEclat_) >= 0) {  // une pluie d'explosions, à des hauteurs différentes
+    static const uint8_t VOIX[] = {VOIX_ARME, VOIX_MOTEUR, VOIX_LAVE};
+    const uint8_t voix = VOIX[eclat_ % 3];
+    const float volume = 0.7f + 0.1f * (eclat_ % 4);
+    jouerSon(eclat_ % 2 ? sonMort_ : sonMine_, voix, volume);
+    c_->audio->regler(voix, volume, 0.65f + 0.13f * (eclat_ * 3 % 7));
+    camera_.secouer();
+    eclat_++;
+    prochainEclat_ = millis() + ENTRE_ECLATS_MS;
+  }
   if (evt & BOSS_LAVE) {
     annonces_.ajouter(v.x, v.y - 20, "LA LAVE MONTE !", ORANGE);
     camera_.secouer();
@@ -378,7 +389,7 @@ void JeuAventure::suivreBoss() {
     noyau::journal.printf("[aventure] %.1f s : heurte par le boss, %d vie(s)\n", partie_.duree(), partie_.vies());
   }
   if (const int k = partie_.coffrePris()) {
-    static const char* const CONTENUS[] = {"BOUCLIER !", "MEGA-OBUS !", "SUPER COFFRE !"};
+    static const char* const CONTENUS[] = {"BOUCLIER !", "MEGA-OBUS !", "SUPER COFFRE !", "BOUCLIER !"};
     annonces_.ajouter(v.x, v.y - 12, CONTENUS[k - 1], JAUNE);
     jouerSon(sonCaisse_, VOIX_ARME, 1.0f);
     noyau::journal.printf("[aventure] %.1f s : coffre %d du boss, %d vie(s)\n", partie_.duree(), k, partie_.vies());
@@ -758,10 +769,10 @@ void JeuAventure::actualiser(uint32_t dtMs) {
       sonDesBoules();
       if (evt & aventure::EVT_DEPART || partie_.etat() != aventure::Etat::ATTENTE)
         sonsDuCombat(partie_.combat().evenements(), evt & aventure::EVT_BRULE);
-      sonsDeLaLave(dt);
+      if (!bossExplose()) sonsDeLaLave(dt);
       // Moteur plus grave que celui des voitures
       const float regime = fminf(1, fabsf(vitesse) / 54);
-      c_->audio->regler(VOIX_MOTEUR, 0.5f + 0.4f * regime, 0.6f + 0.45f * regime);
+      if (!bossExplose()) c_->audio->regler(VOIX_MOTEUR, 0.5f + 0.4f * regime, 0.6f + 0.45f * regime);
       if (evt & aventure::EVT_CRISTAL_PRIS) {
         camera_.secouer();
         jouerSon(sonCoeur_, VOIX_ARME, 1.0f);

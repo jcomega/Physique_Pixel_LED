@@ -230,7 +230,7 @@ void Boss::attaquer(float dt, float xj, float yj) {
   }
   // Devant lui, et pas trop loin
   const float ecart = fabsf(remainderf(atan2f(xj - x_, y_ - yj) - angle_, 2 * PI_F));
-  if (hypotf(xj - x_, yj - y_) > PORTEE_BOSS) return;
+  if (hypotf(xj - x_, yj - y_) > (zone_ == ZoneBoss::CHENILLES ? PORTEE_EVENTAIL : PORTEE_VISEE)) return;
   if (zone_ == ZoneBoss::CHENILLES) {
     if (ecart > 0.6f) return;
     for (int k = -1; k <= 1; k++) tirer(0, 48, angle_ + k * ECART_EVENTAIL, VITESSE_EVENTAIL);

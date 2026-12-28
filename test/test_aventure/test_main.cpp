@@ -2361,6 +2361,33 @@ void test_cratere() {
   TEST_ASSERT_FALSE(partie.auCratere());
 }
 
+// Un cristal gagné : le nouveau genre est le premier à arriver, même après une embuscade ; pas après une défaite
+void test_nouveau_genre_en_premier() {
+  int forces = 0;
+  for (int g = 0; g < 200; g++)
+    for (int niveau = 1; niveau < NB_GENRES; niveau++) {
+      preparerVarie();
+      varie.commencer(g + 1);
+      varie.varier(niveau);  // reprise : au hasard
+      for (int k = 0; k < 10; k++) varie.actualiser(DT, monde, decorVarie, laveVide, joueurVarie, 5, 1, 0, true);
+      for (int n = 0; n < MAX_ENNEMIS; n++) forces += varie.ennemi(n).actif && (int)varie.ennemi(n).genre == niveau;
+      varie.commencer(g + 1);
+      varie.varier(niveau - 1);
+      varie.varier(niveau);  // cristal gagné
+      if (g % 2) {
+        varie.embuscade();
+        for (float t = 0; t < 1.2f; t += DT) varie.actualiser(DT, monde, decorVarie, laveVide, joueurVarie, 5, 0, 0, true);  // finie
+      }
+      const int deja = varie.nbEnnemis();
+      for (int k = 0; k < 1000 && varie.nbEnnemis() == deja; k++)
+        varie.actualiser(DT, monde, decorVarie, laveVide, joueurVarie, 5, deja + 1, 0, true);
+      int nouveaux = 0;
+      for (int n = 0; n < MAX_ENNEMIS; n++) nouveaux += varie.ennemi(n).actif && (int)varie.ennemi(n).genre == niveau;
+      TEST_ASSERT_EQUAL(1, nouveaux);
+    }
+  TEST_ASSERT_LESS_THAN(600, forces);  // sur 800
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_lieu_du_cristal);
@@ -2426,5 +2453,6 @@ int main() {
   RUN_TEST(test_tireur);
   RUN_TEST(test_eclaireur);
   RUN_TEST(test_genres_selon_les_cristaux);
+  RUN_TEST(test_nouveau_genre_en_premier);
   return UNITY_END();
 }

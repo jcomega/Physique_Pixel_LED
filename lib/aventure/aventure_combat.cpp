@@ -524,7 +524,10 @@ int Combat::apparaitre(const Monde& monde, Decor& decor, const Lave& lave, const
     while (place < MAX_ENNEMIS && ennemis_[place].actif) place++;
     if (place == MAX_ENNEMIS) return -1;
     Genre genre = Genre::TANK;
-    if (niveau_ > 0 && hasard(100) < CHANCE_GENRE) {
+    if (nouveau_) {
+      genre = (Genre)niveau_;
+      nouveau_ = false;
+    } else if (niveau_ > 0 && hasard(100) < CHANCE_GENRE) {
       genre = (Genre)(1 + hasard(niveau_));
       for (const auto& e : ennemis_)
         if (e.actif && e.genre == genre) genre = Genre::TANK;
@@ -740,7 +743,9 @@ void Combat::actualiser(float dt, const Monde& monde, Decor& decor, const Lave& 
     if (apparaitre(monde, decor, lave, j) >= 0) avantEnnemi_ = ENTRE_ENNEMIS_S;
   }
   if (embuscade_ > 0) {
+    const bool attendu = nouveau_;  // il arrivera après l'embuscade
     const int k = apparaitre(monde, decor, lave, j);
+    nouveau_ = attendu;
     if (k >= 0) {
       ennemis_[k].genre = Genre::TANK;
       ennemis_[k].champ = 0;

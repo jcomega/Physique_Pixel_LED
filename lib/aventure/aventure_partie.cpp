@@ -706,7 +706,7 @@ void Partie::actualiser(float dt, const Commande& commande) {
   }
   const bool paix = dBase < RAYON_PAIX;
   const bool calme = paix || dansZone() || depuisDepart_ < PREMIER_ENNEMI_S;
-  const int ennemis = calme ? 0 : 1 + cristalPorte() + (nbCristaux(gagnes_) >= 3);  // porté : on veut le lui reprendre
+  const int ennemis = calme ? 0 : 1 + cristalPorte() + (nbCristaux(gagnes_) >= 1) + (nbCristaux(gagnes_) >= 3);  // porté : on veut le lui reprendre
   if (region_ == Region::FORET && !calme && (avantEmbuscade_ -= dt) <= 0 && combat_.nbArrives() <= 1) {
     avantEmbuscade_ = ENTRE_EMBUSCADES_S;
     combat_.embuscade();

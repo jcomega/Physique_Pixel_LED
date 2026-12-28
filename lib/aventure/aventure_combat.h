@@ -53,7 +53,7 @@ constexpr float VITESSE_CHEF = 0.7f;     // part de celle des autres
 enum class Genre : uint8_t { TANK, ECLAIREUR, BLINDE, KAMIKAZE, TIREUR };
 constexpr int NB_GENRES = 5;
 const char* nomGenre(Genre g);            // sans accent, pour l'écran
-constexpr uint32_t CHANCE_GENRE = 60;     // % des arrivées, dès qu'un genre est possible
+constexpr uint32_t CHANCE_GENRE = 80;     // % des arrivées, dès qu'un genre est possible
 // Un blindé sur deux a un champ de force : une bulle qui absorbe des obus de tous les côtés avant d'éclater
 constexpr int COUPS_CHAMP = 2;               // obus ; mine, méga-obus ou explosion : éclate d'un coup
 constexpr float RAYON_CHAMP = 12, CHAMP_EN_PLUS = 5;  // px : dessin ; plus gros à toucher
@@ -64,7 +64,7 @@ constexpr float VITESSE_OBUS_TIREUR = 170;             // px/s
 constexpr uint32_t CHANCE_CHASSEUR = 40;  // % des ennemis
 constexpr int TANKS_EMBUSCADE = 3, VIES_EMBUSCADE = 1;  // arrivent ensemble, détruits d'un seul obus
 constexpr int MINES_PONTS = 4;  // posées près des ponts (miner()), en même temps
-constexpr float ENTRE_ENNEMIS_S = 8;  // répit après une arrivée ou un ennemi semé (exploration : plus long que LAVE RUSH)
+constexpr float ENTRE_ENNEMIS_S = 5;  // répit après une arrivée ou un ennemi semé (exploration : plus long que LAVE RUSH)
 constexpr float VITESSE_OBUS_ENNEMI = 85;  // px/s : on peut l'éviter
 constexpr float DUREE_COEUR_S = 12;
 constexpr int MAX_CAISSES = 3;                            // posées à la fois...
@@ -152,7 +152,12 @@ class Combat {
   }
   const Limites& limites() const { return limites_; }
   bool chefVivant() const;
-  void varier(int niveau) { niveau_ = niveau < NB_GENRES ? niveau : NB_GENRES - 1; }  // genres possibles (0 : aucun)
+  // Genres possibles (0 : aucun). Un de plus en cours de route (cristal gagné) : il est le prochain à arriver
+  void varier(int niveau) {
+    niveau = niveau < NB_GENRES ? niveau : NB_GENRES - 1;
+    if (niveau_ >= 0 && niveau > niveau_) nouveau_ = true;
+    niveau_ = niveau;
+  }
   int nbGardiens() const;
   int nbArrives() const { return nbEnnemis() - nbGardiens() - sentinelle(); }  // ni gardiens ni sentinelle à son poste
   bool manque() const { return obus_ < limites_.obus || mines_ < limites_.mines; }
@@ -285,7 +290,8 @@ class Combat {
   int obus_ = OBUS_MAX, mines_ = MINES_MAX, detruits_ = 0, minesEnnemies_ = 0, vols_ = 0;
   float recharge_ = 0, rechargeMine_ = 0, retourObus_ = 0, retourMine_ = 0;
   float avantEnnemi_ = 0, finEmbuscade_ = 0;
-  int niveau_ = 0;                       // varier()
+  bool nouveau_ = false;                 // le dernier genre n'est pas encore arrivé
+  int niveau_ = -1;                      // varier()
   float xJoueur_ = 0, yJoueur_ = 0;
   bool souffle_ = false;                 // un kamikaze a explosé tout près du joueur
   int embuscade_ = 0;  // tanks encore attendus

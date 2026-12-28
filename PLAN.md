@@ -1142,6 +1142,9 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
       - 3 cristaux, **kamikaze** (rouge clignotant) : 1 obus, fonce et explose à 16 px : une vie, et les ennemis proches.
       - 4 cristaux, **tireur** (vert foncé) : 2 obus, reste loin ; un trait rouge suit le joueur 0,7 s, se fige 0,4 s,
         puis l'obus part, deux fois plus vite que les autres.
+    - **Ennemis durcis** (demandé le 2026-12-28, un joueur les trouve trop faciles ; codé, à essayer) : le genre débloqué par un cristal
+      arrive en premier ; genres spéciaux 80 % des arrivées au lieu de 60 ; 5 s entre deux au lieu de 8 ; à la fois sur la
+      route 1, 2 dès le 1er cristal, 3 à partir de 3 (avant : 1, puis 2 à partir de 3), un de plus en portant un cristal.
     - **Le boss final** (demandé le 2026-12-28 : un joueur trouve la fin trop facile ; plan proposé, à valider avant de coder) :
       - **Décidé par l'utilisateur** : une montagne avec une grotte, gardée par le chef actuel ; lui battu, le joueur entre et
         arrive sur une carte à part, immense cratère de désert, de lave et de rochers, avec pour seul ennemi un boss géant

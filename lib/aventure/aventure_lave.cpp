@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstring>
 
+#include "aventure_montagne.h"
 #include "aventure_parcours.h"
 
 namespace aventure {
@@ -178,7 +179,7 @@ void Lave::jaillir(float dt, const pixelroad::Monde& monde, float x, float y, fl
   if (hasard(2) && vx * vx + vy * vy > 100) a = atan2f(vy, vx) + ((int)hasard(2001) - 1000) / 1000.0f;
   const float d = JET_MIN + hasard((uint32_t)(JET_MAX - JET_MIN)), jx = x + d * cosf(a), jy = y + d * sinf(a);
   if (volcan) {
-    if (hypotf(jx - sx_, jy - sy_) < 3 * TAILLE_LAVE) return;
+    if (hypotf(jx - sx_, jy - sy_) < 3 * TAILLE_LAVE || surMontagne(jx - sx_, jy - sy_)) return;
   } else {
     if (monde.region(jx, jy) != pixelroad::Region::DESERT) return;
     if (mode_ != ModeLave::CALME && hypotf(jx - sx_, jy - sy_) < RAYON_ZONE + 2 * TAILLE_LAVE) return;

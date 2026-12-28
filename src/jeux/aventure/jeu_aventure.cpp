@@ -79,13 +79,15 @@ void JeuAventure::init(noyau::Contexte& contexte) {
   image_ = c_->arene->allouer<uint16_t>((size_t)L * H);
   void* memoireTuiles = c_->arene->allouer(Tuiles::tailleMemoire(), 4);
   forteresse_ = c_->arene->allouer<uint16_t>((size_t)aventure::COTE_FORTERESSE * aventure::COTE_FORTERESSE);
-  if (!image_ || !memoireTuiles || !forteresse_) {
+  montagne_ = c_->arene->allouer<uint16_t>((size_t)aventure::MONTAGNE_IMAGE_L * aventure::MONTAGNE_IMAGE_H);
+  if (!image_ || !memoireTuiles || !forteresse_ || !montagne_) {
     noyau::journal.println("[aventure] arene pleine : retour au menu");
     image_ = nullptr;
     quitter();
     return;
   }
   toile_.attacher(image_);
+  aventure::preparerMontagne(montagne_);
   tuiles_.initialiser(&monde_, memoireTuiles);
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_MOTEUR, sonMoteur_);
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_BRULURE, sonBrulure_);
@@ -303,7 +305,7 @@ void JeuAventure::allerAuVolcan() {
   noyau::journal.printf("[aventure] volcan en x %.0f y %.0f, a %.0f px de la base, parcours de %d px\n", l.x, l.y,
                         hypotf(l.x - partie_.base().dx, l.y - partie_.base().dy), l.parcours.longueur);
   annonces_.ajouter(partie_.tank().x, partie_.tank().y - 20, "AU VOLCAN !", ORANGE);
-  c_->reseau->texteTous("Direction le volcan ! Suis la flèche jusqu'au cratère.");
+  c_->reseau->texteTous("Direction le volcan ! Suis la flèche jusqu'à la grotte.");
 }
 
 void JeuAventure::sauverLeMonde() {
@@ -676,7 +678,7 @@ void JeuAventure::actualiser(uint32_t dtMs) {
         noyau::journal.printf("[aventure] cristal pris a %.1f s, %d vie(s)\n", partie_.duree(), partie_.vies());
       }
       if (partie_.auVolcan() && (partie_.combat().evenements() & aventure::EVT_CHEF)) {
-        annonces_.ajouter(v.x, v.y - 12, "CHEF DETRUIT !", ORANGE);
+        annonces_.ajouter(v.x, v.y - 12, "GROTTE OUVERTE !", ORANGE);
         noyau::journal.printf("[aventure] %.1f s : chef detruit, %d vie(s)\n", partie_.duree(), partie_.vies());
       }
       for (int k = 0; k < aventure::MAX_ENNEMIS; k++) {  // nouveau genre d'ennemi : son nom, la première fois à l'écran
@@ -688,7 +690,7 @@ void JeuAventure::actualiser(uint32_t dtMs) {
         annonces_.ajouter(e.tank.x, e.tank.y - 12, t, ORANGE);
         noyau::journal.printf("[aventure] %.1f s : premier %s\n", partie_.duree(), aventure::nomGenre(e.genre));
       }
-      if (evt & aventure::EVT_CRATERE_FERME) annonces_.ajouter(v.x, v.y - 12, "DETRUIS LE CHEF !", ORANGE);
+      if (evt & aventure::EVT_GROTTE_FERMEE) annonces_.ajouter(v.x, v.y - 12, "DETRUIS LE CHEF !", ORANGE);
       if (evt & aventure::EVT_RENFORT) {
         annonces_.ajouter(v.x, v.y - 12, "RENFORTS !", ORANGE);
         noyau::journal.printf("[aventure] %.1f s : renfort, %d vie(s)\n", partie_.duree(), partie_.vies());
@@ -899,12 +901,12 @@ void JeuAventure::dessiner() {
   postes_.dessiner(image_, L, H, ox, oy);
   poussiere_.dessiner(image_, L, H, ox, oy);
   nuit(ox, oy);
-  if (partie_.auVolcan())
-    aventure::dessinerVolcan(image_, L, H, (int)floorf(partie_.lieu(0).x) - ox, (int)floorf(partie_.lieu(0).y) - oy, temps_,
-                             partie_.volcanEteint());
   aventure::dessinerLave(image_, L, H, ox, oy, partie_.lave(), eau_, millis());  // elle brille dans la nuit
   if (partie_.pontLeve()) aventure::dessinerPontLeve(image_, L, H, ox, oy, partie_.lieu(partie_.lieuActif()).parcours);
   partie_.butin().dessiner(image_, L, H, ox, oy, temps_);  // avant la lave : elle les recouvre
+  if (partie_.auVolcan())
+    aventure::dessinerMontagne(image_, L, H, (int)floorf(partie_.lieu(0).x) - ox, (int)floorf(partie_.lieu(0).y) - oy, montagne_,
+                               temps_, partie_.grotteOuverte(), partie_.volcanEteint(), obscurite_);
   partie_.combat().dessinerSol(image_, L, H, ox, oy);
   for (int k = 0; k < MAX_POLICE; k++) {
     const Patrouille& p = partie_.police().patrouille(k);
@@ -1058,14 +1060,14 @@ void JeuAventure::dessinerFin(int32_t ox, int32_t oy) {
     for (int k = 0; k < aventure::NB_CRISTAUX; k++) {
       const float a = k * 1.0472f + temps_ * 4, r = 34 * part;
       aventure::dessinerCristal(image_, L, H, (int)floorf(partie_.lieu(0).x + r * cosf(a)) - ox,
-                                (int)floorf(partie_.lieu(0).y + r * sinf(a)) - oy, COULEURS_REGION[k], temps_);
+                                (int)floorf(partie_.lieu(0).y - aventure::MONTAGNE_CRATERE + r * sinf(a)) - oy, COULEURS_REGION[k], temps_);
     }
     return;
   }
-  cadre(6, 44);  // en haut : le volcan éteint reste visible
+  cadre(60, 44);  // sous le sommet : le volcan éteint reste visible
   toile_.setTextSize(2);
-  texteCentre(10, "MONDE", ORANGE);
-  texteCentre(30, "SAUVE !", ORANGE);
+  texteCentre(64, "MONDE", ORANGE);
+  texteCentre(84, "SAUVE !", ORANGE);
   toile_.setTextSize(1);
   cadre(106, 18);
   texteCentre(111, "Valider : accueil", BLANC);

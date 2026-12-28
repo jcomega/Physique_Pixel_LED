@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "aventure_lave.h"
+#include "aventure_montagne.h"
 #include "aventure_parcours.h"
 
 namespace aventure {
@@ -31,6 +32,14 @@ class Decor {
     fort_ = p && p->forteresse ? p : nullptr;
     pontLeve_ = pontLeve;
   }
+  // Montagne du volcan, seuil de sa grotte en (x, y), gardée par commencer() ; ouverte : un tank entre dans la grotte
+  void montagne(float x, float y, bool ouverte) {
+    montagne_ = true;
+    xMont_ = x;
+    yMont_ = y;
+    grotte_ = ouverte;
+  }
+  void sansMontagne() { montagne_ = false; }
   bool surDalles(float x, float y) const { return fort_ && fort_->enceinteEn(x, y); }
   // Barrière du poste de contrôle proche (aventure_postes.h), une au plus : arrête les tanks et les obus
   void barriere(float x, float y, float demiL, float demiH) {
@@ -130,6 +139,8 @@ class Decor {
   float xBat_[MAX_BATIMENTS] = {}, yBat_[MAX_BATIMENTS] = {}, lBat_ = 0, hBat_ = 0;
   int nbBat_ = 0;
   bool pontLeve_ = false;
+  bool montagne_ = false, grotte_ = false;
+  float xMont_ = 0, yMont_ = 0;
   float xMur_ = 0, yMur_ = 0, lMur_ = 0, hMur_ = 0;  // lMur_ = 0 : pas de bâtiment
 };
 

@@ -9,6 +9,7 @@
 
 #include "aventure_decor.h"
 #include "aventure_forteresse.h"
+#include "aventure_montagne.h"
 
 namespace aventure {
 
@@ -17,14 +18,16 @@ using namespace pixelroad;
 namespace {
 constexpr int N = PARCOURS_N, T = TAILLE_LAVE, M = Atelier::M, PAS = T / 2, MILIEU = 2 * PARCOURS_R + 1;
 constexpr float PI_F = 3.14159265f;
-constexpr float INTERIEUR = 38, EXTERIEUR = 88, EPAISSEUR = 14;  // px : début et épaisseur des deux murs
-constexpr float OUVERTURE_INT = 15, OUVERTURE_EXT = 17;          // px de chaque côté du milieu d'une ouverture
+constexpr float EXTERIEUR = 88, EPAISSEUR = 14;  // px : début et épaisseur du mur du volcan
+constexpr float OUVERTURE = 17;                  // px de chaque côté du milieu de l'ouverture
+constexpr float OUVERTURE_BAS = 0.6f, OUVERTURE_HAUT = 1.3f;  // rad au-dessus de l'horizontale : derrière la montagne
+constexpr int DEVANT_GROTTE = 3;  // points sous le seuil : départ du chemin
 constexpr float MARGE_DECOR = 1.0f;  // px en plus du tank
 constexpr int RETOUCHES = 12;
 constexpr int DEVANT_PONT = 44, DEMI_PONT = 20;  // px
 constexpr int COTES = 3;
 constexpr int ESSAIS = 48;
-constexpr int LONGUEUR_MIN = 144, LONGUEUR_VOULUE = 208;  // px : la première forme assez longue, sinon la plus longue
+constexpr int LONGUEUR_MIN = 144, LONGUEUR_VOULUE = 192;  // px : la première forme assez longue, sinon la plus longue
 const float RONDES[MAX_GARDIENS] = {0.35f, 0.65f, 0.5f, 0.8f, 0.25f, 0.95f};  // place sur le chemin (0 : cristal)
 
 struct Melange {
@@ -49,12 +52,12 @@ bool murEn(const uint32_t* murs, int i, int j) {
 
 // Chemin le plus court du cristal au bord de la grille : sa longueur, et ses points dans file, de la sortie au cristal.
 // 0 : il n'y en a pas, ou dehors on n'atteint pas au moins COTES côtés de la grille (enfermé par l'eau un peu plus loin)
-int chemin(Atelier& t, const uint32_t* murs) {
+int chemin(Atelier& t, const uint32_t* murs, int depart = MILIEU) {
   memset(t.cote, 0, sizeof(t.cote));  // d'où on vient : 1 à 4, 5 = cristal, 0 = pas vu
   int debut = 0, fin = 0, arrivee = -1;
   uint8_t cotes = 0;
-  t.file[fin++] = MILIEU * M + MILIEU;
-  t.cote[MILIEU][MILIEU] = 5;
+  t.file[fin++] = depart * M + MILIEU;
+  t.cote[depart][MILIEU] = 5;
   while (debut < fin) {
     const int p = t.file[debut++], i = p % M, j = p / M;
     if ((i == 0 || j == 0 || i == M - 1 || j == M - 1) && arrivee < 0) arrivee = p;
@@ -184,7 +187,10 @@ bool preparerParcours(const Monde& monde, float x, float y, Parcours& sortie, At
       }
     }
   if (forteresse) return preparerForteresse(monde, i0, j0, sortie, t);
-  if (!libreEn(t, MILIEU, MILIEU)) return false;
+  for (int b = 0; b < M; b++)
+    for (int a = 0; a < M; a++)
+      if (toucheMontagne(i0 * T + a * PAS - x, j0 * T + b * PAS - y, RAYON_TANK + MARGE_DECOR)) t.libre[b] &= ~(1ull << a);
+  if (!libreEn(t, MILIEU, MILIEU + DEVANT_GROTTE)) return false;
   sortie.forteresse = false;
 
   Melange h{monde.graine() * 2654435769u ^ (uint32_t)(i0 * 73856093) ^ (uint32_t)(j0 * 19349663) ^ 0x5bd1e995u};
@@ -193,34 +199,21 @@ bool preparerParcours(const Monde& monde, float x, float y, Parcours& sortie, At
   uint32_t murs[N];
   static_assert(N <= 32 && M <= 64, "une ligne = un entier");
   for (int essai = 0; essai < ESSAIS && sortie.longueur < LONGUEUR_VOULUE; essai++) {
-    const bool carreInt = h() < 0.5f, carreExt = h() < 0.5f;
-    const float aExt = h() * 2 * PI_F, sens = h() < 0.5f ? -1 : 1;
-    const float aInt = aExt + sens * (PI_F - 0.7f * h());              // presque à l'opposé
-    const float aCloison = aExt + (aInt - aExt > 0 ? 1 : -1) * 0.65f;  // dans le côté le plus court
-    struct Direction {
-      float ux, uy;
-    };
-    const auto vers = [](float a) { return Direction{cosf(a), sinf(a)}; };
-    const Direction versInt = vers(aInt), versExt = vers(aExt), versCloison = vers(aCloison);
+    const bool carre = h() < 0.5f, gauche = h() < 0.5f;
+    const float a = OUVERTURE_BAS + (OUVERTURE_HAUT - OUVERTURE_BAS) * h(), ux = gauche ? -cosf(a) : cosf(a), uy = -sinf(a);
     for (int j = 0; j < N; j++) {
       murs[j] = 0;
       for (int i = 0; i < N; i++) {
-        const float dx = (i0 + i + 0.5f) * T - x, dy = (j0 + j + 0.5f) * T - y, rond = hypotf(dx, dy),
-                    carre = fmaxf(fabsf(dx), fabsf(dy));
-        const float dI = carreInt ? carre : rond, dE = carreExt ? carre : rond;
-        const auto pres = [dx, dy](const Direction& a, float demi) {  // à moins de demi px de cette demi-droite
-          return dx * a.ux + dy * a.uy > 0 && fabsf(dy * a.ux - dx * a.uy) < demi;
-        };
-        const bool interieur = dI >= INTERIEUR && dI < INTERIEUR + EPAISSEUR && !pres(versInt, OUVERTURE_INT);
-        const bool exterieur = dE >= EXTERIEUR && dE < EXTERIEUR + EPAISSEUR && !pres(versExt, OUVERTURE_EXT);
-        const bool cloison = dI >= INTERIEUR && dE < EXTERIEUR + EPAISSEUR && pres(versCloison, 7);
-        if (interieur || exterieur || cloison) murs[j] |= 1u << i;
+        const float dx = (i0 + i + 0.5f) * T - x, dy = (j0 + j + 0.5f) * T - y;
+        const float d = carre ? fmaxf(fabsf(dx), fabsf(dy)) : hypotf(dx, dy);
+        const bool ouvert = dx * ux + dy * uy > 0 && fabsf(dy * ux - dx * uy) < OUVERTURE;
+        if (d >= EXTERIEUR && d < EXTERIEUR + EPAISSEUR && !ouvert) murs[j] |= 1u << i;
       }
       murs[j] &= terre[j];
     }
     int longueur = 0;
     for (int k = 0; k < RETOUCHES && longueur == 0; k++) {
-      longueur = chemin(t, murs);
+      longueur = chemin(t, murs, MILIEU + DEVANT_GROTTE);
       if (longueur == 0) break;
       const int coupe = coupure(monde, i0, j0, t.file, longueur, false);
       if (coupe < 0) break;

@@ -39,7 +39,8 @@ void Partie::commencer(const Monde& monde, uint32_t graine, const Lieu* lieux, i
   sorti_ = -1;
   etatCristal_ = EtatCristal::EN_PLACE;
   decor_.murs(base.x, base.y, BASE_DEMI_L, BASE_DEMI_H);
-  volcan_ = volcanEteint_ = false;
+  volcan_ = volcanEteint_ = grotte_ = false;
+  decor_.sansMontagne();
   graine_ = graine;
   duree_ = 0;
   retours_ = -1;
@@ -66,7 +67,7 @@ void Partie::viserVolcan(const Lieu& volcan) {
   lieux_ = &unique_;
   nb_ = 1;
   volcan_ = true;
-  volcanEteint_ = surCratere_ = false;
+  volcanEteint_ = surSeuil_ = false;
   combat_.retirerGardiens();
   gardiens_[0] = tours_[0] = 0xFF;
   actif_ = sorti_ = -1;
@@ -311,7 +312,11 @@ void Partie::activer(int k) {
     const Point* p = l.parcours.postes[g];
     if (gardiens_[k] >> g & 1) combat_.ajouterGardien(g, p[0].x, p[0].y, p[1].x, p[1].y);
   }
-  if (volcan_) combat_.ajouterChef(l.x - RONDE_CHEF, l.y, l.x + RONDE_CHEF, l.y);
+  if (volcan_) {
+    combat_.ajouterChef(l.x - RONDE_CHEF, l.y + DEVANT_CHEF, l.x + RONDE_CHEF, l.y + DEVANT_CHEF);
+    grotte_ = false;
+    decor_.montagne(l.x, l.y, false);
+  }
 }
 
 void Partie::placer(float x, float y, float angle) {
@@ -585,10 +590,14 @@ void Partie::actualiser(float dt, const Commande& commande) {
     lave_.jaillir(dt, *monde_, tank_.x, tank_.y, tank_.vx, tank_.vy, true);
   else if (region_ == Region::DESERT && dBase > RAYON_PAIX + JET_MAX)
     lave_.jaillir(dt, *monde_, tank_.x, tank_.y, tank_.vx, tank_.vy);
-  const bool cratere = volcan_ && distanceCristal() < RAYON_TANK + RAYON_CRATERE;
-  if (cratere && !surCratere_ && combat_.chefVivant()) evenements_ |= EVT_CRATERE_FERME;
-  surCratere_ = cratere;
-  if (cratere && !combat_.chefVivant()) {
+  if (volcan_ && actif_ >= 0) {
+    if (!grotte_ && !combat_.chefVivant()) decor_.montagne(cristal_.x, cristal_.y, grotte_ = true);
+    const float dy = tank_.y - cristal_.y;
+    const bool seuil = fabsf(tank_.x - cristal_.x) < GROTTE_DEMI_L && dy < RAYON_TANK + 3 && dy > -GROTTE_FOND;
+    if (seuil && !surSeuil_ && !grotte_) evenements_ |= EVT_GROTTE_FERMEE;
+    surSeuil_ = seuil;
+  }
+  if (volcan_ && grotte_ && surSeuil_ && tank_.y < cristal_.y - GROTTE_ATTEINTE) {
     etat_ = Etat::GAGNEE;
     volcanEteint_ = true;
     lave_.eteindre();

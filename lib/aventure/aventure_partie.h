@@ -36,10 +36,9 @@ namespace aventure {
 
 constexpr float INTOUCHABLE_S = 2.5f;
 constexpr float DISTANCE_VOLCAN = 800;  // px de la base au moins
-constexpr float RAYON_CRATERE = 6;      // px, en plus du rayon du tank
 // Le cristal pris : des tanks sortent des bâtiments de la forteresse, l'un après l'autre
 constexpr float PREMIER_RENFORT_S = 1, ENTRE_RENFORTS_S = 1.5f;
-constexpr float RONDE_CHEF = 14;        // px de chaque côté du cratère
+constexpr float RONDE_CHEF = 14, DEVANT_CHEF = 22;  // px : de chaque côté de la grotte, devant elle
 constexpr float PREMIER_ENNEMI_S = 12;        // tranquille après chaque départ de la base
 constexpr float RAYON_GARDE = 125;            // px autour du cristal : seulement ses gardiens
 constexpr float TOUCHE_CRISTAL = 5;           // px, en plus du rayon du tank
@@ -79,10 +78,10 @@ enum Evenement : uint16_t {
   EVT_EMBUSCADE = 256,
   EVT_ARRETE = 512,                                                   // touché par la police : une vie de moins
   EVT_ARBRE = 1024,                                                  // le joueur vient d'écraser un arbre
-  EVT_VOLCAN = 2048,                                                 // le cratère est atteint : le monde est sauvé
+  EVT_VOLCAN = 2048,                                                 // entré dans la grotte : le monde est sauvé
   EVT_PONT = 8192,                                                   // les tours détruites : le pont-levis s'abaisse
   EVT_RENFORT = 16384,                                               // un tank sort d'un bâtiment de la forteresse
-  EVT_CRATERE_FERME = 4096,                                          // arrivé au cratère, mais le chef est en vie
+  EVT_GROTTE_FERMEE = 4096,                                          // arrivé à la grille, mais le chef est en vie
   EVT_BOUCLIER = 32768                                               // le bouclier a arrêté un coup, et éclate
 };
 
@@ -100,10 +99,11 @@ class Partie {
   }
   const Magasins& magasins() const { return magasins_; }
   // Les six cristaux gagnés : le volcan devient le seul lieu (copié), gardé comme un cristal, avec le gros tank chef et les
-  // boules de feu ; atteindre son cratère, le chef détruit, = victoire (GAGNEE + EVT_VOLCAN). Après commencer() ou continuer()
+  // boules de feu ; entrer dans la grotte de sa montagne, le chef détruit, = victoire (GAGNEE + EVT_VOLCAN). Après commencer() ou continuer()
   void viserVolcan(const Lieu& volcan);
   bool auVolcan() const { return volcan_; }
   bool volcanEteint() const { return volcanEteint_; }
+  bool grotteOuverte() const { return volcan_ && grotte_; }
   void continuer();  // après GAGNEE
   void repartir();  // de la base
   void actualiser(float dt, const pixelroad::Commande& commande);
@@ -225,8 +225,8 @@ class Partie {
   int nb_ = 0;
   Lieu unique_;             // tests
   uint8_t gagnes_ = 0;
-  bool volcan_ = false, volcanEteint_ = false;
-  bool surCratere_ = false;  // pour ne l'annoncer qu'en arrivant
+  bool volcan_ = false, volcanEteint_ = false, grotte_ = false;  // grotte_ : ouverte
+  bool surSeuil_ = false;   // pour ne l'annoncer qu'en arrivant
   int actif_ = -1;          // lieu actif
   int sorti_ = -1;          // celui du cristal porté ou tombé
   bool horsZone_ = false;   // de la lave, avec le cristal

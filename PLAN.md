@@ -1149,6 +1149,14 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
         Dessin validé le 2026-12-28. **Jamais d'eau sous la montagne ni devant la grotte** (demandé) : avec le choix de lieu
         actuel, il y en aurait dans 109 mondes sur 170 ; en écartant ces lieux (ni eau ni pont dans 120 x 136 px), une
         place existe dans les 170 mondes, à 934 px de la base en médiane au lieu de 881 (1382 au plus au lieu de 1158).
+        **Étape 1 codée le 2026-12-28, à essayer sur la table** (aventure_montagne.h) : montagne de 66 px de haut au lieu de 76,
+        pour voir le cratère depuis la grotte ; ni eau, ni lac gelé, ni pont, ni maison autour, pas de rocher devant
+        la grotte ; mur de lave ouvert derrière la montagne, d'un côté ou de l'autre : on la contourne. Mesuré sur 170 mondes : toujours une place,
+        à 1007 px de la base en médiane, 1563 au plus. Le chef détruit,
+        la grille s'ouvre (« GROTTE OUVERTE ! ») ; en attendant le cratère, y entrer termine le jeu comme avant.
+        **À faire plus tard** (demandé le 2026-12-28) : un dégradé entre la base du volcan et ce qu'il recouvre (routes, champs,
+        sol de la région), au lieu du bord net. Idée : sol volcanique sombre, cendres et cailloux de plus en plus clairsemés
+        sur 10 à 15 px autour de la base, peint dans les tuiles (rien de plus à dessiner à chaque image).
       - **L'arrivée** : l'écran s'assombrit, vies et munitions pleines, l'entrée s'effondre, le boss sort du fond du cratère.
       - **Le cratère** : 384 x 384 px (3 x 3 écrans), fermé par des parois ; rivières de lave avec passages, rochers qui
         arrêtent les obus des deux camps ; le boss les écrase en roulant.

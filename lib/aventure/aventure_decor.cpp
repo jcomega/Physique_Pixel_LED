@@ -142,6 +142,7 @@ bool Decor::libre(float x, float y, const Lave& lave, bool roule) {
     if (dx * dx + dy * dy < R * R) return false;
   }
   if (fort_ && fort_->touchePierre(x, y, R, pontLeve_)) return false;
+  if (montagne_ && toucheMontagne(x - xMont_, y - yMont_, R, grotte_)) return false;
   for (int k = 0; k < nbBat_; k++) {
     const float dx = fmaxf(0, fabsf(x - xBat_[k]) - lBat_), dy = fmaxf(0, fabsf(y - yBat_[k]) - hBat_);
     if (dx * dx + dy * dy < R * R) return false;
@@ -171,6 +172,7 @@ bool Decor::libre(float x, float y, const Lave& lave, bool roule) {
 bool Decor::arreteObus(float x, float y, const Lave& lave) const {
   if (fabsf(x - xMur_) < lMur_ && fabsf(y - yMur_) < hMur_) return true;
   if (surBarriere(x, y)) return true;
+  if (montagne_ && surMontagne(x - xMont_, y - yMont_, grotte_)) return true;
   for (int k = 0; k < nbBat_; k++)
     if (fabsf(x - xBat_[k]) < lBat_ && fabsf(y - yBat_[k]) < hBat_) return true;
   if (fort_ && fort_->dureEn(x, y, pontLeve_)) return true;

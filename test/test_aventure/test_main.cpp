@@ -55,7 +55,7 @@ void test_lave_eveillee() {
   monde.initialiser(7, false, true);
   lave.commencer(1, 0, 0);
   static Parcours parcours;
-  preparerParcours(monde, 0, 0, parcours, atelier, false);  // les anneaux du volcan
+  preparerParcours(monde, 0, 0, parcours, atelier, false);  // le mur du volcan
   lave.garder(0, 0, parcours);
   lave.actualiser(DT, monde, 0, 0, 0, 0);
   const int anneau = lave.nbBrulantes();
@@ -1864,9 +1864,9 @@ void test_caisse_seulement_si_manque() {
 // atteindre le cratère gagne, et une défaite y ramène
 void test_volcan() {
   static RechercheLieu volcan, autre;
-  int proches = 0, essais = 0;
+  int proches = 0, essais = 0, chefLibre = 0, longueurs = 0;
   auto chercher = [](RechercheLieu& r) {
-    r.commencer(monde, base.dx, base.dy, TOUTES_LES_REGIONS, DISTANCE_VOLCAN, recherche.lieux(), NB_CRISTAUX);
+    r.commencer(monde, base.dx, base.dy, TOUTES_LES_REGIONS, DISTANCE_VOLCAN, recherche.lieux(), NB_CRISTAUX, false);
     while (!r.premier() && r.avancer()) {
     }
     return r.premier();
@@ -1885,12 +1885,31 @@ void test_volcan() {
     TEST_ASSERT_TRUE(hypotf(l->x - base.dx, l->y - base.dy) >= DISTANCE_VOLCAN);
     for (int k = 0; k < NB_CRISTAUX; k++)
       TEST_ASSERT_TRUE(hypotf(l->x - recherche.lieux()[k].x, l->y - recherche.lieux()[k].y) >= ENTRE_CRISTAUX);
+    // Jamais d'eau, de pont ni de maison sous la montagne et devant la grotte ; la ronde du chef est libre
+    static Decor decor;
+    static Lave lave;
+    lave.commencer(1, l->x, l->y);
+    int mouilles = 0;
+    decor.commencer(monde, l->x, l->y);
+    decor.montagne(l->x, l->y, false);
+    for (int dy = -70; dy <= 70; dy++)
+      for (int dx = -60; dx <= 60; dx++) {
+        const Sol s = monde.sol(l->x + dx, l->y + dy);
+        mouilles += s == Sol::EAU || s == Sol::GLACE || s == Sol::PONT;
+      }
+    TEST_ASSERT_EQUAL(0, mouilles);
+    chefLibre += decor.libre(l->x - RONDE_CHEF, l->y + DEVANT_CHEF, lave, true) && decor.libre(l->x + RONDE_CHEF, l->y + DEVANT_CHEF, lave, true);
+    longueurs += l->parcours.longueur;
+    for (int g = 0; g < MAX_GARDIENS; g++)  // les gardiens : pas dans la montagne, du bon côté de la lave
+      for (const Point& p : l->parcours.postes[g]) TEST_ASSERT_FALSE(toucheMontagne(p.x - l->x, p.y - l->y, RAYON_TANK));
     if (essais > 3) continue;
     const Lieu* m = chercher(autre);
     TEST_ASSERT_EQUAL_FLOAT(l->x, m->x);
     TEST_ASSERT_EQUAL_FLOAT(l->y, m->y);
   }
   TEST_ASSERT_EQUAL(0, proches);
+  printf("  volcan : ronde du chef libre %d fois sur 20, parcours de %d px en moyenne\n", chefLibre, longueurs / 20);
+  TEST_ASSERT_EQUAL(20, chefLibre);
 
   const Lieu l = *chercher(volcan);
   Commande c;
@@ -1901,7 +1920,7 @@ void test_volcan() {
   TEST_ASSERT_TRUE(partie.auVolcan() && !partie.volcanEteint());
   TEST_ASSERT_EQUAL(MAX_GARDIENS + 1, partie.combat().nbGardiens());
   TEST_ASSERT_EQUAL_FLOAT(l.x, partie.cristal().x);
-  // Près du cratère : des boules de feu, et le chef est là
+  // Près de la grotte : des boules de feu, et le chef est là
   partie.placer(l.x, l.y + 30, 0);
   int annonces = 0, chef = 0;
   for (int k = 0; k < 300 && partie.etat() == Etat::COURSE; k++) {
@@ -1920,17 +1939,22 @@ void test_volcan() {
   TEST_ASSERT_TRUE(partie.auVolcan());
   TEST_ASSERT_EQUAL(MAX_GARDIENS + 1, partie.combat().nbGardiens());
   TEST_ASSERT_EQUAL(TOUS_LES_CRISTAUX, partie.gagnes());
-  // Le chef en vie, le cratère est fermé (annoncé en arrivant seulement)
-  partie.placer(l.x, l.y, 0);
-  partie.actualiser(DT, c);
-  TEST_ASSERT_TRUE(partie.etat() == Etat::COURSE && !partie.volcanEteint());
-  TEST_ASSERT_TRUE(partie.evenements() & EVT_CRATERE_FERME);
-  partie.actualiser(DT, c);
-  TEST_ASSERT_FALSE(partie.evenements() & EVT_CRATERE_FERME);
-  // Le chef détruit, le cratère s'ouvre
+  // Le chef en vie, la grille est fermée (annoncé en arrivant seulement) et on n'entre pas
+  Commande avance;
+  avance.gaz = 1;
+  partie.combatModifiable().paix(l.x, l.y, 60);  // le chef et les gardiens ne viennent pas gêner
+  partie.placer(l.x, l.y + 14, 0);
+  int fermees = 0;
+  for (int k = 0; k < 40; k++) {
+    partie.actualiser(DT, avance);
+    fermees += (partie.evenements() & EVT_GROTTE_FERMEE) != 0;
+  }
+  TEST_ASSERT_EQUAL(1, fermees);
+  TEST_ASSERT_TRUE(partie.etat() == Etat::COURSE && !partie.grotteOuverte());
+  TEST_ASSERT_TRUE(partie.tank().y > l.y);
+  // Le chef détruit, elle s'ouvre : on entre
   partie.combatModifiable().retirerGardiens();
-  partie.placer(l.x, l.y, 0);
-  partie.actualiser(DT, c);
+  for (int k = 0; k < 60 && partie.etat() == Etat::COURSE; k++) partie.actualiser(DT, avance);
   TEST_ASSERT_TRUE(partie.etat() == Etat::GAGNEE && partie.volcanEteint());
   TEST_ASSERT_TRUE(partie.evenements() & EVT_VOLCAN);
   for (int k = 0; k < 500; k++) partie.actualiser(DT, c);

@@ -3,8 +3,8 @@
 
 Usage :  python3 tools/sons_boss.py <dossier de sortie>
 WAV PCM 16 bits mono 22050 Hz, trois variantes de chacun (hasard à graine fixe), et ecoute.html pour les comparer.
-Retenues par l'utilisateur (2026-12-29) : arrivee c, eventail b, visee b, canon a, couronne b, lave b, choc c, dans sdcard/sons/
-sous le nom boss_<moment>.wav, puis python3 tools/catalogue_sons.py.
+Retenues par l'utilisateur (2026-12-29) : arrivee c, eventail b, visee b, couronne b, lave b, choc c, dans sdcard/sons/
+sous le nom boss_<moment>.wav (boss_canon.wav : un vrai enregistrement, voir catalogue.csv), puis python3 tools/catalogue_sons.py.
 """
 import base64, math, random, struct, sys, wave
 from pathlib import Path

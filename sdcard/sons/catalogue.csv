@@ -8,7 +8,7 @@ bille_roule.wav,bille,2.10,-19,labyrinthe,oui,oui,https://opengameart.org/conten
 blip01.wav,interface,0.52,-16,,oui,oui,création de l'auteur du projet,libre de droits,bip (jugé trop « buzzer » pour le menu)
 bonus.wav,bonus,0.54,-15,arenecombat aventure laverush plateau,oui,oui,https://opengameart.org/content/interface-sounds (confirmation_002),CC0,bonus ramassé
 boss_arrivee.wav,ambiance,3.00,-12,aventure,oui,?,calculé par tools/sons_boss.py,libre de droits,"boss final : il sort du cratère, sirène d'alarme trois fois puis un choc"
-boss_canon.wav,ambiance,0.60,-16,aventure,oui,?,calculé par tools/sons_boss.py,libre de droits,boss final : tir sec après le trait rouge
+boss_canon.wav,ambiance,1.10,-14,aventure,oui,?,https://opengameart.org/content/25-cc0-bang-firework-sfx (bang_09),CC0,"boss final : détonation claquante après le trait rouge, renforcée"
 boss_choc.wav,ambiance,0.70,-15,aventure,oui,?,calculé par tools/sons_boss.py,libre de droits,"boss final : il touche le tank, coup sourd"
 boss_couronne.wav,ambiance,0.90,-13,aventure,oui,?,calculé par tools/sons_boss.py,libre de droits,"boss final : couronne d'obus, onde de choc qui s'élargit"
 boss_eventail.wav,ambiance,0.80,-10,aventure,oui,?,calculé par tools/sons_boss.py,libre de droits,boss final : trois obus en éventail

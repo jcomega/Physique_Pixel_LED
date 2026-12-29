@@ -15,7 +15,7 @@ void dessinerLave(uint16_t* image, int largeur, int hauteur, int32_t ox, int32_t
 // Tank centré en (cx, cy), tourné de angle (0 = vers le haut) : chenilles (elles défilent avec
 // distance, en px), caisse et tourelle à la couleur (r, g, b), canon vers l'avant, ombre
 void dessinerTank(uint16_t* image, int largeur, int hauteur, float cx, float cy, float angle, float distance,
-                  const uint8_t* couleur);
+                  const uint8_t* couleur, float echelle = 1);
 
 // Cœur de 7 x 6 px (vie) ; plein ou perdu
 void dessinerCoeur(uint16_t* image, int largeur, int hauteur, int x, int y, bool plein);

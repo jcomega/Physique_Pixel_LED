@@ -15,6 +15,11 @@
 //   Mitraillette : COUPS_RAFALE coups d'affilée, tout seuls, dans la direction du tank.
 //   Méga-obus : son explosion détruit tous les ennemis à RAYON_MEGA px (sans danger pour le joueur).
 // Les mines ne touchent que l'autre camp ; se heurter ne fait rien perdre.
+// Genres d'ennemis (comme AVENTURE) : un nouveau tous les ENTRE_GENRES_S à partir de PREMIER_GENRE_S, un seul de chaque
+// à la fois. Éclaireur : rapide, tourne autour du joueur, tire peu. Kamikaze : fonce et explose, en blessant aussi les
+// ennemis proches. Tireur : reste loin, un trait annonce son tir rapide. Blindé : lent, l'avant arrête les obus (pas les
+// mines ni les méga-obus). Gros : trois obus en éventail, plus résistant.
+// Les obus du joueur font tomber les maisons (deux tirs), ses mines et méga-obus aussi.
 #include "armes.h"
 #include "decor.h"
 
@@ -26,6 +31,21 @@ constexpr int VIES = 5;  // du joueur
 constexpr int MAX_ENNEMIS = 4;
 constexpr int VIES_ENNEMI = 2;
 constexpr uint32_t CHANCE_CHASSEUR = 40;  // % des ennemis
+// Dans l'ordre d'arrivée
+enum class Genre : uint8_t { TANK, ECLAIREUR, KAMIKAZE, TIREUR, BLINDE, GROS };
+constexpr int NB_GENRES = 6;
+const char* nomGenre(Genre g);  // sans accent, pour l'écran
+constexpr float PREMIER_GENRE_S = 45, ENTRE_GENRES_S = 30;  // avant : LAVE RUSH comme d'habitude
+int niveauDe(float duree);                                  // genres permis après duree s : 0 à NB_GENRES - 1
+constexpr uint32_t CHANCE_GENRE = 60;                       // % des arrivées, dès qu'un genre est possible
+constexpr int COUPS_CHAMP = 2;               // un blindé sur deux a un champ de force ; mine, méga ou explosion : éclate
+constexpr float RAYON_CHAMP = 12, CHAMP_EN_PLUS = 5;  // px : dessin ; plus gros à toucher
+constexpr float RAYON_BLINDE_EN_PLUS = 2, RAYON_GROS_EN_PLUS = 3;
+constexpr int VIES_GROS = 4;                 // mine ou méga-obus : 3
+constexpr float VITESSE_GROS = 0.7f, ECART_TIRS_GROS = 0.3f;
+constexpr float RAYON_KAMIKAZE = 16;         // px : son explosion
+constexpr float VISEE_S = 1.1f, VISEE_FIGEE_S = 0.4f;  // tireur : durée du trait, dont la fin sans suivre le joueur
+constexpr float VITESSE_OBUS_TIREUR = 170;             // px/s
 constexpr float PREMIER_ENNEMI_S = 12, ENNEMI_DE_PLUS_S = 48;  // un ennemi de plus à la fois toutes les 48 s
 constexpr float VITESSE_OBUS_ENNEMI = 85;  // px/s : on peut l'éviter
 constexpr float DUREE_COEUR_S = 12;
@@ -44,7 +64,8 @@ constexpr int TRACE_OBUS = arenecombat::RAYON_TRACE_OBUS, TRACE_MINE = arenecomb
 // Ce qui s'est passé pendant le dernier actualiser()
 enum EvenementCombat : uint16_t {
   EVT_TIR_ENNEMI = 1, EVT_IMPACT = 2, EVT_TOUCHE = 4, EVT_DETRUIT = 8, EVT_MINE = 16, EVT_COUP = 32, EVT_COEUR = 64,
-  EVT_CAISSE = 128, EVT_MEGA = 256, EVT_RAFALE = 512  // un coup de mitraillette
+  EVT_CAISSE = 128, EVT_MEGA = 256, EVT_RAFALE = 512,  // un coup de mitraillette
+  EVT_RICOCHET = 1024                                  // obus arrêté par l'avant d'un blindé
 };
 
 // Forcer un arbre freine un tank, joueur ou ennemi (comme AVENTURE)
@@ -61,6 +82,10 @@ struct Ennemi {
   float ralenti = 0;           // s : un arbre vient de tomber sous lui
   bool voleur = false;         // porte une caisse
   bool chasseur = false;       // va chercher les caisses (sans tirer) jusqu'à en avoir une
+  Genre genre = Genre::TANK;
+  int8_t champ = 0;            // blindé : obus que son champ de force arrête encore
+  bool horaire = false;        // éclaireur : son sens autour du joueur
+  float visee = 0, portee = 0;  // tireur : s avant son tir (0 : ne vise pas), longueur du trait
 };
 
 class Combat {
@@ -106,7 +131,8 @@ class Combat {
       }
   }
 
-  void ajouterEnnemi(float x, float y, float angle);  // tests
+  void ajouterEnnemi(float x, float y, float angle, Genre genre = Genre::TANK);  // tests
+  Ennemi& ennemiModifiable(int k) { return ennemis_[k]; }
   void freiner(int k);  // l'ennemi k vient d'écraser un arbre
   void poserCoeur(float x, float y);
   void poserCaisse(float x, float y, bool doree = false);
@@ -125,6 +151,7 @@ class Combat {
     float x, y, age;
     bool active;
     uint8_t trace;  // rayon de la trace à laisser au sol (0 : déjà faite)
+    bool etincelle;  // ricochet
   };
   struct Objet {
     float x, y, age;
@@ -135,6 +162,9 @@ class Combat {
   void exploser(float x, float y, int rayonTrace);
   void exploserMega(float x, float y, int joueurVies);
   void blesser(Ennemi& e, int joueurVies);
+  void frapper(Ennemi& e, int joueurVies);  // mine, méga-obus, explosion
+  void souffler(float x, float y, int joueurVies);
+  void ricocher(float x, float y);
   void apparaitre(const pixelroad::Monde& monde, Decor& decor, const Lave& lave, const pixelroad::Voiture& j);
   Contenu tirerContenu(int vies);
   bool caisseProche(const Ennemi& e, float& x, float& y) const;  // la plus proche, à PORTEE_CHASSEUR px
@@ -159,6 +189,9 @@ class Combat {
   float recharge_ = 0, rechargeMine_ = 0, retourObus_ = 0, retourMine_ = 0;
   float avantEnnemi_ = 0;
   int tourDeDecider_ = 0;  // un ennemi réfléchit par image
+  int niveau_ = 0;         // genres permis
+  float xJoueur_ = 0, yJoueur_ = 0;
+  bool souffle_ = false;   // le joueur est pris dans l'explosion d'un kamikaze
   uint16_t evenements_ = 0;
   uint32_t etat_ = 1;
 };

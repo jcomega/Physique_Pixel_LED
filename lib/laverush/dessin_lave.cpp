@@ -48,20 +48,22 @@ void dessinerLave(uint16_t* image, int L, int H, int32_t ox, int32_t oy, const L
     }
 }
 
-void dessinerTank(uint16_t* image, int L, int H, float cx, float cy, float angle, float distance, const uint8_t* couleur) {
-  constexpr float DL = 6, DW = 4.5f, CONTOUR = 0.7f, OMBRE = 1.6f;  // 12 x 9 px
+void dessinerTank(uint16_t* image, int L, int H, float cx, float cy, float angle, float distance, const uint8_t* couleur,
+                  float echelle) {
+  constexpr float DL = 6, DW = 4.5f, CONTOUR = 0.7f, OMBRE = 1.6f;  // 12 x 9 px (à l'échelle 1)
   const float fx = sinf(angle), fy = -cosf(angle), rx = -fy, ry = fx;
   const uint16_t contour = rgb565(16, 16, 20), chenille = rgb565(60, 60, 64), maillon = rgb565(120, 120, 124),
                  caisse = teinte(couleur, 0.6f), tourelle = teinte(couleur), reflet = teinte(couleur, 1, 0.45f),
                  canon = rgb565(210, 210, 215);
-  const int x0 = (int)floorf(cx - 10), x1 = (int)ceilf(cx + 10), y0 = (int)floorf(cy - 10), y1 = (int)ceilf(cy + 10);
+  const int x0 = (int)floorf(cx - 10 * echelle), x1 = (int)ceilf(cx + 10 * echelle), y0 = (int)floorf(cy - 10 * echelle),
+            y1 = (int)ceilf(cy + 10 * echelle);
   for (int passe = 0; passe < 2; passe++)  // ombre, puis tank
     for (int py = y0; py <= y1; py++)
       for (int px = x0; px <= x1; px++) {
         if (px < 0 || py < 0 || px >= L || py >= H) continue;
         const float decal = passe == 0 ? OMBRE : 0;
         const float dx = px + 0.5f - cx - decal, dy = py + 0.5f - cy - decal;
-        const float u = dx * fx + dy * fy, s = dx * rx + dy * ry, as = fabsf(s);
+        const float u = (dx * fx + dy * fy) / echelle, s = (dx * rx + dy * ry) / echelle, as = fabsf(s);
         const bool corps = fabsf(u) <= DL + CONTOUR && as <= DW + CONTOUR;
         const bool tube = u > 0 && u <= 8.5f && as <= 0.9f;
         if (!corps && !tube) continue;

@@ -314,6 +314,10 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   « NOUVEAU RECORD ! » + applaudissements. Dessin des mines, obus et explosions commun avec Arène Combat
   (lib/arenecombat/dessin_armes.h), lave animée commune avec Plateau (ligneLave() de dessin_carte.h).
   Difficulté validée en jeu par l'utilisateur : ne pas la changer sans demander
+  Reprises d'AVENTURE (2026-12-29, essayées sur la table) : grandes régions (initialiser(graine, false, true)), maisons
+  en ruines (2 obus, mine ou méga-obus), nuit à partir de 45 s (aventure::partDeNuit et Obscurite, phares), genres
+  d'ennemis à 45 s (éclaireur), 75 (kamikaze), 105 (tireur), 135 (blindé), 165 (gros tank), niveauDe() dans combat.h,
+  4 ennemis au plus. Environ 33 images/s de jour, 26 de nuit ; nuit jugée sans saccade
 - AVENTURE (étape 18 ; règles, étapes et mesures dans PLAN.md) : exploration en tank, partie d'une copie de LAVE RUSH (qui
   reste tel quel). lib/aventure (namespace aventure, fichiers aventure_*, testée en native) : partie.h (Partie : un seul
   lieu actif à la fois ; 6 cristaux, un par région, à rapporter à la base ; puis viserVolcan() : gros tank chef
@@ -331,7 +335,7 @@ Architecture, organisation de la microSD et étapes : voir PLAN.md
   du boss final : Partie::entrerCratere(), Decor et Lave y sont communs), boss.h (Boss : quatre zones dans l'ordre, une seule
   vulnérable, coffres dans Partie ; une attaque
   par zone, lancée par Partie::suivreBoss() ; le toucher coûte un cœur ; détruit = partie gagnée), jour.h (jour / nuit), lave.h, decor.h (cactus, buissons et
-  arbres écrasés), chenilles.h. Monde en grandes régions : Monde::initialiser(graine, false, true), AVENTURE seulement.
+  arbres écrasés), chenilles.h. Monde en grandes régions : Monde::initialiser(graine, false, true), AVENTURE et LAVE RUSH.
   Jeu src/jeux/aventure/ : voix comme LAVE RUSH ; NVS, espace « aventure » (partie écrite à chaque cristal et à la
   victoire seulement). « ESSAI VOLCAN » sur l'accueil (gardé pour l'entraînement) : les six cristaux d'emblée, rien n'est écrit. Sons du
   volcan calculés par tools/sons_volcan.py, arbre par tools/sons_arbre.py. Difficulté et volcan validés en jeu par

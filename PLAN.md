@@ -825,6 +825,12 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
     - 2026-12-23 : **arbres et buissons écrasables** comme dans AVENTURE (cactus déjà écrasables), ennemis et
       joueur freinés par les arbres, son /sons/arbre.wav. Demandé et validé sur la table.
 
+    - **Reprises d'AVENTURE** (demandées et faites le 2026-12-29) : maisons en ruines, jour et nuit (à partir de 45 s),
+      ennemis variés (éclaireur 45 s, kamikaze 75 s, tireur 105 s, blindé 135 s, gros tank 165 s), grandes régions.
+      Essayé sur la table : deux parties (184 et 316 points), 33 images/s de jour, 26 de nuit, sans saccade visible.
+      Vus : éclaireur, kamikaze, tireur ; blindé et gros tank pas encore vus. Un blocage d'environ 1 s relevé une fois
+      au journal (cause inconnue).
+
 15. **Carte reliée à Internet** (décidé le 2026-12-21) : mises à jour sans câble, puis plus tard
     un assistant vocal (micros + haut-parleur) qui utilise Claude. La carte garde son point
     d'accès PixelLED (téléphones) et ESP-NOW (télécommandes) sur le canal 1 ; solution retenue :

@@ -24,6 +24,66 @@ bool Decor::estEcrase(float x, float y) const {
   return false;
 }
 
+bool Decor::estRuine(float x, float y) const {
+  for (int k = 0; k < nbRuines_; k++)
+    if (ruinesX_[k] == x && ruinesY_[k] == y) return true;
+  return false;
+}
+
+void Decor::reconstruire() {
+  nbRuines_ = prochaineRuine_ = nbAbimees_ = prochaineAbimee_ = nbChutes_ = 0;
+}
+
+void Decor::ecrouler(const Objet& o) {
+  ruinesX_[prochaineRuine_] = o.x;
+  ruinesY_[prochaineRuine_] = o.y;
+  prochaineRuine_ = (prochaineRuine_ + 1) % MAX_RUINES;
+  if (nbRuines_ < MAX_RUINES) nbRuines_++;
+  if (nbChutes_ < MAX_CHUTES) chutes_[nbChutes_++] = o;
+}
+
+int Decor::toucherMaison(float x, float y, int tirs) {
+  const CaseDecor* c = trouver(caseMonde(x), caseMonde(y));  // un objet est toujours dans sa case
+  if (!c) return 0;
+  for (int k = 0; k < c->nb; k++) {
+    const Objet& o = c->objets[k];
+    if (!batiment(o.type) || fabsf(x - o.x) >= o.demiL || fabsf(y - o.y) >= o.demiH || estRuine(o.x, o.y)) continue;
+    int n = 0;
+    while (n < nbAbimees_ && (abimeesX_[n] != o.x || abimeesY_[n] != o.y)) n++;
+    if (n == nbAbimees_) {  // premier tir sur elle
+      if (nbAbimees_ < MAX_ABIMEES) nbAbimees_++;
+      else {
+        n = prochaineAbimee_;
+        prochaineAbimee_ = (prochaineAbimee_ + 1) % MAX_ABIMEES;
+      }
+      abimeesX_[n] = o.x;
+      abimeesY_[n] = o.y;
+      tirs_[n] = 0;
+    }
+    tirs_[n] = (uint8_t)(tirs_[n] + tirs > TIRS_MAISON ? TIRS_MAISON : tirs_[n] + tirs);
+    if (tirs_[n] < TIRS_MAISON) return 1;
+    ecrouler(o);
+    return 2;
+  }
+  return 0;
+}
+
+int Decor::demolir(float x, float y, float rayon) {
+  int nb = 0;
+  for (const auto& c : cases_) {
+    if (!c.valide) continue;
+    for (int k = 0; k < c.nb; k++) {
+      const Objet& o = c.objets[k];
+      if (!batiment(o.type) || estRuine(o.x, o.y)) continue;
+      const float dx = fmaxf(0, fabsf(x - o.x) - o.demiL), dy = fmaxf(0, fabsf(y - o.y) - o.demiH);
+      if (dx * dx + dy * dy >= rayon * rayon) continue;
+      ecrouler(o);
+      nb++;
+    }
+  }
+  return nb;
+}
+
 void Decor::commencer(const Monde& monde, float x, float y) {
   monde_ = &monde;
   for (auto& c : cases_) c.valide = false;
@@ -80,6 +140,7 @@ bool Decor::libre(float x, float y, const Lave& lave, bool roule) {
       for (int k = 0; k < c.nb; k++) {
         const Objet& o = c.objets[k];
         if (!o.bloquant || (ecrasable(o.type) && (roule || estEcrase(o.x, o.y)))) continue;
+        if (batiment(o.type) && estRuine(o.x, o.y)) continue;
         float dx = fabsf(x - o.x), dy = fabsf(y - o.y), r = R;
         if (o.rond) r += o.demiL;
         else {
@@ -98,6 +159,7 @@ bool Decor::arreteObus(float x, float y, const Lave& lave) const {
   for (int k = 0; k < c->nb; k++) {
     const Objet& o = c->objets[k];
     if (!o.bloquant || (ecrasable(o.type) && estEcrase(o.x, o.y))) continue;
+    if (batiment(o.type) && estRuine(o.x, o.y)) continue;
     const float dx = x - o.x, dy = y - o.y;
     const bool dedans = o.rond ? dx * dx + dy * dy < o.demiL * o.demiL : fabsf(dx) < o.demiL && fabsf(dy) < o.demiH;
     if (dedans && !lave.brule(o.x, o.y)) return true;

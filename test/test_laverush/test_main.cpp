@@ -787,6 +787,59 @@ void test_arbre_ecrase() {
   TEST_ASSERT_FLOAT_WITHIN(0.001f, RALENTI_ARBRE_S, combat.ennemi(0).ralenti);
 }
 
+static void test_genres_selon_la_duree() {
+  TEST_ASSERT_EQUAL(0, niveauDe(0));
+  TEST_ASSERT_EQUAL(0, niveauDe(44.9f));
+  TEST_ASSERT_EQUAL(1, niveauDe(45));
+  TEST_ASSERT_EQUAL(2, niveauDe(75));
+  TEST_ASSERT_EQUAL(NB_GENRES - 1, niveauDe(165));
+  TEST_ASSERT_EQUAL(NB_GENRES - 1, niveauDe(1000));
+}
+
+static void test_genres_vies_et_dessin() {
+  static Combat combat;
+  static uint16_t image[128 * 128];
+  combat.commencer(3);
+  combat.ajouterEnnemi(20, 20, 0, Genre::GROS);
+  combat.ajouterEnnemi(60, 60, 0, Genre::BLINDE);
+  combat.ajouterEnnemi(90, 90, 0, Genre::KAMIKAZE);
+  combat.ajouterEnnemi(40, 90, 0, Genre::TIREUR);
+  TEST_ASSERT_EQUAL(VIES_GROS, combat.ennemi(0).vies);
+  TEST_ASSERT_EQUAL(VIES_ENNEMI, combat.ennemi(1).vies);
+  TEST_ASSERT_EQUAL(1, combat.ennemi(2).vies);
+  combat.ennemiModifiable(1).champ = COUPS_CHAMP;
+  combat.ennemiModifiable(3).visee = 0.2f;
+  combat.ennemiModifiable(3).portee = 40;
+  combat.dessinerSol(image, 128, 128, 0, 0);
+  combat.dessinerTirs(image, 128, 128, 0, 0);
+}
+
+// Deux tirs font une ruine : on la traverse et elle n'arrête plus les obus
+static void test_maison_en_ruines() {
+  static Decor decor;
+  static Lave lave;
+  lave.commencer(1, 0, 0);
+  pixelroad::Objet objets[pixelroad::MAX_OBJETS], maison{};
+  bool trouvee = false;
+  for (int32_t j = -20; j <= 20 && !trouvee; j++)
+    for (int32_t i = -20; i <= 20 && !trouvee; i++)
+      for (int k = 0, n = monde.objets(i, j, objets); k < n; k++)
+        if (Decor::batiment(objets[k].type)) {
+          maison = objets[k];
+          trouvee = true;
+          break;
+        }
+  TEST_ASSERT_TRUE(trouvee);
+  decor.commencer(monde, maison.x, maison.y);
+  TEST_ASSERT_TRUE(decor.arreteObus(maison.x, maison.y, lave));
+  TEST_ASSERT_EQUAL(1, decor.toucherMaison(maison.x, maison.y, 1));
+  TEST_ASSERT_EQUAL(2, decor.toucherMaison(maison.x, maison.y, 1));
+  TEST_ASSERT_TRUE(decor.estRuine(maison.x, maison.y));
+  TEST_ASSERT_FALSE(decor.arreteObus(maison.x, maison.y, lave));
+  decor.reconstruire();
+  TEST_ASSERT_TRUE(decor.arreteObus(maison.x, maison.y, lave));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_lave_annoncee);
@@ -816,5 +869,8 @@ int main() {
   RUN_TEST(test_record);
   RUN_TEST(test_caisse_seulement_si_manque);
   RUN_TEST(test_arbre_ecrase);
+  RUN_TEST(test_genres_selon_la_duree);
+  RUN_TEST(test_genres_vies_et_dessin);
+  RUN_TEST(test_maison_en_ruines);
   return UNITY_END();
 }

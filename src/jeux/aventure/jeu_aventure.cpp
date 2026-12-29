@@ -38,6 +38,10 @@ const char* const SON_PERDU = "/sons/perdu.wav";            // dernière vie per
 const char* const SON_BOULE = "/sons/boule_feu.wav";          // volcan : une boule de feu tombe
 const char* const SON_CHEF = "/sons/chef_detruit.wav";
 const char* const SON_MONDE = "/sons/monde_sauve.wav";
+// Boss final (tools/sons_boss.py)
+enum { BOSS_ARRIVE, BOSS_EVENTAIL, BOSS_VISE, BOSS_CANON, BOSS_COURONNE, BOSS_MONTEE, BOSS_CHOC, NB_SONS_BOSS };
+const char* const SONS_BOSS[NB_SONS_BOSS] = {"/sons/boss_arrivee.wav", "/sons/boss_eventail.wav", "/sons/boss_visee.wav", "/sons/boss_canon.wav",
+                                             "/sons/boss_couronne.wav", "/sons/boss_lave.wav", "/sons/boss_choc.wav"};
 constexpr uint32_t DUREE_BOULE_MS = 1300, DUREE_CHEF_MS = 1800;  // le temps que ces sons gardent leur voix
 constexpr uint32_t ENTRE_ECLATS_MS = 180;  // le boss final explose de partout
 constexpr uint8_t VOIX_ARME = 0, VOIX_MOTEUR = 1, VOIX_EFFET = 2, VOIX_LAVE = 3;  // tirs ennemis : VOIX_EFFET
@@ -115,6 +119,7 @@ void JeuAventure::init(noyau::Contexte& contexte) {
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_BOULE, sonBoule_);
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_CHEF, sonChef_);
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_MONDE, sonMonde_);
+  for (int k = 0; k < NB_SONS_BOSS; k++) noyau::sons::charger(*c_->stockage, *c_->arene, SONS_BOSS[k], sonsBoss_[k]);
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_PERDU, sonPerdu_);
   noyau::sons::charger(*c_->stockage, *c_->arene, SON_SIRENE, sonSirene_);
   creerSonVide();
@@ -342,7 +347,7 @@ void JeuAventure::arriverAuCratere() {
   phase_ = Phase::Course;
   lancerSons();
   camera_.secouer();
-  jouerSon(sonMine_, VOIX_EFFET, 1.0f);  // l'entrée s'effondre
+  sonDuBoss(BOSS_ARRIVE, 3000);  // l'entrée s'effondre, il sort
   annonces_.ajouter(partie_.tank().x, partie_.tank().y - 20, "PLUS DE SORTIE !", ORANGE);
 }
 
@@ -350,6 +355,11 @@ void JeuAventure::origine(int32_t& ox, int32_t& oy) const {
   if (partie_.auCratere()) return aventure::Cratere::cadrer(camera_.x(), camera_.y(), L, H, ox, oy);
   ox = (int32_t)floorf(camera_.x()) - L / 2;
   oy = (int32_t)floorf(camera_.y()) - H / 2;
+}
+
+void JeuAventure::sonDuBoss(int k, uint32_t dureeMs) {
+  jouerSon(sonsBoss_[k], VOIX_EFFET, k == BOSS_VISE ? 0.6f : 1.0f);  // les bips portent plus que le reste
+  finBoule_ = millis() + dureeMs;
 }
 
 void JeuAventure::suivreBoss() {
@@ -368,6 +378,12 @@ void JeuAventure::suivreBoss() {
     noyau::journal.printf("[aventure] %.1f s : zone %d du boss detruite, %d vie(s), %d obus\n", partie_.duree(), (int)boss.zone(),
                           partie_.vies(), partie_.combat().obus());
   }
+  if (boss.nbTirs() > 0) sonDuBoss(boss.nbTirs() == 1 ? BOSS_CANON : boss.nbTirs() == OBUS_COURONNE ? BOSS_COURONNE : BOSS_EVENTAIL, 400);
+  float x, y, angle, portee;
+  bool figee;
+  const bool vise = boss.visee(x, y, angle, portee, figee);
+  if (vise && !bossVise_) sonDuBoss(BOSS_VISE, 900);
+  bossVise_ = vise;
   if (bossExplose() && (int32_t)(millis() - prochainEclat_) >= 0) {  // une pluie d'explosions, à des hauteurs différentes
     static const uint8_t VOIX[] = {VOIX_ARME, VOIX_MOTEUR, VOIX_LAVE};
     const uint8_t voix = VOIX[eclat_ % 3];
@@ -380,12 +396,13 @@ void JeuAventure::suivreBoss() {
   }
   if (evt & BOSS_LAVE) {
     annonces_.ajouter(v.x, v.y - 20, "LA LAVE MONTE !", ORANGE);
+    sonDuBoss(BOSS_MONTEE, 2400);
     camera_.secouer();
   }
   if (evt & BOSS_ROCHER) jouerSon(sonMur_, VOIX_EFFET, 1.0f);
   if (partie_.heurteParBoss()) {
     camera_.secouer();
-    jouerSon(sonImpact_, VOIX_EFFET, 1.0f);
+    sonDuBoss(BOSS_CHOC, 500);
     noyau::journal.printf("[aventure] %.1f s : heurte par le boss, %d vie(s)\n", partie_.duree(), partie_.vies());
   }
   if (const int k = partie_.coffrePris()) {
@@ -482,6 +499,7 @@ void JeuAventure::repartir() {
   levier_.oublier();
   lancerSons();
   phase_ = Phase::Course;
+  if (partie_.auCratere()) sonDuBoss(BOSS_ARRIVE, 3000);
 }
 
 void JeuAventure::ouvrirBoutique() {
@@ -683,7 +701,7 @@ void JeuAventure::sonsDuCombat(uint16_t evt, bool effetPris) {
     else if (siffle) {
     } else if (evt & EVT_RICOCHET) jouerSon(sonMur_, VOIX_EFFET, 1.0f);
     else if (evt & EVT_IMPACT) jouerSon(sonMur_, VOIX_EFFET, 0.5f);
-    else if (evt & EVT_TIR_ENNEMI) jouerSon(sonTirEnnemi_, VOIX_EFFET, 0.5f);
+    else if ((evt & EVT_TIR_ENNEMI) && !partie_.auCratere()) jouerSon(sonTirEnnemi_, VOIX_EFFET, 0.5f);
   }
   if (evt & EVT_COEUR) jouerSon(sonCoeur_, VOIX_ARME, 0.8f);
   else if (evt & EVT_CAISSE) jouerSon(sonCaisse_, VOIX_ARME, 0.9f);

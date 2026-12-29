@@ -120,6 +120,7 @@ class JeuAventure : public noyau::Jeu {
   uint16_t* fondCratere_ = nullptr;
   bool versBoss_ = false;           // « ESSAI BOSS » : directement dans le cratère
   aventure::ImagesBoss* imagesBoss_ = nullptr;
+  void sonDuBoss(int k, uint32_t dureeMs);  // k : BOSS_ARRIVE... ; les petits bruits se taisent pendant dureeMs
   void suivreBoss();                // sons, messages et journal
   bool bossExplose() const { return partie_.auCratere() && partie_.boss().actif() && partie_.boss().zone() == aventure::ZoneBoss::DETRUIT; }
   void dessinerBoss(int32_t ox, int32_t oy);
@@ -154,6 +155,8 @@ class JeuAventure : public noyau::Jeu {
 
   noyau::Son sonMoteur_, sonBrulure_, sonMort_, sonVictoire_, sonCanon_, sonTirEnnemi_, sonImpact_, sonMur_, sonMine_,
       sonPosee_, sonCoeur_, sonVide_, sonDepannage_, sonCaisse_, sonLave_, sonVapeur_, sonArbre_, sonPerdu_, sonSirene_, sonBoule_, sonChef_, sonMonde_;
+  noyau::Son sonsBoss_[7];
+  bool bossVise_ = false;           // le trait rouge est là : son déjà lancé
   uint32_t finBoule_ = 0, finChef_ = 0, prochainEclat_ = 0;
   int eclat_ = 0;                   // le boss explose : numéro de l'explosion
   float partBoule_ = 1;

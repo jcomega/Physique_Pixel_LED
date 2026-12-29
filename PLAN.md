@@ -198,6 +198,7 @@ reprennent après.
 | `arbre.wav` | 1,1 s | AVENTURE, LAVE RUSH, Arène Combat : un arbre tombe sous un tank |
 | `boule_feu.wav`, `chef_detruit.wav` | 1,6 s, 2,0 s | AVENTURE, au volcan : boule de feu qui tombe, tank chef détruit (voix 2) |
 | `monde_sauve.wav` | 3,6 s | AVENTURE : victoire au volcan |
+| `boss_arrivee`, `boss_eventail`, `boss_visee`, `boss_canon`, `boss_couronne`, `boss_lave`, `boss_choc` (.wav) | 0,6 à 3 s | AVENTURE, boss final (voix 2), choisis à l'écoute le 2026-12-29 |
 
 AVENTURE reprend aussi les sons de LAVE RUSH (lave, moteur, armes, caisses) et la sirène de Pixel Road.
 
@@ -1208,7 +1209,8 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
         lave monte des bords (3 px/s, cases annoncées 1,5 s) jusqu'à 122 px du centre ; le 3e coffre reste au centre.
         Demandé à l'essai : tant que les chenilles tiennent, un coffre au bouclier de temps en temps (après 10 s, puis 20 s
         après l'avoir ramassé, si le joueur n'en a plus).
-        Portée : éventail 125 px, tir visé 138 (125 au premier essai). Boss détruit : une pluie de bruits d'explosion. Réglages en tête de aventure_boss.h.
+        Portée : éventail 125 px, tir visé 138 (125 au premier essai). Boss détruit : une pluie de bruits d'explosion.
+        Sons du boss (2026-12-29) : tools/sons_boss.py, choisis par l'utilisateur parmi trois versions de chacun. Réglages en tête de aventure_boss.h.
       - **Technique** : module à part (aventure_cratere.h, aventure_boss.h, C++ pur testé en native) plutôt qu'un nouveau
         biome dans le Monde, partagé avec Pixel Road, Arène Combat et LAVE RUSH, qui risquerait de les changer.
         Fond peint une fois (~290 Ko de l'arène), conduite, tank, obus et explosions existants réutilisés. À mesurer : le

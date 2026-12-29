@@ -31,8 +31,6 @@ void dessinerPointInterrogation(uint16_t* image, int largeur, int hauteur, int c
 void dessinerBouleDeFeu(uint16_t* image, int largeur, int hauteur, int cx, int cy, float age);
 
 // Cristal de 9 x 11 px centré en (cx, cy), à contour noir ; temps (s) : reflet qui passe et étincelles
-// Le volcan, centré en (cx, cy) : cône sombre, cratère rouge qui bat et fumée ; éteint : cratère gris, sans fumée
-void dessinerVolcan(uint16_t* image, int largeur, int hauteur, int cx, int cy, float temps, bool eteint);
 void dessinerCristal(uint16_t* image, int largeur, int hauteur, int cx, int cy, uint16_t couleur, float temps);
 
 }  // namespace aventure

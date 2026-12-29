@@ -2,6 +2,7 @@
 #include <unity.h>
 
 #include <cmath>
+#include <new>
 #include <cstdio>
 #include <cstring>
 #include <functional>
@@ -55,7 +56,7 @@ void test_lave_eveillee() {
   monde.initialiser(7, false, true);
   lave.commencer(1, 0, 0);
   static Parcours parcours;
-  preparerParcours(monde, 0, 0, parcours, atelier, false);  // les anneaux du volcan
+  preparerParcours(monde, 0, 0, parcours, atelier, false);  // le volcan : pas de mur de lave
   lave.garder(0, 0, parcours);
   lave.actualiser(DT, monde, 0, 0, 0, 0);
   const int anneau = lave.nbBrulantes();
@@ -1862,11 +1863,21 @@ void test_caisse_seulement_si_manque() {
 
 // Le volcan : toujours trouvé, au même endroit, loin de la base et des cristaux ; le gros tank chef, les boules de feu ;
 // atteindre le cratère gagne, et une défaite y ramène
+// De jour, avant la première nuit, les couleurs ne changent pas (mémoire de l'arène pas remise à zéro)
+void test_couleurs_de_jour() {
+  alignas(Obscurite) static uint8_t memoire[sizeof(Obscurite)];
+  memset(memoire, 0xA5, sizeof(memoire));
+  const Obscurite* o = new (memoire) Obscurite;
+  TEST_ASSERT_TRUE(o->jour());
+  for (uint32_t c = 0; c < 65536; c++) TEST_ASSERT_EQUAL_HEX16(c, o->vu((uint16_t)c));
+}
+
 void test_volcan() {
   static RechercheLieu volcan, autre;
   int proches = 0, essais = 0;
+  float ecartMax = 0;
   auto chercher = [](RechercheLieu& r) {
-    r.commencer(monde, base.dx, base.dy, TOUTES_LES_REGIONS, DISTANCE_VOLCAN, recherche.lieux(), NB_CRISTAUX);
+    r.commencer(monde, base.dx, base.dy, TOUTES_LES_REGIONS, DISTANCE_VOLCAN, recherche.lieux(), NB_CRISTAUX, false);
     while (!r.premier() && r.avancer()) {
     }
     return r.premier();
@@ -1885,12 +1896,35 @@ void test_volcan() {
     TEST_ASSERT_TRUE(hypotf(l->x - base.dx, l->y - base.dy) >= DISTANCE_VOLCAN);
     for (int k = 0; k < NB_CRISTAUX; k++)
       TEST_ASSERT_TRUE(hypotf(l->x - recherche.lieux()[k].x, l->y - recherche.lieux()[k].y) >= ENTRE_CRISTAUX);
+    // L'île : la ronde du chef et les gardiens sont libres, le bout du pont est sur la terre ferme
+    static Decor decor;
+    static Lave lave;
+    lave.commencer(1, l->x, l->y);
+    decor.commencer(monde, l->x, l->y);
+    decor.montagne(l->x, l->y, false);
+    for (int dx = -(int)RONDE_CHEF; dx <= RONDE_CHEF; dx += 2) TEST_ASSERT_TRUE(decor.libre(l->x + dx, l->y + DEVANT_CHEF, lave, true));
+    for (int g = 0; g < MAX_GARDIENS; g++)
+      for (const Point& p : l->parcours.postes[g]) {
+        TEST_ASSERT_TRUE(decor.libre(p.x, p.y, lave, true));
+        ecartMax = fmaxf(ecartMax, fabsf(p.y - l->y - (g < 2 ? 118 : g < 4 ? 52 : 18)));
+      }
+    for (float dy = 8; dy < 125; dy += 1) TEST_ASSERT_TRUE(decor.libre(l->x, l->y + dy, lave, true));  // tout droit jusqu'à la grotte
+    // Une seule entrée : ailleurs, l'eau (ou la montagne) fait tout le tour
+    for (int a = 0; a < 360; a++) {
+      const float ux = sinf(a * 0.0174533f), uy = cosf(a * 0.0174533f);
+      bool passe = true;
+      for (float d = 60; d < 110; d += 1) passe &= decor.libre(l->x + ux * d, l->y + uy * d, lave, true);
+      TEST_ASSERT_EQUAL(a <= 3 || a >= 357, passe && (a < 5 || a > 355));
+      if (a > 10 && a < 350) TEST_ASSERT_FALSE(passe);
+    }
+    TEST_ASSERT_TRUE(decor.sol(l->x, l->y - 85) == Sol::EAU);  // derrière la montagne
     if (essais > 3) continue;
     const Lieu* m = chercher(autre);
     TEST_ASSERT_EQUAL_FLOAT(l->x, m->x);
     TEST_ASSERT_EQUAL_FLOAT(l->y, m->y);
   }
   TEST_ASSERT_EQUAL(0, proches);
+  printf("  volcan : gardiens a %.0f px au plus de leur place voulue\n", ecartMax);
 
   const Lieu l = *chercher(volcan);
   Commande c;
@@ -1901,7 +1935,7 @@ void test_volcan() {
   TEST_ASSERT_TRUE(partie.auVolcan() && !partie.volcanEteint());
   TEST_ASSERT_EQUAL(MAX_GARDIENS + 1, partie.combat().nbGardiens());
   TEST_ASSERT_EQUAL_FLOAT(l.x, partie.cristal().x);
-  // Près du cratère : des boules de feu, et le chef est là
+  // Près de la grotte : des boules de feu, et le chef est là
   partie.placer(l.x, l.y + 30, 0);
   int annonces = 0, chef = 0;
   for (int k = 0; k < 300 && partie.etat() == Etat::COURSE; k++) {
@@ -1920,17 +1954,22 @@ void test_volcan() {
   TEST_ASSERT_TRUE(partie.auVolcan());
   TEST_ASSERT_EQUAL(MAX_GARDIENS + 1, partie.combat().nbGardiens());
   TEST_ASSERT_EQUAL(TOUS_LES_CRISTAUX, partie.gagnes());
-  // Le chef en vie, le cratère est fermé (annoncé en arrivant seulement)
-  partie.placer(l.x, l.y, 0);
-  partie.actualiser(DT, c);
-  TEST_ASSERT_TRUE(partie.etat() == Etat::COURSE && !partie.volcanEteint());
-  TEST_ASSERT_TRUE(partie.evenements() & EVT_CRATERE_FERME);
-  partie.actualiser(DT, c);
-  TEST_ASSERT_FALSE(partie.evenements() & EVT_CRATERE_FERME);
-  // Le chef détruit, le cratère s'ouvre
+  // Le chef en vie, la grille est fermée (annoncé en arrivant seulement) et on n'entre pas
+  Commande avance;
+  avance.gaz = 1;
+  partie.combatModifiable().paix(l.x, l.y, 60);  // le chef et les gardiens ne viennent pas gêner
+  partie.placer(l.x, l.y + 14, 0);
+  int fermees = 0;
+  for (int k = 0; k < 40; k++) {
+    partie.actualiser(DT, avance);
+    fermees += (partie.evenements() & EVT_GROTTE_FERMEE) != 0;
+  }
+  TEST_ASSERT_EQUAL(1, fermees);
+  TEST_ASSERT_TRUE(partie.etat() == Etat::COURSE && !partie.grotteOuverte());
+  TEST_ASSERT_TRUE(partie.tank().y > l.y);
+  // Le chef détruit, elle s'ouvre : on entre
   partie.combatModifiable().retirerGardiens();
-  partie.placer(l.x, l.y, 0);
-  partie.actualiser(DT, c);
+  for (int k = 0; k < 60 && partie.etat() == Etat::COURSE; k++) partie.actualiser(DT, avance);
   TEST_ASSERT_TRUE(partie.etat() == Etat::GAGNEE && partie.volcanEteint());
   TEST_ASSERT_TRUE(partie.evenements() & EVT_VOLCAN);
   for (int k = 0; k < 500; k++) partie.actualiser(DT, c);
@@ -1972,6 +2011,716 @@ void test_chef() {
   TEST_ASSERT_EQUAL(0, combat.nbGardiens());
 }
 
+// ---------- Ennemis variés ----------
+namespace {
+Combat varie;
+Lave laveVide;
+Decor decorVarie;
+pixelroad::Voiture joueurVarie;
+// Un terrain dégagé (monde 7919), le joueur au départ, tourné vers la droite
+void preparerVarie() {
+  float x, y;
+  TEST_ASSERT_TRUE(placeDegagee(x, y));
+  laveVide.commencer(1, x, y);
+  decorVarie.commencer(monde, x, y);
+  joueurVarie = pixelroad::Voiture();
+  joueurVarie.x = x;
+  joueurVarie.y = y;
+  joueurVarie.angle = 1.5707963f;
+  varie.commencer(1);
+}
+uint16_t avancerVarie(float s, bool intouchable = false) {
+  uint16_t evt = 0;
+  for (float t = 0; t < s; t += DT) {
+    varie.actualiser(DT, monde, decorVarie, laveVide, joueurVarie, 5, 0, 0, intouchable);
+    evt |= varie.evenements();
+  }
+  return evt;
+}
+}  // namespace
+
+// L'avant du blindé arrête les obus ; par derrière il en faut deux, une mine le détruit même de face
+void test_blinde() {
+  preparerVarie();
+  varie.ajouterEnnemi(joueurVarie.x + 40, joueurVarie.y, -1.5707963f, Genre::BLINDE);  // face au joueur
+  TEST_ASSERT_TRUE(varie.tirer(joueurVarie));
+  uint16_t evt = avancerVarie(0.5f, true);
+  TEST_ASSERT_TRUE(evt & EVT_RICOCHET);
+  TEST_ASSERT_FALSE(evt & EVT_TOUCHE);
+  TEST_ASSERT_EQUAL(2, varie.ennemi(0).vies);
+  preparerVarie();
+  static Butin butin;
+  Tas tas[8];
+  butin.commencer(monde, 1e5f, 1e5f, nullptr, 0);
+  varie.recolter(&butin);
+  varie.ajouterEnnemi(joueurVarie.x + 30, joueurVarie.y, 1.5707963f, Genre::BLINDE);  // de dos
+  for (int n = 0; n < 2; n++) {
+    TEST_ASSERT_TRUE(varie.tirer(joueurVarie));
+    evt = avancerVarie(0.6f, true);
+    TEST_ASSERT_FALSE(evt & EVT_RICOCHET);
+  }
+  TEST_ASSERT_TRUE(evt & EVT_DETRUIT);
+  TEST_ASSERT_EQUAL(2, butin.proches(joueurVarie.x + 30, joueurVarie.y, 30, tas, 8));
+  // On peut le contourner : il tourne moins vite que le joueur autour de lui
+  preparerVarie();
+  varie.ajouterEnnemi(joueurVarie.x + 36, joueurVarie.y, -1.5707963f, Genre::BLINDE);
+  const float ex = joueurVarie.x + 36, ey = joueurVarie.y;
+  float a = -1.5707963f;
+  for (float t = 0; t < 3; t += DT) {
+    a += 45.0f / 36 * DT;
+    joueurVarie.x = ex + 36 * sinf(a);
+    joueurVarie.y = ey - 36 * cosf(a);
+    avancerVarie(DT, true);
+  }
+  const pixelroad::Voiture& b = varie.ennemi(0).tank;
+  TEST_ASSERT_GREATER_THAN(50, (int)(57.3f * fabsf(remainderf(atan2f(joueurVarie.x - b.x, b.y - joueurVarie.y) - b.angle, 6.2831853f))));
+}
+
+// Champ de force : deux obus absorbés même de dos, puis un blindé ordinaire ; une mine le fait seulement éclater. À
+// l'arrivée, environ un blindé sur deux en a un
+void test_champ_de_force() {
+  preparerVarie();
+  varie.ajouterEnnemi(joueurVarie.x + 30, joueurVarie.y, 1.5707963f, Genre::BLINDE);  // de dos
+  varie.proteger(0);
+  for (int n = 0; n < 2; n++) {
+    TEST_ASSERT_TRUE(varie.tirer(joueurVarie));
+    const uint16_t evt = avancerVarie(0.6f, true);
+    TEST_ASSERT_TRUE(evt & (n ? EVT_TOUCHE : EVT_RICOCHET));
+    TEST_ASSERT_EQUAL(1 - n, varie.ennemi(0).champ);
+    TEST_ASSERT_EQUAL(VIES_ENNEMI, varie.ennemi(0).vies);
+  }
+  TEST_ASSERT_TRUE(varie.tirer(joueurVarie));
+  avancerVarie(0.6f, true);
+  TEST_ASSERT_EQUAL(VIES_ENNEMI - 1, varie.ennemi(0).vies);
+  preparerVarie();
+  varie.donnerMega();
+  varie.ajouterEnnemi(joueurVarie.x + 40, joueurVarie.y, -1.5707963f, Genre::BLINDE);
+  varie.proteger(0);
+  TEST_ASSERT_TRUE(varie.tirer(joueurVarie));
+  avancerVarie(0.8f, true);
+  TEST_ASSERT_TRUE(varie.ennemi(0).actif && varie.ennemi(0).champ == 0 && varie.ennemi(0).vies == VIES_ENNEMI);
+  int blindes = 0, champs = 0;
+  for (int g = 0; g < 6000; g++) {
+    varie.commencer(g + 1);
+    varie.varier(2);
+    for (int k = 0; k < 10; k++) varie.actualiser(DT, monde, decorVarie, laveVide, joueurVarie, 5, 3, 0, true);
+    for (int n = 0; n < MAX_ENNEMIS; n++) {
+      if (!varie.ennemi(n).actif) continue;
+      blindes += varie.ennemi(n).genre == Genre::BLINDE;
+      champs += varie.ennemi(n).champ > 0;
+    }
+  }
+  for (int g = 0; g < 200; g++) {  // embuscade : des tanks ordinaires, jamais de bulle
+    varie.commencer(g + 1);
+    varie.varier(2);
+    varie.embuscade();
+    for (int k = 0; k < 10; k++) varie.actualiser(DT, monde, decorVarie, laveVide, joueurVarie, 5, 0, 0, true);
+    for (int n = 0; n < MAX_ENNEMIS; n++) TEST_ASSERT_FALSE(varie.ennemi(n).actif && varie.ennemi(n).champ > 0);
+  }
+  printf("  champ de force : %d blindes sur %d\n", champs, blindes);
+  TEST_ASSERT_TRUE(champs * 100 > blindes * 40 && champs * 100 < blindes * 60);
+}
+
+// Gros tank (5 cristaux) : trois obus à la fois ; VIES_GROS obus pour le détruire, une mine ne suffit pas
+void test_gros_tank() {
+  preparerVarie();
+  varie.ajouterEnnemi(joueurVarie.x + 40, joueurVarie.y, -1.5707963f, Genre::GROS);
+  int tirs = 0;
+  for (float t = 0; t < 8 && !tirs; t += DT) {
+    varie.actualiser(DT, monde, decorVarie, laveVide, joueurVarie, 5, 0, 0, true);
+    tirs = varie.tirsEnnemis();
+  }
+  TEST_ASSERT_EQUAL(3, tirs);
+  preparerVarie();
+  varie.ajouterEnnemi(joueurVarie.x + 40, joueurVarie.y, -1.5707963f, Genre::GROS);
+  TEST_ASSERT_EQUAL(VIES_GROS, varie.ennemi(0).vies);
+  varie.donnerMega();
+  TEST_ASSERT_TRUE(varie.tirer(joueurVarie));
+  avancerVarie(0.8f, true);
+  TEST_ASSERT_TRUE(varie.ennemi(0).actif && varie.ennemi(0).vies == VIES_GROS - 3);
+}
+
+// Il fonce et explose au contact : un coup pour le joueur, et l'ennemi d'à côté est détruit ; détruit de loin, rien
+void test_kamikaze() {
+  preparerVarie();
+  varie.ajouterEnnemi(joueurVarie.x + 45, joueurVarie.y, -1.5707963f, Genre::KAMIKAZE);
+  uint16_t evt = avancerVarie(3);
+  TEST_ASSERT_TRUE(evt & EVT_COUP);
+  TEST_ASSERT_FALSE(evt & EVT_TIR_ENNEMI);
+  TEST_ASSERT_EQUAL(0, varie.nbEnnemis());
+  preparerVarie();
+  varie.ajouterEnnemi(joueurVarie.x + 40, joueurVarie.y, -1.5707963f, Genre::KAMIKAZE);
+  varie.ajouterEnnemi(joueurVarie.x + 50, joueurVarie.y, 1.5707963f);
+  TEST_ASSERT_TRUE(varie.tirer(joueurVarie));
+  evt = avancerVarie(0.4f);
+  TEST_ASSERT_FALSE(evt & EVT_COUP);
+  TEST_ASSERT_EQUAL(2, varie.detruits());
+}
+
+// Le trait annonce le tir : immobile, le joueur est touché ; s'il bouge pendant que le trait est figé, non
+void test_tireur() {
+  for (int bouge = 0; bouge < 2; bouge++) {
+    preparerVarie();
+    varie.ajouterEnnemi(joueurVarie.x + 50, joueurVarie.y, -1.5707963f, Genre::TIREUR);
+    float trait = 0;
+    uint16_t evt = 0;
+    for (float t = 0; t < 8 && !(evt & EVT_TIR_ENNEMI); t += DT) {
+      evt |= avancerVarie(DT / 2);
+      const float visee = varie.ennemi(0).visee;
+      trait += visee > 0 ? DT : 0;
+      if (bouge && visee > 0 && visee < VISEE_FIGEE_S) joueurVarie.y += 45 * DT;
+    }
+    TEST_ASSERT_TRUE(evt & EVT_TIR_ENNEMI);
+    TEST_ASSERT_FLOAT_WITHIN(0.1f, VISEE_S, trait);
+    evt = avancerVarie(0.6f);
+    TEST_ASSERT_EQUAL(!bouge, (evt & EVT_COUP) != 0);
+  }
+}
+
+// Il tourne autour du joueur sans s'arrêter ni le percuter, et tire
+void test_eclaireur() {
+  preparerVarie();
+  varie.ajouterEnnemi(joueurVarie.x + 40, joueurVarie.y, 0, Genre::ECLAIREUR);
+  float tour = 0, avant = 1.5707963f;
+  uint16_t evt = 0;
+  for (float t = 0; t < 12; t += DT) {
+    evt |= avancerVarie(DT / 2, true);
+    const pixelroad::Voiture& e = varie.ennemi(0).tank;
+    const float a = atan2f(e.x - joueurVarie.x, joueurVarie.y - e.y);
+    tour += fabsf(remainderf(a - avant, 6.2831853f));
+    avant = a;
+    TEST_ASSERT_TRUE(hypotf(e.x - joueurVarie.x, e.y - joueurVarie.y) > 12);
+  }
+  TEST_ASSERT_TRUE(evt & EVT_TIR_ENNEMI);
+  TEST_ASSERT_GREATER_THAN(3, (int)tour);  // rad
+}
+
+// Aucun nouveau genre sans cristal, un de plus à chaque cristal, un seul de chaque à la fois
+void test_genres_selon_les_cristaux() {
+  for (int niveau = 0; niveau <= 6; niveau++) {
+    int vus = 0;
+    preparerVarie();
+    for (int g = 0; g < 80; g++) {  // 80 débuts de partie : la première arrivée ; un sur dix continue 20 s
+      varie.commencer(g + 1);
+      varie.varier(niveau);
+      for (int k = 0; k < (g % 10 ? 10 : 1000); k++) {
+        varie.actualiser(DT, monde, decorVarie, laveVide, joueurVarie, 5, 3, 0, true);
+        int nb[NB_GENRES] = {};
+        for (int n = 0; n < MAX_ENNEMIS; n++)
+          if (varie.ennemi(n).actif) {
+            vus |= 1 << (int)varie.ennemi(n).genre;
+            nb[(int)varie.ennemi(n).genre]++;
+          }
+        for (int genre = 1; genre < NB_GENRES; genre++) TEST_ASSERT_LESS_OR_EQUAL(1, nb[genre]);
+      }
+    }
+    const int attendus = niveau < NB_GENRES ? niveau + 1 : NB_GENRES;
+    TEST_ASSERT_EQUAL((1 << attendus) - 1, vus);
+  }
+}
+
+// Gardiens variés : gris sans cristal, un puis deux par lieu, d'un genre déjà rencontré ; les mêmes quand on revient. Sur
+// l'île, un kamikaze (il vient exploser sur le joueur) et un tireur
+void test_gardiens_varies() {
+  static Lieu lieux[NB_CRISTAUX];
+  for (uint32_t g = 1;; g++) {
+    monde.initialiser(g * 7919, false, true);
+    placerBase(monde, base);
+    recherche.commencer(monde, base.dx, base.dy);
+    if (recherche.terminer()) break;
+  }
+  memcpy(lieux, recherche.lieux(), sizeof(lieux));
+  auto varies = [](int* nb) {
+    int vus = 0;
+    *nb = 0;
+    for (int e = 0; e < MAX_ENNEMIS; e++) {
+      const Ennemi& n = partie.combat().ennemi(e);
+      if (!n.actif || !n.gardien || n.genre == Genre::TANK) continue;
+      vus |= 1 << (int)n.genre;
+      ++*nb;
+    }
+    return vus;
+  };
+  int tous = 0, nb = 0;
+  for (int niveau = 0; niveau < NB_CRISTAUX; niveau++) {
+    const uint8_t gagnes = (uint8_t)((1 << niveau) - 1);
+    partie.commencer(monde, 3, lieux, NB_CRISTAUX, gagnes, base);
+    int avant[NB_CRISTAUX] = {};
+    for (int tour = 0; tour < 2; tour++)
+      for (int k = 0; k < NB_CRISTAUX; k++) {
+        if (gagnes >> (int)lieux[k].region & 1) continue;
+        partie.placer(lieux[k].x + 170, lieux[k].y, 0);
+        partie.actualiser(DT, Commande());
+        Commande c;
+        c.volant = 0.2f;
+        for (int n = 0; n < 30; n++) partie.actualiser(DT, c);
+        TEST_ASSERT_EQUAL(k, partie.lieuActif());
+        TEST_ASSERT_EQUAL(gardiensPour(gagnes), partie.combat().nbGardiens());
+        const int vus = varies(&nb);
+        TEST_ASSERT_EQUAL(niveau < 2 ? niveau : 2, nb);
+        TEST_ASSERT_LESS_THAN(1 << (niveau + 1), vus);  // jamais un genre pas encore gagné
+        if (tour) TEST_ASSERT_EQUAL(avant[k], vus);
+        avant[k] = vus;
+        tous |= vus;
+      }
+  }
+  TEST_ASSERT_EQUAL(0x1E, tous);
+
+  static RechercheLieu volcan;
+  volcan.commencer(monde, base.dx, base.dy, TOUTES_LES_REGIONS, DISTANCE_VOLCAN, lieux, NB_CRISTAUX, false);
+  while (!volcan.premier() && volcan.avancer()) {
+  }
+  TEST_ASSERT_NOT_NULL(volcan.premier());
+  const Lieu ile = *volcan.premier();
+  partie.commencer(monde, 3, lieux, NB_CRISTAUX, TOUS_LES_CRISTAUX, base);
+  partie.viserVolcan(ile);
+  TEST_ASSERT_EQUAL(1 << (int)Genre::KAMIKAZE | 1 << (int)Genre::TIREUR, varies(&nb));
+  Point k{};
+  for (int e = 0; e < MAX_ENNEMIS; e++)
+    if (partie.combat().ennemi(e).actif && partie.combat().ennemi(e).genre == Genre::KAMIKAZE)
+      k = {partie.combat().ennemi(e).tank.x, partie.combat().ennemi(e).tank.y};
+  partie.placer(ile.x + (k.x < ile.x ? -14 : 14), ile.y + 46, 0);
+  Commande c;
+  c.volant = 0.2f;
+  bool explose = false;
+  for (int n = 0; n < 600 && !explose && enCours(); n++) {
+    partie.actualiser(DT, c);
+    explose = !(varies(&nb) >> (int)Genre::KAMIKAZE & 1);
+  }
+  TEST_ASSERT_TRUE(explose);
+}
+
+// Le cratère : fermé, place du boss dégagée, tout le reste atteignable sans toucher la lave ; on y perd et on y revient
+void test_cratere() {
+  static uint16_t pixels[COTE_CRATERE * COTE_CRATERE];
+  static Cratere cratere;
+  cratere.commencer(pixels);
+  while (cratere.peindre()) {
+  }
+  TEST_ASSERT_TRUE(cratere.pret());
+  monde.initialiser(7919, false, true);
+  placerBase(monde, base);
+  partie.commencer(monde, 3, nullptr, 0, TOUS_LES_CRISTAUX, base);
+  partie.entrerCratere(cratere);
+  const Lave& lave = partie.lave();
+  // Mêmes cases de lave que la carte, sous tout l'écran ; aucune sous un rocher
+  int brulantes = 0;
+  for (int j = 0; j < CASES_CRATERE; j++)
+    for (int i = 0; i < CASES_CRATERE; i++) {
+      TEST_ASSERT_EQUAL(cratere.lave(i, j), lave.etat(i, j) == Lave::BRULANTE);
+      brulantes += cratere.lave(i, j);
+      if (!cratere.lave(i, j)) continue;
+      const float x = i * 8 + 4, y = j * 8 + 4;
+      TEST_ASSERT_TRUE(hypotf(x - CENTRE_CRATERE, y - CENTRE_CRATERE) > PLACE_BOSS);
+      for (int k = 0; k < Cratere::NB_ROCHERS; k++)
+        TEST_ASSERT_TRUE(hypotf(x - cratere.rocher(k).x, y - cratere.rocher(k).y) > cratere.rocher(k).r + 4);
+    }
+  TEST_ASSERT_GREATER_THAN(100, brulantes);
+  for (float a = 0; a < 6.28f; a += 0.02f) {
+    TEST_ASSERT_TRUE(cratere.dur(CENTRE_CRATERE + 184 * cosf(a), CENTRE_CRATERE + 184 * sinf(a)));  // parois
+    for (float d = 0; d < PLACE_BOSS; d += 5)
+      TEST_ASSERT_TRUE(cratere.libre(CENTRE_CRATERE + d * cosf(a), CENTRE_CRATERE + d * sinf(a), RAYON_TANK));
+  }
+  // Remplissage depuis l'entrée, tous les 4 px, à 2 px au moins de la lave
+  constexpr int M = COTE_CRATERE / 4;
+  static bool libre[M][M], atteint[M][M];
+  static int file[M * M];
+  int nbLibres = 0, fin = 0, n = 0;
+  for (int b = 0; b < M; b++)
+    for (int a = 0; a < M; a++) {
+      const float x = a * 4 + 2, y = b * 4 + 2;
+      const float d = lave.distance(x, y, Lave::BRULANTE, 1);
+      libre[b][a] = cratere.libre(x, y, RAYON_TANK) && (d < 0 || d > 2);
+      atteint[b][a] = false;
+      nbLibres += libre[b][a];
+    }
+  file[fin++] = (int)(ENTREE_CRATERE_Y / 4) * M + (int)(ENTREE_CRATERE_X / 4);
+  TEST_ASSERT_TRUE(libre[file[0] / M][file[0] % M]);
+  atteint[file[0] / M][file[0] % M] = true;
+  for (; n < fin; n++)
+    for (int k = 0; k < 4; k++) {
+      const int a = file[n] % M + (k == 0) - (k == 1), b = file[n] / M + (k == 2) - (k == 3);
+      if (a < 0 || b < 0 || a >= M || b >= M || !libre[b][a] || atteint[b][a]) continue;
+      atteint[b][a] = true;
+      file[fin++] = b * M + a;
+    }
+  TEST_ASSERT_TRUE(atteint[M / 2][M / 2]);
+  printf("  cratere : %d cases de lave, %d %% de la place atteinte\n", brulantes, fin * 100 / nbLibres);
+  TEST_ASSERT_GREATER_THAN(97, fin * 100 / nbLibres);
+  // Un tour complet entre la rivière et les parois, à 4 px au moins de la lave : de part et d'autre de l'entrée, sans la franchir
+  auto dehors = [&](int a, int b) {
+    const float x = a * 4 + 2, y = b * 4 + 2, d = lave.distance(x, y, Lave::BRULANTE, 1);
+    return hypotf(x - CENTRE_CRATERE, y - CENTRE_CRATERE) > 122 && cratere.libre(x, y, RAYON_TANK) && (d < 0 || d >= 4);
+  };
+  memset(atteint, 0, sizeof(atteint));
+  fin = 0;
+  const int rang = (int)(ENTREE_CRATERE_Y / 4);
+  file[fin++] = rang * M + M / 2;
+  atteint[rang][M / 2] = true;
+  for (n = 0; n < fin; n++)
+    for (int k = 0; k < 4; k++) {
+      const int a0 = file[n] % M, a = a0 + (k == 0) - (k == 1), b = file[n] / M + (k == 2) - (k == 3);
+      if (a < 0 || b < 0 || a >= M || b >= M || atteint[b][a] || !dehors(a, b)) continue;
+      if (b > M / 2 && (a0 < M / 2) != (a < M / 2)) continue;  // la ligne de départ
+      atteint[b][a] = true;
+      file[fin++] = b * M + a;
+    }
+  TEST_ASSERT_TRUE(atteint[rang][M / 2 - 1]);
+  // Tout droit : le passage, le centre, sans brûler ni ennemi ; des caisses quand il manque des obus
+  const int pleines = partie.vies();
+  Commande c;
+  c.gaz = 1;
+  bool caisse = false;
+  for (int k = 0; k < 150; k++) {
+    partie.tirer();
+    partie.actualiser(DT, c);
+  }
+  TEST_ASSERT_TRUE(partie.tank().y < ENTREE_CRATERE_Y - 100);
+  TEST_ASSERT_EQUAL(pleines, partie.vies());
+  c.gaz = 0;
+  for (int k = 0; k < 600; k++) {
+    partie.actualiser(DT, c);
+    float x, y;
+    for (int q = 0; q < PLACES_CAISSES; q++) caisse |= partie.combat().caisse(q, x, y);
+    TEST_ASSERT_EQUAL(0, partie.combat().nbEnnemis());
+  }
+  TEST_ASSERT_TRUE(caisse);
+  // Dans la rivière jusqu'à la dernière vie, puis de nouveau à l'entrée, en pleine forme
+  for (int k = 0; k < 3000 && partie.etat() == Etat::COURSE; k++) {
+    partie.placer(CENTRE_CRATERE, CENTRE_CRATERE - 119, 0);
+    partie.actualiser(DT, c);
+  }
+  TEST_ASSERT_TRUE(partie.etat() == Etat::FINI);
+  partie.repartir();
+  TEST_ASSERT_TRUE(partie.auCratere() && partie.etat() == Etat::COURSE);
+  TEST_ASSERT_EQUAL(pleines, partie.vies());
+  TEST_ASSERT_TRUE(partie.tank().x == ENTREE_CRATERE_X && partie.tank().y == ENTREE_CRATERE_Y);
+  partie.commencer(monde, 3, nullptr, 0, 0, base);  // retour au monde
+  TEST_ASSERT_FALSE(partie.auCratere());
+}
+
+// Le boss : il sort, roule vers le joueur sans jamais le recouvrir, écrase des rochers ; quatre zones dans l'ordre, une
+// seule vulnérable à la fois ; sans chenilles, il ne roule plus ; un coffre par zone ; le recommencer le remet à neuf
+void test_boss() {
+  static uint16_t pixels[COTE_CRATERE * COTE_CRATERE];
+  static Cratere cratere;
+  cratere.commencer(pixels);
+  while (cratere.peindre()) {
+  }
+  static uint16_t avant[COTE_CRATERE * COTE_CRATERE];
+  memcpy(avant, pixels, sizeof(avant));
+  partie.commencer(monde, 3, nullptr, 0, TOUS_LES_CRISTAUX, base);
+  partie.entrerCratere(cratere);
+  const Boss& boss = partie.boss();
+  Boss& b = partie.bossModifiable();
+  Commande c;
+  auto passer = [&](float s) {
+    int evt = 0;
+    for (float t = 0; t < s; t += DT) {
+      partie.actualiser(DT, c);
+      evt |= boss.evenements();
+      if (boss.actif() && boss.zone() != ZoneBoss::DETRUIT) TEST_ASSERT_FALSE(boss.contact(partie.tank().x, partie.tank().y, RAYON_TANK));
+    }
+    return evt;
+  };
+  auto point = [&](float a, float v, float& x, float& y) {  // sur la coque : de côté, vers l'avant
+    x = boss.x() + a * cosf(boss.angle()) + v * sinf(boss.angle());
+    y = boss.y() + a * sinf(boss.angle()) - v * cosf(boss.angle());
+  };
+  auto frapper = [&](float a, float v) {
+    float x, y;
+    point(a, v, x, y);
+    return b.toucher(x, y);
+  };
+  TEST_ASSERT_TRUE(frapper(-40, 0) != Impact::TOUCHE);  // pas pendant qu'il sort
+  TEST_ASSERT_TRUE(passer(SORTIE_BOSS_S + 0.5f) & BOSS_SORTI);
+  partie.placer(CENTRE_CRATERE, CENTRE_CRATERE + 95, 0);
+  auto rouler = [&](float s) {  // le boss seul : le joueur ne prend pas de coups
+    for (float t = 0; t < s; t += DT) {
+      b.actualiser(DT, cratere, partie.tank().x, partie.tank().y);
+      TEST_ASSERT_FALSE(boss.contact(partie.tank().x, partie.tank().y, RAYON_TANK));
+    }
+  };
+  rouler(25);  // le joueur ne bouge pas : il arrive contre lui
+  TEST_ASSERT_TRUE(boss.heurte(partie.tank().x, partie.tank().y));
+  // Touché : un cœur, repoussé, protégé un moment ; puis il revient et recommence
+  const int avantCoup = partie.vies();
+  const float loin = hypotf(partie.tank().x - boss.x(), partie.tank().y - boss.y());
+  partie.actualiser(DT, c);
+  TEST_ASSERT_TRUE(partie.heurteParBoss());
+  TEST_ASSERT_EQUAL(avantCoup - 1, partie.vies());
+  passer(0.3f);
+  TEST_ASSERT_TRUE(hypotf(partie.tank().x - boss.x(), partie.tank().y - boss.y()) > loin + 8);
+  passer(INTOUCHABLE_S - 0.4f);
+  TEST_ASSERT_EQUAL(avantCoup - 1, partie.vies());
+  passer(3);
+  TEST_ASSERT_EQUAL(avantCoup - 2, partie.vies());
+  // De tous les côtés : jamais poussé dans la lave
+  for (int k = 0; k < 24; k++) {
+    partie.entrerCratere(cratere);
+    passer(SORTIE_BOSS_S + 0.2f);
+    float x, y;
+    bool pose = false;
+    for (float r = 40; r < 70 && !pose; r += 0.5f) {
+      x = boss.x() + r * cosf(k * 0.2618f);
+      y = boss.y() + r * sinf(k * 0.2618f);
+      pose = partie.libre(x, y);
+    }
+    partie.placer(x, y, 0);
+    const int vies = partie.vies();
+    partie.actualiser(DT, c);
+    TEST_ASSERT_EQUAL(vies - 1, partie.vies());
+    passer(0.3f);
+    TEST_ASSERT_EQUAL(vies - 1, partie.vies());
+    TEST_ASSERT_FALSE(partie.lave().brule(partie.tank().x, partie.tank().y));
+  }
+  for (int k = 0; k < 8; k++) {  // autour du cratère : il suit, dans son cercle
+    partie.placer(CENTRE_CRATERE + 158 * cosf(k * 0.785f), CENTRE_CRATERE + 158 * sinf(k * 0.785f), 0);
+    if (!partie.libre(partie.tank().x, partie.tank().y)) continue;
+    rouler(8);
+    TEST_ASSERT_TRUE(hypotf(boss.x() - CENTRE_CRATERE, boss.y() - CENTRE_CRATERE) <= BOSS_LOIN + 0.1f);
+  }
+  int ecrases = 0;
+  for (int k = 0; k < Cratere::NB_ROCHERS; k++) ecrases += !cratere.rocher(k).debout;
+  TEST_ASSERT_GREATER_THAN(0, ecrases);
+  // Au bord, il reste de la place pour le tank entre lui et la paroi
+  TEST_ASSERT_TRUE(BOSS_LOIN + hypotf(BOSS_DEMI_L, BOSS_DEMI_V) + 2 * RAYON_TANK < RAYON_CRATERE - 8);
+  // Un vrai obus du joueur, de côté, sur une chenille ; puis une mine
+  float x, y;
+  partie.placer(ENTREE_CRATERE_X, ENTREE_CRATERE_Y, 0);
+  b.commencer();
+  passer(SORTIE_BOSS_S + 0.2f);
+  while (partie.etat() != Etat::COURSE) partie.repartir();
+  point(-60, 0, x, y);
+  partie.placer(x, y, boss.angle() + 1.5707963f);
+  TEST_ASSERT_TRUE(partie.tirer());
+  for (int k = 0; k < 20; k++) partie.actualiser(DT, c);
+  TEST_ASSERT_EQUAL(VIES_BOSS[0] - 1, boss.vies(0));
+  // Dans l'ordre, le tank hors de portée
+  partie.placer(ENTREE_CRATERE_X, ENTREE_CRATERE_Y, 0);
+  TEST_ASSERT_TRUE(frapper(0, -2) == Impact::RICOCHET);
+  TEST_ASSERT_TRUE(frapper(27, 12) == Impact::RICOCHET);
+  const float places[Boss::NB_PARTIES][2] = {{-40, 0}, {40, 0}, {-27, 12}, {27, 12}, {0, -2}, {0, -2}};
+  int coups = 1;
+  for (int k = 0; k < Boss::NB_PARTIES; k++) {
+    const ZoneBoss zone = boss.zone();
+    while (boss.vies(k) > 0) {
+      const Impact i = frapper(places[k][0], places[k][1]);
+      TEST_ASSERT_TRUE(i == Impact::TOUCHE);
+      coups++;
+    }
+    if (boss.zone() == zone) continue;
+    TEST_ASSERT_TRUE(frapper(0, -2) != Impact::TOUCHE);  // un répit
+    TEST_ASSERT_TRUE(passer(REPIT_BOSS_S + 0.1f) & BOSS_ZONE);
+    const int n = (int)zone;
+    if (n < Partie::COFFRE_BOUCLIER) {
+      const auto& coffre = partie.coffreBoss(n);
+      TEST_ASSERT_TRUE(coffre.pose && !coffre.pris && !partie.lave().brule(coffre.x, coffre.y));
+    }
+  }
+  TEST_ASSERT_EQUAL(2 * VIES_BOSS[0] + 2 * VIES_BOSS[1] + VIES_BOSS[2] + VIES_BOSS[3], coups);
+  const int avantChute = partie.vies();
+  partie.encaisser();
+  TEST_ASSERT_EQUAL(avantChute, partie.vies());  // il explose : c'est gagné, plus de dégâts
+  TEST_ASSERT_TRUE(passer(CHUTE_BOSS_S) & BOSS_VAINCU);
+  TEST_ASSERT_FALSE(boss.actif());
+  // Les coffres : bouclier et munitions
+  partie.encaisser();
+  const int vies = partie.vies();
+  partie.tirer();
+  partie.placer(partie.coffreBoss(0).x, partie.coffreBoss(0).y, 0);
+  partie.actualiser(DT, c);
+  TEST_ASSERT_EQUAL(1, partie.coffrePris());
+  TEST_ASSERT_TRUE(partie.bouclier() && partie.vies() == vies + 1 && !partie.combat().manque());
+  // Sans chenilles il tourne sur place ; explosion : trois coups ; le cœur se referme
+  partie.entrerCratere(cratere);
+  TEST_ASSERT_EQUAL_MEMORY(avant, pixels, sizeof(avant));  // les rochers sont revenus, le sol est comme neuf
+  passer(SORTIE_BOSS_S + 0.2f);
+  point(-50, 0, x, y);
+  TEST_ASSERT_TRUE(b.exploser(x, y, RAYON_MEGA));
+  TEST_ASSERT_EQUAL(VIES_BOSS[0] - COUPS_EXPLOSION, boss.vies(0));
+  while (boss.zone() == ZoneBoss::CHENILLES) b.exploser(boss.x(), boss.y(), 1e9f);
+  const float bx = boss.x(), by = boss.y(), angle = boss.angle();
+  partie.placer(CENTRE_CRATERE, CENTRE_CRATERE - 150, 0);
+  passer(5);
+  TEST_ASSERT_TRUE(boss.x() == bx && boss.y() == by && boss.angle() != angle);
+  for (int k = 0; k < 40 && boss.zone() != ZoneBoss::COEUR; k++) {
+    b.exploser(boss.x(), boss.y(), 1e9f);
+    passer(1.1f);
+  }
+  int ouvert = 0, ferme = 0;
+  for (int k = 0; k < 700; k++) {
+    partie.actualiser(DT, c);
+    boss.coeurOuvert() ? ouvert++ : ferme++;
+    if (!boss.coeurOuvert()) TEST_ASSERT_TRUE(frapper(0, -2) == Impact::RICOCHET);
+  }
+  TEST_ASSERT_TRUE(ouvert > ferme && ferme > 150);
+}
+
+// Un coffre au bouclier de temps en temps, un seul à la fois, seulement pendant les chenilles et sans bouclier
+void test_coffre_bouclier() {
+  static uint16_t pixels[COTE_CRATERE * COTE_CRATERE];
+  static Cratere cratere;
+  cratere.commencer(pixels);
+  while (cratere.peindre()) {
+  }
+  partie.commencer(monde, 3, nullptr, 0, TOUS_LES_CRISTAUX, base);
+  partie.entrerCratere(cratere);
+  const auto& coffre = partie.coffreBoss(Partie::COFFRE_BOUCLIER);
+  Commande c;
+  auto jouer = [&](float s) {
+    for (float t = 0; t < s; t += DT) partie.actualiser(DT, c);
+  };
+  jouer(PREMIER_BOUCLIER_S - 0.5f);
+  TEST_ASSERT_FALSE(coffre.pose);
+  jouer(1);
+  TEST_ASSERT_TRUE(coffre.pose && !coffre.pris);
+  TEST_ASSERT_TRUE(partie.libre(coffre.x, coffre.y) && !partie.lave().brule(coffre.x, coffre.y));
+  TEST_ASSERT_TRUE(hypotf(coffre.x - partie.tank().x, coffre.y - partie.tank().y) > 40);
+  const float x = partie.tank().x, y = partie.tank().y;
+  const int vies = partie.vies();
+  partie.placer(coffre.x, coffre.y, 0);
+  partie.actualiser(DT, c);
+  TEST_ASSERT_EQUAL(Partie::COFFRE_BOUCLIER + 1, partie.coffrePris());
+  TEST_ASSERT_TRUE(partie.bouclier() && partie.vies() <= vies);
+  partie.placer(x, y, 0);
+  partie.encaisser();  // le bouclier est perdu : un autre plus tard
+  TEST_ASSERT_FALSE(partie.bouclier());
+  int attente = 0;
+  while (coffre.pris && attente < 2000 && partie.etat() == Etat::COURSE) {
+    for (int k = 0; k < 40 && attente % 100 == 0; k++) {  // reste dans son dos, loin de la lave
+      const float a = partie.boss().angle() + 1.5707963f + (k % 2 ? k : -k) * 0.04f;
+      const float px = CENTRE_CRATERE + 145 * cosf(a), py = CENTRE_CRATERE + 145 * sinf(a);
+      if (!partie.libre(px, py) || partie.lave().distance(px, py, Lave::BRULANTE, 1) >= 0) continue;
+      partie.placer(px, py, 0);
+      break;
+    }
+    partie.actualiser(DT, c);
+    attente++;
+  }
+  TEST_ASSERT_TRUE(coffre.pose && !coffre.pris);
+  TEST_ASSERT_TRUE(attente * DT > ENTRE_BOUCLIERS_S - 1);
+  // Les chenilles détruites : plus de nouveau
+  partie.entrerCratere(cratere);
+  jouer(SORTIE_BOSS_S + 0.2f);
+  while (partie.boss().zone() == ZoneBoss::CHENILLES) partie.bossModifiable().exploser(partie.boss().x(), partie.boss().y(), 1e9f);
+  jouer(PREMIER_BOUCLIER_S + 2);
+  TEST_ASSERT_FALSE(coffre.pose);
+}
+
+// Les attaques du boss, une par zone : éventail devant lui, tirs visés annoncés, couronne et boules de feu, lave qui monte
+void test_attaques_du_boss() {
+  static uint16_t pixels[COTE_CRATERE * COTE_CRATERE];
+  static Cratere cratere;
+  cratere.commencer(pixels);
+  while (cratere.peindre()) {
+  }
+  partie.commencer(monde, 3, nullptr, 0, TOUS_LES_CRISTAUX, base);
+  partie.entrerCratere(cratere);
+  static Boss b;
+  float xj = CENTRE_CRATERE, yj = CENTRE_CRATERE + 100;
+  b.commencer();
+  int salves = 0;
+  auto avancer = [&](float s, int obus) {  // chaque salve : obus tirs à la fois
+    salves = 0;
+    for (float t = 0; t < s; t += DT) {
+      b.actualiser(DT, cratere, xj, yj);
+      if (!b.nbTirs()) continue;
+      salves++;
+      TEST_ASSERT_EQUAL(obus, b.nbTirs());
+    }
+  };
+  avancer(SORTIE_BOSS_S, 0);
+  TEST_ASSERT_EQUAL(0, salves);
+  avancer(12, 3);
+  TEST_ASSERT_TRUE(salves == 2 || salves == 3);
+  xj = b.x();  // dans son dos : il se retourne avant de tirer
+  yj = b.y() - 70;
+  avancer(2, 3);
+  TEST_ASSERT_EQUAL(0, salves);
+  // Canons : le trait suit le joueur, se fige, puis l'obus part exactement là ; l'un puis l'autre
+  xj = CENTRE_CRATERE + 20;
+  yj = CENTRE_CRATERE + 120;
+  avancer(8, 3);
+  while (b.zone() == ZoneBoss::CHENILLES) b.exploser(b.x(), b.y(), 1e9f);
+  float x, y, angle, portee, dernierAngle = 0, xAvant = 0, yAvant = 0;
+  bool figee, vuSuivre = false, vuFige = false;
+  salves = 0;
+  for (float t = 0; t < 12; t += DT) {
+    xj += 10 * DT;
+    b.actualiser(DT, cratere, xj, yj);
+    if (b.nbTirs()) {
+      TEST_ASSERT_EQUAL(1, b.nbTirs());
+      TEST_ASSERT_TRUE(vuSuivre && vuFige);
+      TEST_ASSERT_FLOAT_WITHIN(0.001f, dernierAngle, b.tir(0).angle);
+      if (salves++) TEST_ASSERT_TRUE(hypotf(b.tir(0).x - xAvant, b.tir(0).y - yAvant) > 25);  // l'autre canon
+      xAvant = b.tir(0).x;
+      yAvant = b.tir(0).y;
+      vuSuivre = vuFige = false;
+    }
+    if (!b.visee(x, y, angle, portee, figee)) continue;
+    if (figee && vuFige) TEST_ASSERT_EQUAL_FLOAT(dernierAngle, angle);
+    (figee ? vuFige : vuSuivre) = true;
+    dernierAngle = angle;
+  }
+  TEST_ASSERT_TRUE(salves >= 4 && salves <= 6);
+  while (b.zone() == ZoneBoss::CANONS) b.exploser(b.x(), b.y(), 1e9f);
+  TEST_ASSERT_FALSE(b.visee(x, y, angle, portee, figee));
+  avancer(12, OBUS_COURONNE);
+  TEST_ASSERT_TRUE(salves >= 3 && b.bouleDeFeu());
+  while (b.zone() == ZoneBoss::TOURELLE) b.exploser(b.x(), b.y(), 1e9f);
+  avancer(REPIT_BOSS_S / 2, 0);
+  TEST_ASSERT_TRUE(b.rayonLave() == LAVE_BORD && !b.bouleDeFeu());
+  avancer(30, 0);
+  TEST_ASSERT_EQUAL_FLOAT(LAVE_FIN, b.rayonLave());
+  // Dans une vraie partie : boules de feu, puis lave annoncée avant de brûler, jamais sur les parois ni au centre
+  Boss& vrai = partie.bossModifiable();
+  Commande c;
+  auto jouer = [&](float s) {
+    for (float t = 0; t < s; t += DT) partie.actualiser(DT, c);
+  };
+  jouer(SORTIE_BOSS_S + 0.2f);
+  auto finir = [&](ZoneBoss z) {
+    while (vrai.zone() == z) vrai.exploser(vrai.x(), vrai.y(), 1e9f);
+    jouer(REPIT_BOSS_S + 0.1f);
+  };
+  finir(ZoneBoss::CHENILLES);
+  finir(ZoneBoss::CANONS);
+  int boules = 0;
+  for (int k = 0; k < 150; k++) {
+    partie.actualiser(DT, c);
+    partie.lave().jetsAnnonces([&](float, float, float) { boules++; });
+  }
+  TEST_ASSERT_GREATER_THAN(20, boules);
+  finir(ZoneBoss::TOURELLE);
+  partie.placer(CENTRE_CRATERE, vrai.y() > CENTRE_CRATERE ? CENTRE_CRATERE - 70 : CENTRE_CRATERE + 70, 0);
+  static uint8_t avant[CASES_CRATERE][CASES_CRATERE];
+  memset(avant, 0, sizeof(avant));
+  const int brulait = partie.lave().nbBrulantes();
+  for (float t = 0; t < 22; t += DT) {
+    partie.actualiser(DT, c);
+    for (int j = 0; j < CASES_CRATERE; j++)
+      for (int i = 0; i < CASES_CRATERE; i++) {
+        const uint8_t e = partie.lave().etat(i, j);
+        if (t > 0 && e == Lave::BRULANTE) TEST_ASSERT_NOT_EQUAL(Lave::RIEN, avant[j][i]);
+        avant[j][i] = e;
+      }
+  }
+  TEST_ASSERT_GREATER_THAN(brulait + 300, partie.lave().nbBrulantes());
+  int libres = 0;
+  for (int j = 0; j < CASES_CRATERE; j++)
+    for (int i = 0; i < CASES_CRATERE; i++) {
+      const float cx = i * 8 + 4, cy = j * 8 + 4, d = hypotf(cx - CENTRE_CRATERE, cy - CENTRE_CRATERE);
+      const bool brule = avant[j][i] == Lave::BRULANTE;
+      if (d < 90) TEST_ASSERT_FALSE(brule);
+      if (d > LAVE_FIN && !cratere.dur(cx, cy)) TEST_ASSERT_TRUE(brule);
+      if (brule && !cratere.lave(i, j)) TEST_ASSERT_FALSE(cratere.dur(cx, cy));
+      libres += d < 95 && partie.libre(cx, cy);
+    }
+  printf("  lave montee : %d cases libres au centre, a cote du boss\n", libres);
+  TEST_ASSERT_GREATER_THAN(150, libres);
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_lieu_du_cristal);
@@ -1981,6 +2730,7 @@ int main() {
   RUN_TEST(test_ponts_larges);
   RUN_TEST(test_murs);
   RUN_TEST(test_gardiens);
+  RUN_TEST(test_gardiens_varies);
   RUN_TEST(test_six_cristaux);
   RUN_TEST(test_aventure_complete);
   RUN_TEST(test_changement_de_lieu);
@@ -2026,7 +2776,19 @@ int main() {
   RUN_TEST(test_cactus_ecrase_tuiles);
   RUN_TEST(test_noircir_pixel);
   RUN_TEST(test_caisse_seulement_si_manque);
+  RUN_TEST(test_couleurs_de_jour);
   RUN_TEST(test_volcan);
+  RUN_TEST(test_cratere);
+  RUN_TEST(test_boss);
+  RUN_TEST(test_attaques_du_boss);
+  RUN_TEST(test_coffre_bouclier);
   RUN_TEST(test_chef);
+  RUN_TEST(test_blinde);
+  RUN_TEST(test_champ_de_force);
+  RUN_TEST(test_gros_tank);
+  RUN_TEST(test_kamikaze);
+  RUN_TEST(test_tireur);
+  RUN_TEST(test_eclaireur);
+  RUN_TEST(test_genres_selon_les_cristaux);
   return UNITY_END();
 }

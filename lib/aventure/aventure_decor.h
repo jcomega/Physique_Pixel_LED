@@ -4,12 +4,16 @@
 // 5 x 5 cases autour du joueur, complétées d'une case au plus par image.
 #include <cmath>
 
+#include "aventure_cratere.h"
 #include "aventure_lave.h"
+#include "aventure_montagne.h"
 #include "aventure_parcours.h"
 
 namespace aventure {
 
 constexpr float RAYON_TANK = 4.5f;  // px : la collision d'un tank est un disque
+
+class Boss;
 
 class Decor {
  public:
@@ -31,6 +35,27 @@ class Decor {
     fort_ = p && p->forteresse ? p : nullptr;
     pontLeve_ = pontLeve;
   }
+  // Montagne du volcan, seuil de sa grotte en (x, y), gardée par commencer() ; ouverte : un tank entre dans la grotte
+  void montagne(float x, float y, bool ouverte) {
+    montagne_ = true;
+    xMont_ = x;
+    yMont_ = y;
+    grotte_ = ouverte;
+  }
+  void sansMontagne() { montagne_ = false; }
+  // Le cratère du boss, à garder valable, gardé par commencer() (nullptr : le monde) : il remplace tout le reste
+  void cratere(const Cratere* c, const Boss* boss = nullptr) {  // et son boss, qui arrête les tanks
+    cratere_ = c;
+    boss_ = boss;
+  }
+  bool surIle(float x, float y) const { return montagne_ && solIle(x - xMont_, y - yMont_) != SolIle::DEHORS; }
+  pixelroad::Sol sol(float x, float y) const {  // celui du monde, ou de l'île qui le cache
+    if (cratere_) return pixelroad::Sol::TERRE;
+    const SolIle s = montagne_ ? solIle(x - xMont_, y - yMont_) : SolIle::DEHORS;
+    return s == SolIle::DEHORS ? monde_->sol(x, y) : s == SolIle::EAU ? pixelroad::Sol::EAU : s == SolIle::PONT ? pixelroad::Sol::PONT : pixelroad::Sol::TERRE;
+  }
+  // Le décor du monde n'existe pas dans une forteresse, sur l'île ni dans le cratère
+  bool cache(float x, float y) const { return cratere_ || (fort_ && fort_->enceinteEn(x, y)) || surIle(x, y); }
   bool surDalles(float x, float y) const { return fort_ && fort_->enceinteEn(x, y); }
   // Barrière du poste de contrôle proche (aventure_postes.h), une au plus : arrête les tanks et les obus
   void barriere(float x, float y, float demiL, float demiH) {
@@ -87,7 +112,7 @@ class Decor {
         if (!c) continue;
         for (int k = 0; k < c->nb; k++) {
           const pixelroad::Objet& o = c->objets[k];
-          if (fort_ && fort_->enceinteEn(o.x, o.y)) continue;
+          if (cache(o.x, o.y)) continue;
           if ((o.type != pixelroad::TypeObjet::BUISSON && !ecrasable(o.type)) || estEcrase(o.x, o.y)) continue;
           const float dx = x - o.x, dy = y - o.y, r = RAYON_TANK + o.demiL;
           if (dx * dx + dy * dy >= r * r) continue;
@@ -122,6 +147,8 @@ class Decor {
   int nbEcrases_ = 0, prochainEcrase_ = 0;
   float xBar_ = 0, yBar_ = 0, lBar_ = 0, hBar_ = 0;  // lBar_ = 0 : pas de barrière
   const Parcours* fort_ = nullptr;
+  const Cratere* cratere_ = nullptr;
+  const Boss* boss_ = nullptr;
   float ruinesX_[MAX_RUINES] = {}, ruinesY_[MAX_RUINES] = {}, abimeesX_[MAX_ABIMEES] = {}, abimeesY_[MAX_ABIMEES] = {};
   uint8_t tirs_[MAX_ABIMEES] = {};
   int nbRuines_ = 0, prochaineRuine_ = 0, nbAbimees_ = 0, prochaineAbimee_ = 0;
@@ -130,6 +157,8 @@ class Decor {
   float xBat_[MAX_BATIMENTS] = {}, yBat_[MAX_BATIMENTS] = {}, lBat_ = 0, hBat_ = 0;
   int nbBat_ = 0;
   bool pontLeve_ = false;
+  bool montagne_ = false, grotte_ = false;
+  float xMont_ = 0, yMont_ = 0;
   float xMur_ = 0, yMur_ = 0, lMur_ = 0, hMur_ = 0;  // lMur_ = 0 : pas de bâtiment
 };
 

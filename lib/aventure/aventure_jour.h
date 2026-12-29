@@ -13,13 +13,14 @@ float partDeNuit(float t);  // t : s depuis le début ; 0 = plein jour, 1 = plei
 
 class Obscurite {
  public:
+  Obscurite() { regler(0); }  // tables prêtes dès le premier jour
   void regler(float nuit);  // 0 à 1 ; tables recalculées seulement si elle change (64 niveaux)
   bool jour() const { return niveau_ == 0; }
   uint16_t vu(uint16_t c) const { return rouge_[c >> 11] | vert_[(c >> 5) & 63] | bleu_[c & 31]; }
   void appliquer(uint16_t* pixels, int n) const;
 
  private:
-  int niveau_ = 0;
+  int niveau_ = -1;
   uint16_t rouge_[32], vert_[64], bleu_[32];
 };
 

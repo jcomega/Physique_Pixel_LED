@@ -1,11 +1,9 @@
 #pragma once
 // AVENTURE : le parcours autour d'un cristal (C++ pur, sans allocation, testé en native).
-// Zone de 200 px et un peu plus : deux murs de lave autour du cristal, ronds ou carrés, avec une ouverture chacun,
-// presque à l'opposé l'une de l'autre, et une cloison qui ferme un des deux côtés du couloir : il faut faire le tour.
-// Les murs suivent la grille de la lave (cases de 8 px, aventure_lave.h) et recouvrent les routes.
-// Plusieurs formes sont essayées ; seule une forme dont on peut atteindre le cristal est gardée (eau et décor compris).
+// Au volcan : son île (aventure_montagne.h), sans mur de lave ; le « cristal » est le seuil de la grotte. Gardée seulement
+// si on peut l'atteindre par le pont.
 // Même monde, même lieu = même parcours.
-// Les cristaux ont maintenant une forteresse (aventure_forteresse.h) à la place des deux murs, gardés pour le volcan.
+// Les cristaux ont une forteresse (aventure_forteresse.h), dans une zone de 200 px et un peu plus.
 #include "monde.h"
 
 namespace aventure {
@@ -83,7 +81,7 @@ struct Atelier {
 };
 
 // Autour du cristal en (x, y). Quelques centaines de ms sur l'ESP32. false : aucune forme ne convient ici
-// forteresse = false : les deux murs de lave (volcan)
+// forteresse = false : le volcan
 bool preparerParcours(const pixelroad::Monde& monde, float x, float y, Parcours& parcours, Atelier& atelier,
                       bool forteresse = true);
 

@@ -49,39 +49,6 @@ void dessinerLave(uint16_t* image, int L, int H, int32_t ox, int32_t oy, const L
     }
 }
 
-void dessinerVolcan(uint16_t* image, int L, int H, int cx, int cy, float temps, bool eteint) {
-  constexpr int R = 19, CRATERE = 7;
-  if (cx < -R - 4 || cy < -R - 4 || cx > L + R + 4 || cy > H + R + 40) return;
-  const float bat = 0.5f + 0.5f * sinf(temps * 4);
-  for (int y = cy - R - 2; y <= cy + R + 2; y++)
-    for (int x = cx - R - 2; x <= cx + R + 2; x++) {
-      if (x < 0 || y < 0 || x >= L || y >= H) continue;
-      const int dx = x - cx, dy = y - cy;
-      const float d = sqrtf((float)(dx * dx + dy * dy));
-      const int grain = ((dx * 7 + dy * 13) ^ (dx * dy)) & 7;  // bord déchiqueté, roches
-      if (d > R + (grain & 3) - 1) continue;
-      uint16_t c;
-      if (d < CRATERE - 2) c = eteint ? rgb565(70, 70, 76) : rgb565(255, 140 + (int)(90 * bat), 30);
-      else if (d < CRATERE) c = eteint ? rgb565(96, 96, 100) : rgb565(220, 60, 20);
-      else if (d < CRATERE + 2) c = rgb565(150, 120, 110);  // lèvre du cratère
-      else {  // pentes : plus claires en haut à gauche, coulées depuis le cratère
-        const int lumiere = dx + dy < 0 ? 22 : 0;
-        c = rgb565(62 + lumiere + grain * 3, 46 + lumiere + grain * 2, 42 + lumiere + grain * 2);
-        if (!eteint && (abs(dx - 2 * dy) < 2 || abs(2 * dx + dy) < 2) && d < R - 4) c = rgb565(230, 80 + grain * 8, 20);
-      }
-      image[y * L + x] = c;
-    }
-  if (eteint) return;
-  for (int k = 0; k < 4; k++) {  // fumée qui monte, de plus en plus claire et large
-    const float t = fmodf(temps * 0.35f + k * 0.25f, 1);
-    const int fx = cx + (int)(8 * t + 2 * sinf(temps * 2 + k)), fy = cy - 4 - (int)(30 * t), r = 2 + (int)(4 * t);
-    for (int y = fy - r; y <= fy + r; y++)
-      for (int x = fx - r; x <= fx + r; x++)
-        if (x >= 0 && y >= 0 && x < L && y < H && (x - fx) * (x - fx) + (y - fy) * (y - fy) <= r * r && ((x + y) & 1))
-          image[y * L + x] = rgb565(80 + (int)(90 * t), 76 + (int)(90 * t), 80 + (int)(90 * t));
-  }
-}
-
 void dessinerTank(uint16_t* image, int L, int H, float cx, float cy, float angle, float distance, const uint8_t* couleur,
                   float echelle) {
   constexpr float DL = 6, DW = 4.5f, CONTOUR = 0.7f, OMBRE = 1.6f;  // 12 x 9 px (à l'échelle 1)

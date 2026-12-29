@@ -198,6 +198,7 @@ reprennent après.
 | `arbre.wav` | 1,1 s | AVENTURE, LAVE RUSH, Arène Combat : un arbre tombe sous un tank |
 | `boule_feu.wav`, `chef_detruit.wav` | 1,6 s, 2,0 s | AVENTURE, au volcan : boule de feu qui tombe, tank chef détruit (voix 2) |
 | `monde_sauve.wav` | 3,6 s | AVENTURE : victoire au volcan |
+| `boss_arrivee`, `boss_eventail`, `boss_visee`, `boss_canon`, `boss_couronne`, `boss_lave`, `boss_choc` (.wav) | 0,6 à 3 s | AVENTURE, boss final (voix 2), choisis à l'écoute le 2026-12-29 |
 
 AVENTURE reprend aussi les sons de LAVE RUSH (lave, moteur, armes, caisses) et la sirène de Pixel Road.
 
@@ -1127,7 +1128,96 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
     - **Essai du 2026-12-26, demandé et codé :** les pièces restent d'une partie à l'autre (NVS « aventure », clé
       pieces, écrite en quittant la boutique, à la défaite, au cristal et en quittant le jeu ; pas en ESSAI VOLCAN) ;
       un obus du joueur qui traverse un arbre le couche (arbres abattus validés sur la table).
-    - **À faire** (noté le 2026-12-26) : augmenter la chance de tomber sur des gros coffres.
+    - **Coffres et argent** (décidé le 2026-12-28, après les essais) : assez de coffres, fréquence inchangée ; l'argent venait
+      trop vite : 5 pièces par coffre au lieu de 8, prix inchangés. À essayer sur la table.
+      Prix doublés (demandé le même jour, 205 pièces en caisse à 5 cristaux) : cœur 10, munitions 6, méga-obus 16, bouclier 16, mystère 8.
+    - **Ennemis variés** (demandés le 2026-12-28, codés et testés en native, à essayer sur la table) : dans tous les biomes,
+      un genre de plus à chaque cristal gagné (aucun avant le premier), un seul de chaque à la fois, environ 6 arrivées
+      sur 10 ; nom affiché la première fois qu'on le voit. Le tank violet reste partout ; embuscades, gardiens et postes
+      ne changent pas.
+      - 1 cristal, **éclaireur** (petit, jaune) : 1 obus, rapide, tourne autour du joueur et tire peu.
+      - 2 cristaux, **blindé** (gros, gris foncé, plaque bleu clair à l'avant) : lent ; les obus ricochent sur l'avant
+        (50° de chaque côté) ; 2 obus de côté ou de dos ; mine ou méga-obus : d'un coup ; 2 pièces.
+        Une fois sur deux avec un **champ de force** (idée d'un joueur, 2026-12-28) : une bulle bleue absorbe deux obus de n'importe
+        quel côté avant d'éclater ; mine ou méga-obus : elle éclate, le blindé reste. À essayer.
+      - 3 cristaux, **kamikaze** (rouge clignotant) : 1 obus, fonce et explose à 16 px : une vie, et les ennemis proches.
+      - 4 cristaux, **tireur** (vert foncé) : 2 obus, reste loin ; un trait rouge suit le joueur 0,7 s, se fige 0,4 s,
+        puis l'obus part, deux fois plus vite que les autres.
+      - 5 cristaux, **gros tank** (demandé le 2026-12-28) : le chef du volcan sur les routes, rose violacé, trois obus en
+        éventail ; 4 obus au lieu de 8, mine ou méga-obus : 3 vies. Pas parmi les gardiens. À essayer.
+    - **Le boss final** (demandé le 2026-12-28 : un joueur trouve la fin trop facile ; plan proposé, à valider avant de coder) :
+      - **Décidé par l'utilisateur** : une montagne avec une grotte, gardée par le chef actuel ; lui battu, le joueur entre et
+        arrive sur une carte à part, immense cratère de désert, de lave et de rochers, avec pour seul ennemi un boss géant
+        à plusieurs zones à détruire.
+      - **La montagne** (remplace le petit volcan, même endroit) : vue de face, 117 x 76 px, arrête tanks et obus ; grotte en
+        bas, fermée par une grille tant que le chef vit. Trop large pour le mur de lave intérieur (38 px) : il
+        disparaît, le mur extérieur (88 px), les 6 gardiens, les boules de feu et le chef (8 vies) restent.
+        Dessin validé le 2026-12-28. **Jamais d'eau sous la montagne ni devant la grotte** (demandé) : avec le choix de lieu
+        actuel, il y en aurait dans 109 mondes sur 170 ; en écartant ces lieux (ni eau ni pont dans 120 x 136 px), une
+        place existe dans les 170 mondes, à 934 px de la base en médiane au lieu de 881 (1382 au plus au lieu de 1158).
+        **Étape 1 codée le 2026-12-28, à essayer sur la table** (aventure_montagne.h) : montagne de 66 px de haut au lieu de 76,
+        pour voir le cratère depuis la grotte ; ni eau, ni lac gelé, ni pont, ni maison autour, pas de rocher devant
+        la grotte ; mur de lave ouvert derrière la montagne, d'un côté ou de l'autre : on la contourne. Mesuré sur 170 mondes : toujours une place,
+        à 1007 px de la base en médiane, 1563 au plus. Le chef détruit,
+        la grille s'ouvre (« GROTTE OUVERTE ! ») ; en attendant le cratère, y entrer termine le jeu comme avant.
+        **Île codée le 2026-12-28, à essayer sur la table** (demandée : pas de bug de collision, une seule entrée) : la montagne
+        est sur une île de cendre, de l'eau tout autour et derrière, un seul pont en bois face à la grotte. Elle remplace le mur
+        de lave et cache tout ce que le monde a dessous. 6 gardiens : deux devant le pont, quatre sur l'île ; les boules
+        de feu ne tombent pas dans l'eau. Mesuré sur 170 mondes : toujours une place, à 890 px du château (médiane, 1270 au plus).
+        La rive clairsemée fait le dégradé avec le biome (demandé le 2026-12-28) ; les routes s'arrêtent au bord de l'eau.
+        **Gardiens variés codés le 2026-12-28, à essayer** (demandés) : un gardien varié par château au 1er cristal gagné, puis
+        deux : le dernier genre débloqué et un autre selon le château ; le nombre de gardiens ne change pas. Sur l'île : un tireur
+        et un kamikaze.
+        Couleurs fausses de la montagne vues sur la table le 2026-12-28, corrigé : tables d'Obscurite vides avant la première nuit.
+        Fluidité relevée ce jour-là (avant l'île) : 28 à 41 images/s près du volcan, 28 à 39 ailleurs.
+      - **L'arrivée** : l'écran s'assombrit, vies et munitions pleines, l'entrée s'effondre, le boss sort du fond du cratère.
+      - **Le cratère** : 384 x 384 px (3 x 3 écrans), fermé par des parois ; rivières de lave avec passages, rochers qui
+        arrêtent les obus des deux camps ; le boss les écrase en roulant.
+      - **Caisses et coffres qui apparaissent** (coffres demandés le 2026-12-28, détails proposés) : une caisse de munitions
+        toutes les 12 s environ s'il en manque, 2 au plus, à l'écart du boss et de la lave, qui clignote avant de disparaître.
+        Un coffre à chaque zone détruite (3 en tout) : un cœur et les munitions pleines, plus un bouclier (1er), un
+        méga-obus (2e), les deux (3e). Pas de pièces : perdre et recommencer en ferait gagner sans fin.
+      - **Le boss** : forteresse roulante de 92 x 84 px. Quatre zones dans l'ordre ; seule celle qui clignote est
+        vulnérable, ailleurs les obus ricochent. Mine ou méga-obus : 3 coups, sur la zone vulnérable seulement.
+        Barre de vie en quatre couleurs. Environ 42 obus en tout, 2 à 3 min visées.
+
+        | Zone | Vies | Ses attaques | Une fois détruite |
+        |---|---|---|---|
+        | 1. Les deux chenilles | 5 chacune | roule vers le joueur (contact = 1 vie), 3 obus en éventail | il ne roule plus, il tourne |
+        | 2. Les deux canons latéraux | 5 chacun | tirs visés, un canon puis l'autre, trait rouge avant | plus de tirs visés |
+        | 3. La tourelle | 10 | couronne de 8 obus avec des trous où passer, boules de feu | elle saute, le cœur apparaît |
+        | 4. Le cœur | 12 | s'ouvre 4 s, se ferme 3 s ; la lave monte des bords, annoncée | grande explosion, « MONDE SAUVE ! » |
+
+      - **Défaite** : retour à l'entrée du cratère, boss entier, sans refaire le chef. En quittant le jeu, on garde les six
+        cristaux et on repart de la base (la sauvegarde ne change pas).
+      - **ESSAI BOSS** sur l'accueil, comme ESSAI VOLCAN : tout de suite dans le cratère, rien n'est écrit.
+      - **Étape 2 codée le 2026-12-28, à essayer** (aventure_cratere.h) : le cratère, la descente (écran qui s'assombrit), les deux
+        essais. Rivière de lave en anneau à trois passages, 15 rochers, centre libre de 70 px ; caisses comme dans le monde.
+        ESSAI VOLCAN y mène par la grotte, ESSAI BOSS tout de suite ; une vraie partie se termine encore à la grotte, tant que
+        le boss n'est pas fait. On en sort par le menu.
+      - **Étape 3 codée le 2026-12-28, à essayer** (aventure_boss.h) : le boss sort du fond en 3 s (invulnérable), roule vers le
+        joueur (20 px/s, 11 avec une seule chenille), à 75 px du centre au plus (104 au premier essai : trop près du bord), passe sur la lave, écrase les rochers (revenus si on recommence), puis
+        tourne sur place sans chenilles. S'il touche le tank : un cœur (ou le bouclier), le tank est repoussé, puis protégé
+        2,5 s (demandé après l'essai). 1 s de répit entre deux
+        zones, un coffre à chacune ; on peut faire le tour du cratère sans toucher la lave (demandé au premier essai) ; barre de vie en bas de l'écran, flèche au bord quand il est loin. À la fin : explosions,
+        les cristaux plongent, « MONDE SAUVE ! », puis l'accueil. Environ 41 images/s sur la table (2026-12-28).
+        Une vraie partie descend maintenant au cratère par la grotte (demandé ce jour-là, elle finissait à l'entrée) ; la
+        victoire est écrite quand le boss est détruit.
+      - **Étape 4 codée le 2026-12-28, à essayer** : une attaque par zone à détruire. Chenilles : trois obus en éventail devant
+        lui toutes les 5 s (3,5 au premier essai). Canons : l'un puis l'autre, trait rouge 0,9 s (figé les 0,35 dernières), puis un obus rapide.
+        Tourelle : couronne de 8 obus toutes les 3,2 s, décalée une fois sur deux, et les boules de feu du volcan. Cœur : la
+        lave monte des bords (3 px/s, cases annoncées 1,5 s) jusqu'à 122 px du centre ; le 3e coffre reste au centre.
+        Demandé à l'essai : tant que les chenilles tiennent, un coffre au bouclier de temps en temps (après 10 s, puis 20 s
+        après l'avoir ramassé, si le joueur n'en a plus).
+        Rotation ralentie d'un tiers après essai (2026-12-29) : 0,30 rad/s, 0,20 sans chenilles (demi-tour en 10 et 16 s).
+        Portée : éventail 125 px, tir visé 138 (125 au premier essai). Boss détruit : une pluie de bruits d'explosion.
+        Sons du boss (2026-12-29) : tools/sons_boss.py, choisis par l'utilisateur parmi trois versions de chacun. Réglages en tête de aventure_boss.h.
+      - **Technique** : module à part (aventure_cratere.h, aventure_boss.h, C++ pur testé en native) plutôt qu'un nouveau
+        biome dans le Monde, partagé avec Pixel Road, Arène Combat et LAVE RUSH, qui risquerait de les changer.
+        Fond peint une fois (~290 Ko de l'arène), conduite, tank, obus et explosions existants réutilisés. À mesurer : le
+        dessin du boss tourné à chaque image, objectif au moins 30 images/s.
+      - **Étapes** (accord après chacune) : 1. la montagne et la grotte ; 2. le cratère, l'arrivée et ESSAI BOSS ;
+        3. le boss et ses zones, sans attaque ; 4. ses attaques ; 5. la fin, les sons, la difficulté avec les joueurs.
 
 ### Configuration de l'écran (décidée le 2026-12-06)
 

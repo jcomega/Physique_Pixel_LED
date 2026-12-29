@@ -4,6 +4,8 @@
 #endif
 #include "aventure_combat.h"
 
+#include "aventure_boss.h"
+
 #include <cmath>
 #include <initializer_list>
 #include <cstdlib>
@@ -41,7 +43,30 @@ constexpr uint32_t CAISSE_RISQUE = 40;              // % des essais qui veulent 
 float entre(float a, float b, float t) { return a + (b - a) * t; }
 float ecartAngle(float a) { return remainderf(a, 2 * PI_F); }
 float capVers(float dx, float dy) { return atan2f(dx, -dy); }
+bool gros(const Ennemi& e) { return e.chef || e.genre == Genre::GROS; }
+float enPlus(const Ennemi& e) { return gros(e) ? RAYON_CHEF_EN_PLUS : e.champ > 0 ? CHAMP_EN_PLUS : e.genre == Genre::BLINDE ? RAYON_BLINDE_EN_PLUS : 0; }
+
+// Selon le genre : vies, part de la vitesse, rad/s, px gardés avec le joueur (à l'arrêt), px où il recule, taille
+struct Reglage {
+  int8_t vies;
+  float vitesse, rotation, pres, recule, echelle;
+};
+constexpr Reglage REGLAGES[NB_GENRES] = {{VIES_ENNEMI, 1, ROTATION_ENNEMI, PRES, 24, 1},
+                                         {1, 1.5f, 4, 0, 0, 0.8f},
+                                         {VIES_ENNEMI, 0.55f, 0.6f, PRES, 0, 1.3f},
+                                         {1, 1.35f, 3, 0, 0, 0.9f},
+                                         {VIES_ENNEMI, 0.9f, ROTATION_ENNEMI, 58, 36, 1},
+                                         {VIES_GROS, VITESSE_CHEF, ROTATION_ENNEMI, PRES, 24, 1.6f}};
+const Reglage& reglage(const Ennemi& e) { return REGLAGES[(int)e.genre]; }
+constexpr float TOUR_ECLAIREUR = 38;      // px : rayon de son cercle autour du joueur
+constexpr float CONTACT_KAMIKAZE = 12.5f;  // px : il explose
+constexpr float COS_BLINDAGE = 0.64f;     // l'avant : 50° de chaque côté
 }  // namespace
+
+const char* nomGenre(Genre g) {
+  static const char* const NOMS[NB_GENRES] = {"TANK", "ECLAIREUR", "BLINDE", "KAMIKAZE", "TIREUR", "GROS TANK"};
+  return NOMS[(int)g];
+}
 
 uint32_t Combat::hasard(uint32_t n) {
   etat_ ^= etat_ << 13;
@@ -62,12 +87,13 @@ int Combat::nbEnnemis() const {
   return n;
 }
 
-void Combat::ajouterEnnemi(float x, float y, float angle) {
+void Combat::ajouterEnnemi(float x, float y, float angle, Genre genre) {
   for (auto& e : ennemis_) {
     if (e.actif) continue;
     e = Ennemi();
     e.actif = true;
-    e.vies = VIES_ENNEMI;
+    e.genre = genre;
+    e.vies = reglage(e).vies;
     e.tank.x = x;
     e.tank.y = y;
     e.tank.angle = e.cap = angle;
@@ -99,10 +125,12 @@ uint8_t Combat::retirerGardiens() {
   return restants;
 }
 
-void Combat::ajouterGardien(int numero, float x0, float y0, float x1, float y1) {
+void Combat::ajouterGardien(int numero, float x0, float y0, float x1, float y1, Genre genre) {
   for (auto& e : ennemis_) {
     if (e.actif) continue;
-    ajouterEnnemi(x0, y0, capVers(x1 - x0, y1 - y0));  // prend cette place, la première libre
+    ajouterEnnemi(x0, y0, capVers(x1 - x0, y1 - y0), genre);  // prend cette place, la première libre
+    e.horaire = numero & 1;
+    if (genre == Genre::BLINDE && hasard(2)) e.champ = COUPS_CHAMP;
     e.gardien = true;
     e.numero = numero;
     e.versRonde = 1;
@@ -307,6 +335,14 @@ bool Combat::lancer(const Voiture& v, float vitesse, bool ennemi, bool mega) {
   return false;
 }
 
+void Combat::tirerBoss(float x, float y, float angle, float vitesse) {
+  Voiture v;
+  v.x = x;
+  v.y = y;
+  v.angle = angle;
+  if (lancer(v, vitesse, true)) evenements_ |= EVT_TIR_ENNEMI;
+}
+
 bool Combat::tirer(const Voiture& joueur) {
   if (enRafale()) return false;
   if (rafale_ && recharge_ <= 0) {  // les coups partent dans actualiser()
@@ -368,14 +404,33 @@ void Combat::exploser(float x, float y, int rayonTrace) {
     }
     if (e.age > place->age) place = &e;
   }
-  *place = {x, y, 0, true, (uint8_t)rayonTrace};
+  *place = {x, y, 0, true, (uint8_t)rayonTrace, false};
+}
+
+void Combat::ricocher(float x, float y) {
+  evenements_ |= EVT_RICOCHET;
+  for (auto& e : explosions_)
+    if (!e.active) {
+      e = {x, y, 0, true, 0, true};
+      return;
+    }
+}
+
+void Combat::souffler(float x, float y, int joueurVies) {
+  evenements_ |= EVT_MINE;
+  exploser(x, y, TRACE_MINE);
+  if (hypotf(x - xJoueur_, y - yJoueur_) < RAYON_KAMIKAZE) souffle_ = true;
+  for (auto& e : ennemis_)
+    if (e.actif && hypotf(x - e.tank.x, y - e.tank.y) < RAYON_KAMIKAZE) {
+      e.chef ? blesser(e, joueurVies) : frapper(e, joueurVies);
+    }
 }
 
 bool Combat::gene(float x, float y, float nx, float ny) const {
   for (const auto& e : ennemis_) {
     if (!e.actif) continue;
     const float d = hypotf(nx - e.tank.x, ny - e.tank.y);
-    if (d < ECART_TANKS + (e.chef ? RAYON_CHEF_EN_PLUS : 0) && d < hypotf(x - e.tank.x, y - e.tank.y)) return true;
+    if (d < ECART_TANKS + enPlus(e) && d < hypotf(x - e.tank.x, y - e.tank.y)) return true;
   }
   return false;
 }
@@ -402,7 +457,18 @@ bool Combat::degage(float x, float y) const {
   return true;
 }
 
+// Détruit d'un coup (le chef et le gros : 3 vies), ou fait seulement éclater un champ de force
+void Combat::frapper(Ennemi& e, int joueurVies) {
+  if (e.champ > 0) e.champ = 1;
+  else e.vies = gros(e) ? (e.vies > 2 ? e.vies - 2 : 1) : 1;
+  blesser(e, joueurVies);
+}
+
 void Combat::blesser(Ennemi& e, int joueurVies) {
+  if (e.champ > 0) {
+    evenements_ |= --e.champ ? EVT_RICOCHET : EVT_TOUCHE;
+    return;
+  }
   e.touche = 0.4f;
   if (--e.vies > 0) {
     evenements_ |= EVT_TOUCHE;
@@ -418,6 +484,8 @@ void Combat::blesser(Ennemi& e, int joueurVies) {
   exploser(e.tank.x, e.tank.y, TRACE_DETRUIT);
   exploser(e.tank.x - 4, e.tank.y + 3, TRACE_OBUS);
   if (butin_) butin_->lacher(e.tank.x + 8, e.tank.y);  // à côté du cœur éventuel
+  if (butin_ && e.genre == Genre::BLINDE) butin_->lacher(e.tank.x - 8, e.tank.y);  // il en vaut deux
+  if (e.genre == Genre::KAMIKAZE) souffler(e.tank.x, e.tank.y, joueurVies);
   // La caisse volée, sinon parfois un cœur : plus souvent quand le joueur va mal
   if (e.voleur) poserCaisse(e.tank.x, e.tank.y, true);
   else if (hasard(100) < (joueurVies <= 2 ? 60u : 30u)) poserCoeur(e.tank.x, e.tank.y);
@@ -441,10 +509,10 @@ void Combat::exploserMega(float x, float y, int joueurVies) {
   evenements_ |= EVT_MEGA;
   for (auto& e : ennemis_)
     if (e.actif && hypotf(x - e.tank.x, y - e.tank.y) < RAYON_MEGA) {
-      e.vies = e.chef ? (e.vies > 2 ? e.vies - 2 : 1) : 1;
-      blesser(e, joueurVies);
+      frapper(e, joueurVies);
     }
   toucherPolice(x, y, RAYON_MEGA);
+  if (boss_ && boss_->exploser(x, y, RAYON_MEGA)) evenements_ |= EVT_TOUCHE;
   exploser(x, y, TRACE_MINE);
   for (int k = 0; k < 6; k++) {
     const float a = k * PI_F / 3;
@@ -468,8 +536,16 @@ int Combat::apparaitre(const Monde& monde, Decor& decor, const Lave& lave, const
     int place = 0;
     while (place < MAX_ENNEMIS && ennemis_[place].actif) place++;
     if (place == MAX_ENNEMIS) return -1;
-    ajouterEnnemi(x, y, capVers(j.x - x, j.y - y));
-    ennemis_[place].chasseur = !deja && hasard(100) < CHANCE_CHASSEUR;
+    Genre genre = Genre::TANK;
+    if (niveau_ > 0 && hasard(100) < CHANCE_GENRE) {
+      genre = (Genre)(1 + hasard(niveau_));
+      for (const auto& e : ennemis_)
+        if (e.actif && e.genre == genre) genre = Genre::TANK;
+    }
+    ajouterEnnemi(x, y, capVers(j.x - x, j.y - y), genre);
+    if (genre == Genre::BLINDE && hasard(2)) ennemis_[place].champ = COUPS_CHAMP;
+    ennemis_[place].horaire = genre == Genre::ECLAIREUR && hasard(2);
+    ennemis_[place].chasseur = genre == Genre::TANK && !deja && hasard(100) < CHANCE_CHASSEUR;
     return place;
   }
   return -1;
@@ -515,13 +591,16 @@ void Combat::decider(Ennemi& e, const Monde& monde, const Decor& decor, const La
     }
   }
   e.vise = vue && distance < LOIN && !brule && !chasse;
-  if (e.vise && distance > 24) {
+  const Reglage& r = reglage(e);
+  if (e.vise && distance > r.recule && r.pres > 0) {
     e.cap = capVers(dx, dy);
-    if (distance <= PRES) return;
+    if (distance <= r.pres) return;
   }
   // Trop près : s'écarte ; sinon se rapproche, en lui coupant la route
   const float avance = fminf(ANTICIPE_S, distance / VITESSE_FIN);
-  const float voulu = chasse ? capVers(bx - e.tank.x, by - e.tank.y) : distance < 24 ? capVers(-dx, -dy) : capVers(dx + j.vx * avance, dy + j.vy * avance);
+  // Éclaireur : tourne autour du joueur, en s'en rapprochant ou en s'en écartant
+  const float biais = PI_F / 2 + fmaxf(-0.8f, fminf(0.8f, (TOUR_ECLAIREUR - distance) * 0.05f));
+  const float voulu = chasse ? capVers(bx - e.tank.x, by - e.tank.y) : e.genre == Genre::ECLAIREUR && distance < LOIN ? capVers(dx, dy) + (e.horaire ? biais : -biais) : distance < r.recule ? capVers(-dx, -dy) : capVers(dx + j.vx * avance, dy + j.vy * avance);
   float meilleur = -1e9f;
   for (int k = 0; k < 12; k++) {
     const float a = voulu + k * PI_F / 6, ux = sinf(a), uy = -cosf(a);
@@ -529,7 +608,7 @@ void Combat::decider(Ennemi& e, const Monde& monde, const Decor& decor, const La
     for (; d <= 38; d += 8) {
       const float x = e.tank.x + ux * d, y = e.tank.y + uy * d;
       if (chaud(x, y) != brule ? !brule : (brule && d > 24)) break;  // en feu : la sortie la plus proche
-      if (monde.sol(x, y) == Sol::EAU || decor.arreteObus(x, y, lave)) break;
+      if (decor.sol(x, y) == Sol::EAU || decor.arreteObus(x, y, lave)) break;
       if (brule && !chaud(x, y)) {
         d = 60 - d;  // sortie trouvée : d'autant mieux qu'elle est proche
         break;
@@ -544,16 +623,18 @@ void Combat::decider(Ennemi& e, const Monde& monde, const Decor& decor, const La
 }
 
 void Combat::conduire(Ennemi& e, float dt, const Monde& monde, Decor& decor, const Lave& lave, const Voiture& j, float t) {
-  const float ecart = ecartAngle(e.cap - e.tank.angle), tour = ROTATION_ENNEMI * dt;
+  const Reglage& r = reglage(e);
+  const bool fige = e.visee > 0 && e.visee < VISEE_FIGEE_S;  // le tireur ne suit plus le joueur
+  const float ecart = fige ? 0 : ecartAngle(e.cap - e.tank.angle), tour = r.rotation * dt;
   e.tank.angle = ecartAngle(e.tank.angle + fmaxf(-tour, fminf(tour, ecart)));
   const float distance = hypotf(j.x - e.tank.x, j.y - e.tank.y);
   const bool brule = lave.brule(e.tank.x, e.tank.y);
-  bool arret = e.fixe || (e.vise && distance <= PRES && distance > 24);
-  if (e.gardien && e.vise && !poursuite_) {  // tire sans s'éloigner de sa ronde
+  bool arret = e.fixe || e.visee > 0 || (e.vise && distance <= r.pres && distance > r.recule);
+  if (e.gardien && e.vise && !poursuite_ && r.pres > 0) {  // tire sans s'éloigner de sa ronde (éclaireur et kamikaze : libres)
     const float mx = (e.rx[0] + e.rx[1]) / 2, my = (e.ry[0] + e.ry[1]) / 2;
     arret |= hypotf(e.tank.x - mx, e.tank.y - my) > LAISSE;
   }
-  const float voulue = arret || fabsf(ecart) > 0.9f ? 0 : entre(VITESSE_DEBUT, VITESSE_FIN, t) * (brule ? 0.6f : 1) * (e.gardien && !e.alerte ? 0.5f : 1) * (e.chef ? VITESSE_CHEF : 1);
+  const float voulue = arret || fabsf(ecart) > 0.9f ? 0 : entre(VITESSE_DEBUT, VITESSE_FIN, t) * (brule ? 0.6f : 1) * (e.gardien && !e.alerte ? 0.5f : 1) * (e.chef ? VITESSE_CHEF : 1) * r.vitesse;
   const float dv = 90 * dt;
   e.ralenti = fmaxf(0, e.ralenti - dt);
   const float gardee = e.ralenti > 0 ? ARBRE_RALENTIT : 1;
@@ -586,25 +667,44 @@ void Combat::conduire(Ennemi& e, float dt, const Monde& monde, Decor& decor, con
     }
   }
   e.distance = fmodf(e.distance + e.vitesse * dt, 1000);
+  if (e.genre == Genre::KAMIKAZE) return;  // ni tir ni mine
+  if (e.visee > 0) {  // tireur : le trait suit le joueur, se fige, puis l'obus part tout droit
+    if (e.visee >= VISEE_FIGEE_S) {
+      e.cap = capVers(j.x - e.tank.x, j.y - e.tank.y);
+      e.portee = distance;
+    }
+    if ((e.visee -= dt) > 0) return;
+    e.visee = 0;
+    if (lancer(e.tank, VITESSE_OBUS_TIREUR, true)) evenements_ |= EVT_TIR_ENNEMI;
+    e.recharge = RECHARGE_FIN + hasard(800) / 1000.0f;
+    return;
+  }
   // Tir, un peu imprécis
   if (fabsf(j.x - e.tank.x) > 64 || fabsf(j.y - e.tank.y) > 64) e.recharge = fmaxf(e.recharge, AVANT_TIR_S);
   else e.recharge -= dt;
-  if (e.vise && e.recharge <= 0 && distance < LOIN &&
-      fabsf(ecartAngle(capVers(j.x - e.tank.x, j.y - e.tank.y) - e.tank.angle)) < 0.15f) {
+  const float vers = capVers(j.x - e.tank.x, j.y - e.tank.y);
+  const bool eclaireur = e.genre == Genre::ECLAIREUR;  // tire sans se tourner, deux fois moins souvent
+  if (e.vise && e.recharge <= 0 && distance < LOIN && (eclaireur || fabsf(ecartAngle(vers - e.tank.angle)) < 0.15f)) {
+    if (e.genre == Genre::TIREUR) {
+      e.visee = VISEE_S;
+      e.portee = distance;
+      return;
+    }
     Voiture v = e.tank;
+    if (eclaireur) v.angle = vers;
     v.angle += ((int)hasard(2 * ERREUR_VISEE + 1) - ERREUR_VISEE) / 1000.0f;
     if (lancer(v, VITESSE_OBUS_ENNEMI, true)) evenements_ |= EVT_TIR_ENNEMI;
-    if (e.chef) {
+    if (gros(e)) {
       for (float cote : {-ECART_TIRS_CHEF, ECART_TIRS_CHEF}) {
         Voiture w = v;
         w.angle += cote;
         lancer(w, VITESSE_OBUS_ENNEMI, true);
       }
     }
-    e.recharge = entre(RECHARGE_DEBUT, RECHARGE_FIN, t) + hasard(800) / 1000.0f;
+    e.recharge = entre(RECHARGE_DEBUT, RECHARGE_FIN, t) * (eclaireur ? 2 : 1) + hasard(800) / 1000.0f;
   }
   // Mine sous lui, dès que le joueur est à l'écran sans être trop près (on la voit et on peut l'éviter)
-  if (e.fixe) return;
+  if (e.fixe || e.genre != Genre::TANK) return;
   e.mine -= dt;
   if (e.mine <= 0 && distance < LOIN && distance > 25) {
     e.mine = 6 + hasard(5);
@@ -625,6 +725,9 @@ void Combat::actualiser(float dt, const Monde& monde, Decor& decor, const Lave& 
                         int voulus, float t, bool intouchable) {
   evenements_ = 0;
   coupsBarriere_ = 0;
+  souffle_ = false;
+  xJoueur_ = j.x;
+  yJoueur_ = j.y;
   if (dt > 0.1f) dt = 0.1f;
   recharge_ = fmaxf(0, recharge_ - dt);
   rechargeMine_ = fmaxf(0, rechargeMine_ - dt);
@@ -652,6 +755,8 @@ void Combat::actualiser(float dt, const Monde& monde, Decor& decor, const Lave& 
   if (embuscade_ > 0) {
     const int k = apparaitre(monde, decor, lave, j);
     if (k >= 0) {
+      ennemis_[k].genre = Genre::TANK;
+      ennemis_[k].champ = 0;
       ennemis_[k].vies = VIES_EMBUSCADE;
       ennemis_[k].chasseur = false;
       avantEnnemi_ = ENTRE_ENNEMIS_S;
@@ -674,6 +779,10 @@ void Combat::actualiser(float dt, const Monde& monde, Decor& decor, const Lave& 
     if (!e.chef && lave.brule(e.tank.x, e.tank.y) && e.brulure <= 0) {
       e.brulure = 1.2f;
       blesser(e, vies);
+    } else if (e.genre == Genre::KAMIKAZE && hypotf(e.tank.x - j.x, e.tank.y - j.y) < CONTACT_KAMIKAZE) {
+      e.actif = false;  // rien à gagner
+      avantEnnemi_ = ENTRE_ENNEMIS_S;
+      souffler(e.tank.x, e.tank.y, vies);
     } else if (!e.gardien && !e.fixe && hypotf(e.tank.x - j.x, e.tank.y - j.y) > DISPARITION) {
       e.actif = false;
       avantEnnemi_ = ENTRE_ENNEMIS_S;
@@ -692,11 +801,17 @@ void Combat::actualiser(float dt, const Monde& monde, Decor& decor, const Lave& 
         decor.demolir(o.x, o.y, RAYON_MEGA);
       }
     }
+    bool ricochet = false;
     const int pas = (int)ceilf(hypotf(o.vx, o.vy) * dt);  // 1 px au plus : ne traverse rien
     for (int p = 0; p < pas && o.actif; p++) {
       o.x += o.vx * dt / pas;
       o.y += o.vy * dt / pas;
-      if (!o.ennemi && toucherTour(o.x, o.y, o.mega)) {
+      const Impact surBoss = !boss_ || o.ennemi ? Impact::RIEN : boss_->toucher(o.x, o.y);
+      if (surBoss != Impact::RIEN) {
+        o.actif = false;
+        ricochet = surBoss == Impact::RICOCHET;
+        if (!ricochet) evenements_ |= EVT_TOUCHE;
+      } else if (!o.ennemi && toucherTour(o.x, o.y, o.mega)) {
         o.actif = false;
       } else if (decor.arreteObus(o.x, o.y, lave)) {
         o.actif = false;
@@ -711,9 +826,12 @@ void Combat::actualiser(float dt, const Monde& monde, Decor& decor, const Lave& 
         }
       } else {
         for (auto& e : ennemis_)
-          if (e.actif && hypotf(o.x - e.tank.x, o.y - e.tank.y) < TOUCHE_PX + (o.mega ? 3 : 0) + (e.chef ? RAYON_CHEF_EN_PLUS : 0)) {
+          if (e.actif && hypotf(o.x - e.tank.x, o.y - e.tank.y) < TOUCHE_PX + (o.mega ? 3 : 0) + enPlus(e)) {
             o.actif = false;
-            if (!o.mega) blesser(e, vies);
+            // De face sur un blindé : il va contre son sens de marche
+            ricochet = !o.mega && e.genre == Genre::BLINDE && e.champ == 0 &&
+                       o.vy * cosf(e.tank.angle) - o.vx * sinf(e.tank.angle) > COS_BLINDAGE * hypotf(o.vx, o.vy);
+            if (!o.mega && !ricochet) blesser(e, vies);
             break;
           }
         if (o.actif && toucherPolice(o.x, o.y, TOUCHE_PX)) o.actif = false;
@@ -721,7 +839,8 @@ void Combat::actualiser(float dt, const Monde& monde, Decor& decor, const Lave& 
       if (!o.actif && o.mega) {
         exploserMega(o.x, o.y, vies);
         decor.demolir(o.x, o.y, RAYON_MEGA);
-      } else if (!o.actif) exploser(o.x, o.y, TRACE_OBUS);
+      } else if (ricochet) ricocher(o.x, o.y);
+      else if (!o.actif) exploser(o.x, o.y, TRACE_OBUS);
     }
   }
 
@@ -740,12 +859,15 @@ void Combat::actualiser(float dt, const Monde& monde, Decor& decor, const Lave& 
       coup = true;
     } else {
       for (auto& e : ennemis_)
-        if (m.active && e.actif && hypotf(m.x - e.tank.x, m.y - e.tank.y) < RAYON_TANK + 2.5f + (e.chef ? RAYON_CHEF_EN_PLUS : 0)) {
+        if (m.active && e.actif && hypotf(m.x - e.tank.x, m.y - e.tank.y) < RAYON_TANK + 2.5f + enPlus(e)) {
           m.active = false;
-          e.vies = e.chef ? (e.vies > 2 ? e.vies - 2 : 1) : 1;  // une mine détruit d'un coup (le chef : 3 vies)
-          blesser(e, vies);
+          frapper(e, vies);
         }
       if (m.active && toucherPolice(m.x, m.y, RAYON_TANK + 2.5f)) m.active = false;
+      if (m.active && boss_ && boss_->contact(m.x, m.y, 2.5f)) {
+        m.active = false;
+        if (boss_->exploser(m.x, m.y, 1e9f)) evenements_ |= EVT_TOUCHE;
+      }
     }
     if (!m.active) {
       evenements_ |= EVT_MINE;
@@ -753,7 +875,7 @@ void Combat::actualiser(float dt, const Monde& monde, Decor& decor, const Lave& 
       if (!m.ennemi) decor.demolir(m.x, m.y, TRACE_MINE);
     }
   }
-  if (coup) evenements_ |= EVT_COUP;
+  if (coup || (souffle_ && !intouchable)) evenements_ |= EVT_COUP;
 
   for (auto& c : coeurs_) {
     if (!c.actif) continue;
@@ -780,7 +902,7 @@ void Combat::actualiser(float dt, const Monde& monde, Decor& decor, const Lave& 
       c.actif = false;
     } else {
       for (auto& e : ennemis_)  // volée
-        if (c.actif && e.actif && !e.voleur && !e.gardien && hypotf(c.x - e.tank.x, c.y - e.tank.y) < RAYON_TANK + 4.5f) {
+        if (c.actif && e.actif && !e.voleur && !e.gardien && e.genre == Genre::TANK && hypotf(c.x - e.tank.x, c.y - e.tank.y) < RAYON_TANK + 4.5f) {
           c.actif = false;
           e.voleur = true;
           e.chasseur = false;  // maintenant, il s'en prend au joueur
@@ -794,7 +916,7 @@ void Combat::actualiser(float dt, const Monde& monde, Decor& decor, const Lave& 
 
 // ---------- Dessin ----------
 void Combat::dessinerSol(uint16_t* image, int L, int H, int32_t ox, int32_t oy) const {
-  static const uint8_t COULEUR[3] = {120, 60, 170}, VOLEUR[3] = {60, 255, 70}, GARDIEN[3] = {120, 130, 150}, CHEF[3] = {210, 30, 150}, TOUCHE[3] = {255, 255, 255};
+  static const uint8_t VOLEUR[3] = {60, 255, 70}, GARDIEN[3] = {120, 130, 150}, CHEF[3] = {210, 30, 150}, TOUCHE[3] = {255, 255, 255};
   auto px = [&](float x) { return (int)floorf(x) - (int)ox; };
   auto py = [&](float y) { return (int)floorf(y) - (int)oy; };
   for (const auto& t : tours_) {  // canon tourné vers le joueur et vies ; ou ruines
@@ -824,15 +946,32 @@ void Combat::dessinerSol(uint16_t* image, int L, int H, int32_t ox, int32_t oy) 
     if (c.actif && (c.age < DUREE_COEUR_S - 3 || (int)(c.age * 6) % 2)) dessinerCoeur(image, L, H, px(c.x) - 3, py(c.y) - 3, true);
   for (const auto& c : caisses_)
     if (c.actif && (c.age < DUREE_CAISSE_S - 3 || (int)(c.age * 6) % 2)) dessinerCaisse(image, L, H, px(c.x), py(c.y), c.age, c.doree);
+  static const uint8_t GENRES[NB_GENRES][3] = {{120, 60, 170}, {240, 200, 30}, {62, 66, 76}, {235, 35, 25}, {25, 90, 45}, {210, 30, 150}}, MECHE[3] = {255, 170, 40};
   for (const auto& e : ennemis_)
     if (e.actif)
       dessinerTank(image, L, H, e.tank.x - ox, e.tank.y - oy, e.tank.angle, e.distance,
-                   (int)(e.touche * 12) % 2 ? TOUCHE : e.chef ? CHEF : e.voleur ? VOLEUR : e.gardien || e.sentinelle ? GARDIEN : COULEUR,
-                   e.chef ? 1.6f : 1);
-  for (const auto& e : ennemis_)  // la vie du chef
-    if (e.actif && e.chef) {
-      const int x = px(e.tank.x) - VIES_CHEF, y = py(e.tank.y) - 17;
-      arenecombat::remplirRect(image, L, H, x - 1, y - 1, 2 * VIES_CHEF + 2, 4, 0x0000);
+                   (int)(e.touche * 12) % 2 ? TOUCHE : e.chef ? CHEF : e.voleur ? VOLEUR : (e.gardien && e.genre == Genre::TANK) || e.sentinelle ? GARDIEN : e.genre == Genre::KAMIKAZE && (int)(e.distance * 0.15f) % 2 ? MECHE : GENRES[(int)e.genre],
+                   e.chef ? 1.6f : reglage(e).echelle);
+  for (const auto& e : ennemis_)  // la plaque bleu clair du blindé : là où les obus ricochent
+    if (e.actif && e.genre == Genre::BLINDE) {
+      const float ux = sinf(e.tank.angle), uy = -cosf(e.tank.angle);
+      for (int s = -10; s <= 10; s++) {
+        const int x = px(e.tank.x + ux * 9 - uy * s * 0.6f), y = py(e.tank.y + uy * 9 + ux * s * 0.6f);
+        if (x >= 0 && y >= 0 && x < L && y < H) image[y * L + x] = CYAN;
+      }
+    }
+  for (const auto& e : ennemis_)  // la bulle du champ de force : pleine, puis en pointillé avant d'éclater
+    if (e.actif && e.champ > 0)
+      for (int k = 0; k < 72; k++) {
+        if (e.champ == 1 && k / 4 % 2) continue;
+        const float a = k * PI_F / 36;
+        const int x = px(e.tank.x + RAYON_CHAMP * cosf(a)), y = py(e.tank.y + RAYON_CHAMP * sinf(a));
+        if (x >= 0 && y >= 0 && x < L && y < H) image[y * L + x] = (k + (int)(e.distance * 2)) % 9 ? 0x3DFF : 0xFFFF;
+      }
+  for (const auto& e : ennemis_)  // la vie du chef et du gros
+    if (e.actif && gros(e)) {
+      const int vies = e.chef ? VIES_CHEF : VIES_GROS, x = px(e.tank.x) - vies, y = py(e.tank.y) - 17;
+      arenecombat::remplirRect(image, L, H, x - 1, y - 1, 2 * vies + 2, 4, 0x0000);
       arenecombat::remplirRect(image, L, H, x, y, 2 * e.vies, 2, 0xF9A0);
     }
   for (const auto& e : ennemis_)
@@ -846,8 +985,22 @@ void Combat::dessinerTirs(uint16_t* image, int L, int H, int32_t ox, int32_t oy)
       arenecombat::dessinerObus(image, L, H, (int)floorf(o.x) - ox, (int)floorf(o.y) - oy,
                                 (int)floorf(o.x - o.vx * 0.03f) - ox, (int)floorf(o.y - o.vy * 0.03f) - oy,
                                 o.ennemi ? 0xFB2C : 0xFE85);
+  for (const auto& e : ennemis_)  // le trait du tireur : pointillé, puis plein quand il ne bouge plus
+    if (e.actif && e.visee > 0) {
+      const float ux = sinf(e.tank.angle), uy = -cosf(e.tank.angle);
+      for (int d = 10; d < e.portee; d++) {
+        if (e.visee >= VISEE_FIGEE_S && d % 4 > 1) continue;
+        const int x = (int)floorf(e.tank.x + ux * d) - ox, y = (int)floorf(e.tank.y + uy * d) - oy;
+        if (x >= 0 && y >= 0 && x < L && y < H) image[y * L + x] = 0xF904;
+      }
+    }
   for (const auto& e : explosions_)
-    if (e.active)
+    if (e.active && e.etincelle) {
+      const int x = (int)floorf(e.x) - ox, y = (int)floorf(e.y) - oy, r = 1 + (int)(e.age * 14);
+      if (e.age < 0.25f)
+        for (int k = 0; k < 4; k++)
+          arenecombat::remplirRect(image, L, H, x + (k & 1 ? r : -r), y + (k & 2 ? r : -r), 1, 1, k & 1 ? 0xFFFF : 0xFFE0);
+    } else if (e.active)
       arenecombat::dessinerExplosion(image, L, H, (int)floorf(e.x) - ox, (int)floorf(e.y) - oy,
                                      e.age / arenecombat::DUREE_EXPLOSION_S);
 }

@@ -7,6 +7,8 @@
 #include <cmath>
 #include <cstring>
 
+#include "aventure_cratere.h"
+#include "aventure_montagne.h"
 #include "aventure_parcours.h"
 
 namespace aventure {
@@ -38,6 +40,8 @@ void Lave::commencer(uint32_t graine, float x, float y) {
   i0_ = caseDe(x) - N / 2;
   j0_ = caseDe(y) - N / 2;
   reste_ = 0;
+  fixe_ = false;
+  cratere_ = nullptr;
   mode_ = ModeLave::CALME;
   parcours_ = nullptr;
   for (auto& jet : jets_) jet.actif = false;
@@ -90,6 +94,7 @@ void Lave::deplacer(int32_t i0, int32_t j0) {
 // La lave peut prendre la case (i, j) de la fenêtre, encore vide. Elle n'est arrêtée que par une case toute
 // en eau (centre et 4 quarts) : sinon un pont étroit, en travers des cases, restait un abri
 bool Lave::terreFerme(const pixelroad::Monde& monde, int32_t i, int32_t j) {
+  if (cratere_) return !cratere_->dur((i + 0.5f) * TAILLE_LAVE, (j + 0.5f) * TAILLE_LAVE);
   // Forteresse : jamais sur la pierre ni dans le couloir (la sortie reste possible), jamais hors de l'enceinte
   if (parcours_ && parcours_->forteresse && mode_ != ModeLave::CALME)
     return parcours_->enceinte(i, j) && !parcours_->pierreCase(i, j) && !parcours_->caseDans(parcours_->couloir, i, j);
@@ -178,20 +183,38 @@ void Lave::jaillir(float dt, const pixelroad::Monde& monde, float x, float y, fl
   if (hasard(2) && vx * vx + vy * vy > 100) a = atan2f(vy, vx) + ((int)hasard(2001) - 1000) / 1000.0f;
   const float d = JET_MIN + hasard((uint32_t)(JET_MAX - JET_MIN)), jx = x + d * cosf(a), jy = y + d * sinf(a);
   if (volcan) {
-    if (hypotf(jx - sx_, jy - sy_) < 3 * TAILLE_LAVE) return;
-  } else {
+    if (hypotf(jx - sx_, jy - sy_) < 3 * TAILLE_LAVE || solIle(jx - sx_, jy - sy_) == SolIle::EAU || surMontagne(jx - sx_, jy - sy_)) return;
+  } else if (!cratere_) {
     if (monde.region(jx, jy) != pixelroad::Region::DESERT) return;
     if (mode_ != ModeLave::CALME && hypotf(jx - sx_, jy - sy_) < RAYON_ZONE + 2 * TAILLE_LAVE) return;
   }
   *jet = {caseDe(jx), caseDe(jy), 0, 0, true, false};
   for (int k = 0; k < 5; k++) {
     const int32_t i = jet->i + CROIX[k][0], j = jet->j + CROIX[k][1];
-    if (!dedans(i, j) || cases_[place(i, j)] != RIEN || !terreFerme(monde, i, j)) continue;
+    if (!dedans(i, j) || cases_[place(i, j)] != RIEN) continue;
+    const SolIle ile = volcan ? solIle((i + 0.5f) * TAILLE_LAVE - sx_, (j + 0.5f) * TAILLE_LAVE - sy_) : SolIle::DEHORS;
+    if (ile == SolIle::EAU || (ile == SolIle::DEHORS && !terreFerme(monde, i, j))) continue;
     cases_[place(i, j)] = ANNONCEE;
     delais_[place(i, j)] = 255;  // c'est vieillirJets() qui l'allume
     jet->siennes |= 1 << k;
   }
   avantJet_ = ENTRE_JETS_S;
+}
+
+void Lave::monter(float dt, float rayon) {
+  if (!cratere_ || (reste_ += dt) < PAS_LAVE_S) return;
+  reste_ = 0;
+  for (int32_t j = 0; j < CASES_CRATERE; j++)
+    for (int32_t i = 0; i < CASES_CRATERE; i++) {
+      const int p = place(i, j);
+      const float x = (i + 0.5f) * TAILLE_LAVE, y = (j + 0.5f) * TAILLE_LAVE, dx = x - CENTRE_CRATERE, dy = y - CENTRE_CRATERE;
+      if (cases_[p] == ANNONCEE) {
+        if (delais_[p] != 255 && --delais_[p] == 0) cases_[p] = BRULANTE;  // 255 : une boule de feu
+      } else if (cases_[p] == RIEN && dx * dx + dy * dy > rayon * rayon && !cratere_->dur(x, y)) {
+        cases_[p] = ANNONCEE;
+        delais_[p] = (uint8_t)(ANNONCE_MONTEE_S / PAS_LAVE_S);
+      }
+    }
 }
 
 void Lave::vieillirJets(float dt) {
@@ -229,7 +252,7 @@ void Lave::pas(const pixelroad::Monde& monde, float t) {
 
 void Lave::actualiser(float dt, const pixelroad::Monde& monde, float x, float y, float vx, float vy) {
   const int32_t i0 = i0_, j0 = j0_;
-  deplacer(caseDe(x) - N / 2, caseDe(y) - N / 2);
+  if (!fixe_) deplacer(caseDe(x) - N / 2, caseDe(y) - N / 2);
   vieillirJets(dt);
   if (mode_ == ModeLave::CALME) return;
   if (mode_ == ModeLave::GARDE) {

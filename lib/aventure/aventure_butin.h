@@ -9,7 +9,7 @@
 
 namespace aventure {
 
-constexpr int PIECES_COFFRE = 8;
+constexpr int PIECES_COFFRE = 5;
 constexpr float RAYON_BUTIN = 10;     // px : le tank le prend
 constexpr float COFFRE_LOIN_ROUTE = 30;
 
@@ -21,10 +21,18 @@ struct Tas {
   bool ouvert = false;  // coffre déjà vidé
 };
 
+// Coffre doré centré en (x, y) de l'image ; aussi ceux du cratère du boss
+void dessinerCoffre(uint16_t* image, int largeur, int hauteur, int x, int y, bool ouvert, float temps);
+
 class Butin {
  public:
   // Nouvelle partie : rien n'est pris
   void commencer(const pixelroad::Monde& monde, float xBase, float yBase, const Lieu* lieux, int nbLieux);
+  void eviter(const Lieu* lieux, int nbLieux) {  // d'autres lieux dont rester loin (le volcan) : coffres recherchés
+    lieux_ = lieux;
+    nbLieux_ = nbLieux;
+    for (auto& b : blocs_) b.valide = false;
+  }
   // Un petit pas de recherche autour de (x, y) : false = tout est trouvé
   bool suivre(float x, float y);
   void lacher(float x, float y);  // pièce d'un tank détruit

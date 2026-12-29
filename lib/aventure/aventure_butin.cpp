@@ -152,6 +152,27 @@ struct Image {
 };
 }  // namespace
 
+void dessinerCoffre(uint16_t* image, int largeur, int hauteur, int cx, int cy, bool ouvert, float temps) {
+  Image im{image, largeur, hauteur};
+  const int x = cx - 6, y = cy - 5;
+  if (x < -14 || y < -14 || x > largeur || y > hauteur) return;
+  im.rect(x, y + 3, 13, 8, BORD);
+  im.rect(x + 1, y + 4, 11, 6, BOIS);
+  if (ouvert) {  // couvercle relevé, vide
+    im.rect(x, y - 2, 13, 4, BORD);
+    im.rect(x + 1, y - 1, 11, 2, BOIS_CLAIR);
+    im.rect(x + 1, y + 3, 11, 3, FOND);
+    return;
+  }
+  im.rect(x + 1, y, 11, 4, BORD);
+  im.rect(x + 1, y + 1, 11, 3, BOIS_CLAIR);
+  im.rect(x, y + 4, 13, 1, OR);
+  im.rect(x + 2, y + 1, 1, 9, OR);
+  im.rect(x + 10, y + 1, 1, 9, OR);
+  im.rect(x + 5, y + 3, 3, 4, OR);
+  if ((int)(temps * 3) % 3 == 0) im.point(x + 11, y - 2, REFLET);  // il scintille
+}
+
 void Butin::dessiner(uint16_t* image, int largeur, int hauteur, int32_t ox, int32_t oy, float temps) const {
   Image im{image, largeur, hauteur};
   auto piece = [&](float fx, float fy) {
@@ -165,23 +186,7 @@ void Butin::dessiner(uint16_t* image, int largeur, int hauteur, int32_t ox, int3
   };
   for (const auto& b : blocs_) {
     if (!b.valide || !b.coffre) continue;
-    const int x = (int)floorf(b.x) - ox - 6, y = (int)floorf(b.y) - oy - 5;
-    if (x < -14 || y < -14 || x > largeur || y > hauteur) continue;
-    im.rect(x, y + 3, 13, 8, BORD);
-    im.rect(x + 1, y + 4, 11, 6, BOIS);
-    if (ouvert(b.i, b.j)) {  // couvercle relevé, vide
-      im.rect(x, y - 2, 13, 4, BORD);
-      im.rect(x + 1, y - 1, 11, 2, BOIS_CLAIR);
-      im.rect(x + 1, y + 3, 11, 3, FOND);
-      continue;
-    }
-    im.rect(x + 1, y, 11, 4, BORD);
-    im.rect(x + 1, y + 1, 11, 3, BOIS_CLAIR);
-    im.rect(x, y + 4, 13, 1, OR);
-    im.rect(x + 2, y + 1, 1, 9, OR);
-    im.rect(x + 10, y + 1, 1, 9, OR);
-    im.rect(x + 5, y + 3, 3, 4, OR);
-    if ((int)(temps * 3) % 3 == 0) im.point(x + 11, y - 2, REFLET);  // il scintille
+    dessinerCoffre(image, largeur, hauteur, (int)floorf(b.x) - ox, (int)floorf(b.y) - oy, ouvert(b.i, b.j), temps);
   }
   for (int k = 0; k < TOMBEES; k++)
     if (tombee_[k]) piece(xTombee_[k], yTombee_[k]);

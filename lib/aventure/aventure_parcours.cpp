@@ -9,6 +9,7 @@
 
 #include "aventure_decor.h"
 #include "aventure_forteresse.h"
+#include "aventure_montagne.h"
 
 namespace aventure {
 
@@ -17,25 +18,14 @@ using namespace pixelroad;
 namespace {
 constexpr int N = PARCOURS_N, T = TAILLE_LAVE, M = Atelier::M, PAS = T / 2, MILIEU = 2 * PARCOURS_R + 1;
 constexpr float PI_F = 3.14159265f;
-constexpr float INTERIEUR = 38, EXTERIEUR = 88, EPAISSEUR = 14;  // px : début et épaisseur des deux murs
-constexpr float OUVERTURE_INT = 15, OUVERTURE_EXT = 17;          // px de chaque côté du milieu d'une ouverture
+constexpr int DEVANT_GROTTE = 3;  // points sous le seuil : départ du chemin au volcan
 constexpr float MARGE_DECOR = 1.0f;  // px en plus du tank
 constexpr int RETOUCHES = 12;
 constexpr int DEVANT_PONT = 44, DEMI_PONT = 20;  // px
 constexpr int COTES = 3;
-constexpr int ESSAIS = 48;
-constexpr int LONGUEUR_MIN = 144, LONGUEUR_VOULUE = 208;  // px : la première forme assez longue, sinon la plus longue
-const float RONDES[MAX_GARDIENS] = {0.35f, 0.65f, 0.5f, 0.8f, 0.25f, 0.95f};  // place sur le chemin (0 : cristal)
-
-struct Melange {
-  uint32_t e;
-  float operator()() {  // 0 à 1
-    e ^= e << 13;
-    e ^= e >> 17;
-    e ^= e << 5;
-    return (e >> 8) / 16777216.0f;
-  }
-};
+// Gardiens du volcan, depuis le seuil de la grotte : deux devant le pont, quatre sur l'île ; ronde de RONDE_ILE px de chaque côté
+constexpr float RONDE_ILE = 8;
+const Point GARDIENS_ILE[MAX_GARDIENS] = {{-28, 118}, {28, 118}, {-40, 52}, {40, 52}, {-62, 18}, {62, 18}};
 
 // Le chemin est cherché de 4 en 4 px (les arbres d'une forêt laissent des passages étroits)
 bool libreEn(const Atelier& t, int i, int j) { return t.libre[j] >> i & 1; }
@@ -49,12 +39,12 @@ bool murEn(const uint32_t* murs, int i, int j) {
 
 // Chemin le plus court du cristal au bord de la grille : sa longueur, et ses points dans file, de la sortie au cristal.
 // 0 : il n'y en a pas, ou dehors on n'atteint pas au moins COTES côtés de la grille (enfermé par l'eau un peu plus loin)
-int chemin(Atelier& t, const uint32_t* murs) {
+int chemin(Atelier& t, const uint32_t* murs, int depart = MILIEU) {
   memset(t.cote, 0, sizeof(t.cote));  // d'où on vient : 1 à 4, 5 = cristal, 0 = pas vu
   int debut = 0, fin = 0, arrivee = -1;
   uint8_t cotes = 0;
-  t.file[fin++] = MILIEU * M + MILIEU;
-  t.cote[MILIEU][MILIEU] = 5;
+  t.file[fin++] = depart * M + MILIEU;
+  t.cote[depart][MILIEU] = 5;
   while (debut < fin) {
     const int p = t.file[debut++], i = p % M, j = p / M;
     if ((i == 0 || j == 0 || i == M - 1 || j == M - 1) && arrivee < 0) arrivee = p;
@@ -77,12 +67,15 @@ int chemin(Atelier& t, const uint32_t* murs) {
 
 // Premier point du chemin où le tank toucherait l'eau, tous les 2 px (un filet d'eau peut être plus fin que la maille) ;
 // -1 : aucun
-int coupure(const Monde& monde, int32_t i0, int32_t j0, const uint16_t* file, int longueur, bool forteresse) {
+int coupure(const Monde& monde, int32_t i0, int32_t j0, const uint16_t* file, int longueur, bool forteresse, float xIle = 0, float yIle = 0) {
   for (int n = 0; n < longueur; n++) {
     const float x = i0 * T + (file[n] % M + file[n + 1] % M) * PAS / 2.0f, y = j0 * T + (file[n] / M + file[n + 1] / M) * PAS / 2.0f;
     if (forteresse && x - i0 * T >= T && y - j0 * T >= T && x - i0 * T < (N - 1) * T && y - j0 * T < (N - 1) * T) continue;
-    for (int k = 0; k < 9; k++)
-      if (monde.sol(x + (k % 3 - 1) * RAYON_TANK, y + (k / 3 - 1) * RAYON_TANK) == Sol::EAU) return file[n + (n + 1 < longueur)];
+    for (int k = 0; k < 9; k++) {
+      const float u = x + (k % 3 - 1) * RAYON_TANK, v = y + (k / 3 - 1) * RAYON_TANK;
+      if (!forteresse && solIle(u - xIle, v - yIle) != SolIle::DEHORS) continue;
+      if (monde.sol(u, v) == Sol::EAU) return file[n + (n + 1 < longueur)];
+    }
   }
   return -1;
 }
@@ -152,19 +145,12 @@ bool preparerParcours(const Monde& monde, float x, float y, Parcours& sortie, At
     for (int a = 0; a < M; a++)
       if (monde.sol(i0 * T + a * PAS, j0 * T + b * PAS) == Sol::EAU) t.eau[b] |= 1ull << a;
   }
-  // Points où un tank tient, et cases qui peuvent brûler (pas toutes en eau)
-  uint32_t terre[N];
+  // Points où un tank tient
   constexpr uint64_t PLEIN = M == 64 ? ~0ull : (1ull << M) - 1;
   for (int b = 0; b < M; b++) {
     uint64_t e = 0;
     for (int k = b > 0 ? b - 1 : 0; k <= b + 1 && k < M; k++) e |= t.eau[k] | t.eau[k] << 1 | t.eau[k] >> 1;
     t.libre[b] = ~e & PLEIN;
-  }
-  for (int j = 0; j < N; j++) {
-    const uint64_t e = t.eau[2 * j] & t.eau[2 * j + 1] & t.eau[2 * j + 2];
-    terre[j] = 0;
-    for (int i = 0; i < N; i++)
-      if ((e >> 2 * i & 7) != 7) terre[j] |= 1u << i;
   }
   Objet o[MAX_OBJETS];
   const auto caseMonde = [](float v) { return (int32_t)floorf(v / CASE); };
@@ -184,62 +170,45 @@ bool preparerParcours(const Monde& monde, float x, float y, Parcours& sortie, At
       }
     }
   if (forteresse) return preparerForteresse(monde, i0, j0, sortie, t);
-  if (!libreEn(t, MILIEU, MILIEU)) return false;
-  sortie.forteresse = false;
-
-  Melange h{monde.graine() * 2654435769u ^ (uint32_t)(i0 * 73856093) ^ (uint32_t)(j0 * 19349663) ^ 0x5bd1e995u};
-  if (h.e == 0) h.e = 1;
-  sortie.longueur = 0;
-  uint32_t murs[N];
+  // L'île cache le terrain : seuls comptent son eau et sa montagne
   static_assert(N <= 32 && M <= 64, "une ligne = un entier");
-  for (int essai = 0; essai < ESSAIS && sortie.longueur < LONGUEUR_VOULUE; essai++) {
-    const bool carreInt = h() < 0.5f, carreExt = h() < 0.5f;
-    const float aExt = h() * 2 * PI_F, sens = h() < 0.5f ? -1 : 1;
-    const float aInt = aExt + sens * (PI_F - 0.7f * h());              // presque à l'opposé
-    const float aCloison = aExt + (aInt - aExt > 0 ? 1 : -1) * 0.65f;  // dans le côté le plus court
-    struct Direction {
-      float ux, uy;
-    };
-    const auto vers = [](float a) { return Direction{cosf(a), sinf(a)}; };
-    const Direction versInt = vers(aInt), versExt = vers(aExt), versCloison = vers(aCloison);
-    for (int j = 0; j < N; j++) {
-      murs[j] = 0;
-      for (int i = 0; i < N; i++) {
-        const float dx = (i0 + i + 0.5f) * T - x, dy = (j0 + j + 0.5f) * T - y, rond = hypotf(dx, dy),
-                    carre = fmaxf(fabsf(dx), fabsf(dy));
-        const float dI = carreInt ? carre : rond, dE = carreExt ? carre : rond;
-        const auto pres = [dx, dy](const Direction& a, float demi) {  // à moins de demi px de cette demi-droite
-          return dx * a.ux + dy * a.uy > 0 && fabsf(dy * a.ux - dx * a.uy) < demi;
-        };
-        const bool interieur = dI >= INTERIEUR && dI < INTERIEUR + EPAISSEUR && !pres(versInt, OUVERTURE_INT);
-        const bool exterieur = dE >= EXTERIEUR && dE < EXTERIEUR + EPAISSEUR && !pres(versExt, OUVERTURE_EXT);
-        const bool cloison = dI >= INTERIEUR && dE < EXTERIEUR + EPAISSEUR && pres(versCloison, 7);
-        if (interieur || exterieur || cloison) murs[j] |= 1u << i;
-      }
-      murs[j] &= terre[j];
+  for (int b = 0; b < M; b++)
+    for (int a = 0; a < M; a++) {
+      const float dx = i0 * T + a * PAS - x, dy = j0 * T + b * PAS - y, r = RAYON_TANK + MARGE_DECOR;
+      bool mouille = false;
+      for (int k = 0; k < 9; k++) mouille |= solIle(dx + (k % 3 - 1) * r, dy + (k / 3 - 1) * r) == SolIle::EAU;
+      if (mouille || toucheMontagne(dx, dy, r)) t.libre[b] &= ~(1ull << a);
+      else if (solIle(dx, dy) != SolIle::DEHORS) t.libre[b] |= 1ull << a;
     }
-    int longueur = 0;
-    for (int k = 0; k < RETOUCHES && longueur == 0; k++) {
-      longueur = chemin(t, murs);
-      if (longueur == 0) break;
-      const int coupe = coupure(monde, i0, j0, t.file, longueur, false);
-      if (coupe < 0) break;
-      t.libre[coupe / M] &= ~(1ull << coupe % M);  // recommencé sans ce point
-      longueur = 0;
-    }
-    if (longueur * PAS < LONGUEUR_MIN || longueur * PAS <= sortie.longueur) continue;
-    sortie.i0 = i0;
-    sortie.j0 = j0;
-    sortie.longueur = longueur * PAS;
-    memcpy(sortie.murs, murs, sizeof(murs));
-    for (int g = 0; g < MAX_GARDIENS; g++)
-      for (int e = 0; e < 2; e++) {
-        int k = longueur - (int)(RONDES[g] * longueur) + (e ? 4 : -4);
-        k = k < 0 ? 0 : k > longueur - 8 ? longueur - 8 : k;  // jamais sur le cristal
-        sortie.postes[g][e] = {(float)(i0 * T + t.file[k] % M * PAS), (float)(j0 * T + t.file[k] / M * PAS)};
-      }
+  if (!libreEn(t, MILIEU, MILIEU + DEVANT_GROTTE)) return false;
+  sortie = Parcours();
+  int longueur = 0;
+  for (int k = 0; k < RETOUCHES && longueur == 0; k++) {
+    longueur = chemin(t, sortie.murs, MILIEU + DEVANT_GROTTE);
+    if (longueur == 0) break;
+    const int coupe = coupure(monde, i0, j0, t.file, longueur, false, x, y);
+    if (coupe < 0) break;
+    t.libre[coupe / M] &= ~(1ull << coupe % M);  // recommencé sans ce point
+    longueur = 0;
   }
-  return sortie.longueur > 0;
+  if (longueur == 0) return false;
+  sortie.i0 = i0;
+  sortie.j0 = j0;
+  sortie.longueur = longueur * PAS;
+  for (int g = 0; g < MAX_GARDIENS; g++)
+    for (int e = 0; e < 2; e++) {  // le point du chemin possible le plus proche de l'endroit voulu
+      const float vx = x + GARDIENS_ILE[g].x + (e ? RONDE_ILE : -RONDE_ILE), vy = y + GARDIENS_ILE[g].y;
+      float meilleur = 1e9f;
+      for (int b = 0; b < M; b++)
+        for (int a = 0; a < M; a++) {
+          if (!t.cote[b][a]) continue;
+          const float px = i0 * T + a * PAS, py = j0 * T + b * PAS, d = (px - vx) * (px - vx) + (py - vy) * (py - vy);
+          if (d >= meilleur) continue;
+          meilleur = d;
+          sortie.postes[g][e] = {px, py};
+        }
+    }
+  return true;
 }
 
 }  // namespace aventure

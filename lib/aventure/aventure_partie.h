@@ -20,6 +20,7 @@
 // long de l'eau et du décor. Hors route, il ralentit peu. Un objet pris par la lave a brûlé : on passe.
 // Les tanks (joueur et ennemis) roulent sur les cactus et les buissons et les écrasent : un obus passe alors dessus.
 #include "aventure_base.h"
+#include "aventure_boss.h"
 #include "aventure_combat.h"
 #include "aventure_decor.h"
 #include "aventure_lave.h"
@@ -35,11 +36,12 @@
 namespace aventure {
 
 constexpr float INTOUCHABLE_S = 2.5f;
+constexpr float PREMIER_BOUCLIER_S = 10, ENTRE_BOUCLIERS_S = 20;  // coffres au bouclier du boss ; après l'avoir ramassé
+constexpr float RECUL_BOSS_S = 0.2f, VITESSE_RECUL = 110;  // px/s : repoussé quand le boss le touche
 constexpr float DISTANCE_VOLCAN = 800;  // px de la base au moins
-constexpr float RAYON_CRATERE = 6;      // px, en plus du rayon du tank
 // Le cristal pris : des tanks sortent des bâtiments de la forteresse, l'un après l'autre
 constexpr float PREMIER_RENFORT_S = 1, ENTRE_RENFORTS_S = 1.5f;
-constexpr float RONDE_CHEF = 14;        // px de chaque côté du cratère
+constexpr float RONDE_CHEF = 14, DEVANT_CHEF = 22;  // px : de chaque côté de la grotte, devant elle
 constexpr float PREMIER_ENNEMI_S = 12;        // tranquille après chaque départ de la base
 constexpr float RAYON_GARDE = 125;            // px autour du cristal : seulement ses gardiens
 constexpr float TOUCHE_CRISTAL = 5;           // px, en plus du rayon du tank
@@ -79,10 +81,10 @@ enum Evenement : uint16_t {
   EVT_EMBUSCADE = 256,
   EVT_ARRETE = 512,                                                   // touché par la police : une vie de moins
   EVT_ARBRE = 1024,                                                  // le joueur vient d'écraser un arbre
-  EVT_VOLCAN = 2048,                                                 // le cratère est atteint : le monde est sauvé
+  EVT_VOLCAN = 2048,                                                 // entré dans la grotte : le monde est sauvé
   EVT_PONT = 8192,                                                   // les tours détruites : le pont-levis s'abaisse
   EVT_RENFORT = 16384,                                               // un tank sort d'un bâtiment de la forteresse
-  EVT_CRATERE_FERME = 4096,                                          // arrivé au cratère, mais le chef est en vie
+  EVT_GROTTE_FERMEE = 4096,                                          // arrivé à la grille, mais le chef est en vie
   EVT_BOUCLIER = 32768                                               // le bouclier a arrêté un coup, et éclate
 };
 
@@ -100,12 +102,30 @@ class Partie {
   }
   const Magasins& magasins() const { return magasins_; }
   // Les six cristaux gagnés : le volcan devient le seul lieu (copié), gardé comme un cristal, avec le gros tank chef et les
-  // boules de feu ; atteindre son cratère, le chef détruit, = victoire (GAGNEE + EVT_VOLCAN). Après commencer() ou continuer()
-  void viserVolcan(const Lieu& volcan);
+  // boules de feu ; entrer dans la grotte de sa montagne, le chef détruit, = victoire (GAGNEE + EVT_VOLCAN). Après commencer() ou continuer()
+  // versCratere : la grotte mène au cratère (EVT_VOLCAN seulement, puis entrerCratere())
+  void viserVolcan(const Lieu& volcan, bool versCratere = false);
+  // Le cratère du boss (aventure_cratere.h), à garder valable : vies et munitions pleines, plus rien du monde. Après
+  // commencer(), à tout moment ; plus de vie : repartir() y ramène
+  // Le boss (aventure_boss.h) y attend. Chaque zone détruite fait apparaître un coffre : un cœur et les munitions pleines,
+  // plus un bouclier (1er), un méga-obus (2e) ou les deux (3e)
+  void entrerCratere(Cratere& cratere);
+  const Boss& boss() const { return boss_; }
+  struct CoffreBoss {
+    float x, y;
+    bool pose, pris;
+  };
+  // Le dernier : un bouclier de temps en temps, tant que les chenilles tiennent et que le joueur n'en a pas
+  static constexpr int COFFRES_BOSS = NB_ZONES_BOSS, COFFRE_BOUCLIER = COFFRES_BOSS - 1;
+  const CoffreBoss& coffreBoss(int k) const { return coffresBoss_[k]; }
+  bool heurteParBoss() const { return heurte_; }  // pendant cette image : un coup, et le tank recule
+  int coffrePris() const { return coffrePris_; }  // pendant cette image : 1 à COFFRES_BOSS, 0 : aucun
+  bool auCratere() const { return cratere_ != nullptr; }
   bool auVolcan() const { return volcan_; }
   bool volcanEteint() const { return volcanEteint_; }
+  bool grotteOuverte() const { return volcan_ && grotte_; }
   void continuer();  // après GAGNEE
-  void repartir();  // de la base
+  void repartir();  // de la base, ou de l'entrée du cratère
   void actualiser(float dt, const pixelroad::Commande& commande);
 
   Etat etat() const { return etat_; }
@@ -172,6 +192,7 @@ class Partie {
   void placer(float x, float y, float angle);
   Lave& laveModifiable() { return lave_; }
   Combat& combatModifiable() { return combat_; }
+  Boss& bossModifiable() { return boss_; }
 
  private:
   void perdreVie();
@@ -185,6 +206,10 @@ class Partie {
   void minerPonts();  // une case du monde par image
   void quitterPoste();
   void envoyerRenforts(float dt);
+  void suivreBoss(float dt);
+  void poserCoffreBoss(int k);
+  void subir();  // cœurs ramassés et coups reçus pendant cette image
+  Genre genreGardien(int lieu, int g, int nb) const;  // un ou deux gardiens variés par lieu, selon les cristaux gagnés
   void activer(int k);
   bool memeCote(float x, float y) const;  // pas de lave entre le tank et ce point
   bool sur(float x, float y, int marge);  // libre, à plus de marge cases de la lave, loin des ennemis
@@ -225,8 +250,17 @@ class Partie {
   int nb_ = 0;
   Lieu unique_;             // tests
   uint8_t gagnes_ = 0;
-  bool volcan_ = false, volcanEteint_ = false;
-  bool surCratere_ = false;  // pour ne l'annoncer qu'en arrivant
+  bool volcan_ = false, volcanEteint_ = false, grotte_ = false;  // grotte_ : ouverte
+  bool versCratere_ = false;
+  Cratere* cratere_ = nullptr;
+  Boss boss_;
+  CoffreBoss coffresBoss_[COFFRES_BOSS] = {};
+  int coffrePris_ = 0;
+  float avantBouclier_ = 0;
+  bool heurte_ = false;
+  float recul_ = 0, xRecul_ = 0, yRecul_ = 0;  // s restantes, direction
+  float avantEclat_ = 0;  // le boss explose de partout
+  bool surSeuil_ = false;   // pour ne l'annoncer qu'en arrivant
   int actif_ = -1;          // lieu actif
   int sorti_ = -1;          // celui du cristal porté ou tombé
   bool horsZone_ = false;   // de la lave, avec le cristal

@@ -3,7 +3,7 @@
 namespace aventure {
 
 int prixArticle(Article a) {
-  constexpr int PRIX[NB_ARTICLES] = {5, 3, 8, 8, 4};
+  constexpr int PRIX[NB_ARTICLES] = {10, 6, 16, 16, 8};
   return PRIX[(int)a];
 }
 

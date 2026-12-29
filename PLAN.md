@@ -1209,6 +1209,7 @@ la carte avant la suivante. On demande avant tout téléversement et toute modif
         lave monte des bords (3 px/s, cases annoncées 1,5 s) jusqu'à 122 px du centre ; le 3e coffre reste au centre.
         Demandé à l'essai : tant que les chenilles tiennent, un coffre au bouclier de temps en temps (après 10 s, puis 20 s
         après l'avoir ramassé, si le joueur n'en a plus).
+        Rotation ralentie d'un tiers après essai (2026-12-29) : 0,30 rad/s, 0,20 sans chenilles (demi-tour en 10 et 16 s).
         Portée : éventail 125 px, tir visé 138 (125 au premier essai). Boss détruit : une pluie de bruits d'explosion.
         Sons du boss (2026-12-29) : tools/sons_boss.py, choisis par l'utilisateur parmi trois versions de chacun. Réglages en tête de aventure_boss.h.
       - **Technique** : module à part (aventure_cratere.h, aventure_boss.h, C++ pur testé en native) plutôt qu'un nouveau

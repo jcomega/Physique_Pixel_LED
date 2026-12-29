@@ -7,12 +7,12 @@ bille_mur.wav,bille,0.19,-20,labyrinthe,oui,oui,https://opengameart.org/content/
 bille_roule.wav,bille,2.10,-19,labyrinthe,oui,oui,https://opengameart.org/content/bowling-ball-rolling (nofadeout),CC0,"roulement, en boucle de 2,1 s"
 blip01.wav,interface,0.52,-16,,oui,oui,création de l'auteur du projet,libre de droits,bip (jugé trop « buzzer » pour le menu)
 bonus.wav,bonus,0.54,-15,arenecombat aventure laverush plateau,oui,oui,https://opengameart.org/content/interface-sounds (confirmation_002),CC0,bonus ramassé
-boss_arrivee.wav,ambiance,3.00,-11,aventure,oui,?,calculé par tools/sons_boss.py,libre de droits,"boss final : il sort du cratère, la terre tremble, un moteur monte puis un choc"
+boss_arrivee.wav,ambiance,3.00,-12,aventure,oui,?,calculé par tools/sons_boss.py,libre de droits,"boss final : il sort du cratère, sirène d'alarme trois fois puis un choc"
 boss_canon.wav,ambiance,0.60,-16,aventure,oui,?,calculé par tools/sons_boss.py,libre de droits,boss final : tir sec après le trait rouge
 boss_choc.wav,ambiance,0.70,-15,aventure,oui,?,calculé par tools/sons_boss.py,libre de droits,"boss final : il touche le tank, coup sourd"
-boss_couronne.wav,ambiance,0.90,-9,aventure,oui,?,calculé par tools/sons_boss.py,libre de droits,boss final : huit petits tirs
+boss_couronne.wav,ambiance,0.90,-13,aventure,oui,?,calculé par tools/sons_boss.py,libre de droits,"boss final : couronne d'obus, onde de choc qui s'élargit"
 boss_eventail.wav,ambiance,0.80,-10,aventure,oui,?,calculé par tools/sons_boss.py,libre de droits,boss final : trois obus en éventail
-boss_lave.wav,ambiance,2.40,-9,aventure,oui,?,calculé par tools/sons_boss.py,libre de droits,"boss final : la lave monte, grondement et bulles"
+boss_lave.wav,ambiance,2.40,-9,aventure,oui,?,calculé par tools/sons_boss.py,libre de droits,"boss final : la lave monte, alarme montante trois fois"
 boss_visee.wav,ambiance,0.90,-6,aventure,oui,?,calculé par tools/sons_boss.py,libre de droits,boss final : bips de plus en plus rapides pendant le trait rouge
 boule_feu.wav,ambiance,1.60,-18,aventure,oui,?,calculé par tools/sons_volcan.py,libre de droits,boule de feu du volcan qui tombe : souffle puis impact
 brulure.wav,lave,1.10,-20,aventure laverush plateau,oui,?,calculé par tools/sons_lave.py,libre de droits,flamme et grésillement : tank dans la lave

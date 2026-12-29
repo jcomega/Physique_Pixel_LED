@@ -22,7 +22,7 @@ constexpr float BOSS_DEMI_L = 46, BOSS_DEMI_V = 41;       // px : sa coque, de c
 constexpr float SORTIE_BOSS_S = 3, REPIT_BOSS_S = 1;      // il sort ; entre deux zones, rien n'est vulnérable
 constexpr float COEUR_OUVERT_S = 4, COEUR_FERME_S = 3;
 constexpr float CHUTE_BOSS_S = 2.5f;                      // il explose, puis disparaît
-constexpr float VITESSE_BOSS = 20, VITESSE_BOSS_ABIME = 11, ROTATION_BOSS = 0.45f, ROTATION_BOSS_FIXE = 0.3f;  // px/s, rad/s
+constexpr float VITESSE_BOSS = 20, VITESSE_BOSS_ABIME = 11, ROTATION_BOSS = 0.3f, ROTATION_BOSS_FIXE = 0.2f;  // px/s, rad/s
 constexpr float ENTRE_EVENTAILS_S = 5, ECART_EVENTAIL = 0.3f, VITESSE_EVENTAIL = 85;
 constexpr float ENTRE_VISEES_S = 1.3f, VISEE_BOSS_S = 0.9f, VISEE_BOSS_FIGEE_S = 0.35f, VITESSE_VISEE = 130;  // puis le tir
 constexpr float ENTRE_COURONNES_S = 3.2f, VITESSE_COURONNE = 70;

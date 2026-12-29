@@ -3,11 +3,13 @@
 #include <math.h>
 #include <string.h>
 
+#include "aventure_jour.h"
 #include "dessin_armes.h"
 #include "dessin_lave.h"
 #include "dessin_voiture.h"
 #include "sons.h"
 #include "journal.h"
+#include "nuit.h"
 #include "memoire_record.h"
 
 using namespace pixelroad;
@@ -31,6 +33,8 @@ const char* const SON_VAPEUR = "/sons/vapeur.wav";          // un cœur perdu da
 const char* const SON_PERDU = "/sons/perdu.wav";            // dernière vie perdue
 const char* const SON_ARBRE = "/sons/arbre.wav";            // un arbre tombe sous le tank du joueur
 constexpr uint8_t VOIX_ARME = 0, VOIX_MOTEUR = 1, VOIX_EFFET = 2, VOIX_LAVE = 3;  // tirs ennemis : VOIX_EFFET
+constexpr float NUIT_APRES_S = 45;  // le jour tombe (cycle d'AVENTURE : 30 s de fondu, 2 min de nuit, puis le jour)
+float partDeNuit(float duree) { return aventure::partDeNuit(duree + aventure::JOUR_S - NUIT_APRES_S); }
 constexpr float LAVE_AUDIBLE = 64;  // px : grondement de la lave à partir de cette distance
 // Inclinaison : mêmes réglages que Pixel Road
 constexpr float ANGLE_MAX = 15.0f, ZONE_MORTE = 2.0f, ECART_BRAQUAGE = 0.5f;
@@ -129,7 +133,7 @@ void JeuLaveRush::sonsDeLaLave(float dt) {
 // ---------- Déroulement ----------
 void JeuLaveRush::nouveauMonde() {
   graine_ = esp_random();
-  monde_.initialiser(graine_);
+  monde_.initialiser(graine_, false, true);  // grandes régions, comme AVENTURE
   tuiles_.vider();
   survie_.commencer(monde_, graine_);
   noyau::journal.printf("[laverush] monde %lu\n", (unsigned long)graine_);
@@ -169,6 +173,7 @@ void JeuLaveRush::commencerTour() {
   traces_.oublier();
   annonces_.vider();
   levier_.oublier();
+  genresVus_ = 1;
   if (sonMoteur_.donnees) c_->audio->jouer(sonMoteur_, VOIX_MOTEUR, 0.5f, true);
   if (sonLave_.donnees) c_->audio->jouer(sonLave_, VOIX_LAVE, 0, true);
   volumeLave_ = 0;
@@ -287,6 +292,7 @@ void JeuLaveRush::sonsDuCombat(uint16_t evt, bool effetPris) {
     else if (evt & EVT_DETRUIT) jouerSon(sonMort_, VOIX_EFFET, 0.9f);
     else if (evt & EVT_MINE) jouerSon(sonMine_, VOIX_EFFET, 1.0f);
     else if (evt & (EVT_COUP | EVT_TOUCHE)) jouerSon(sonImpact_, VOIX_EFFET, evt & EVT_COUP ? 1.0f : 0.8f);
+    else if (evt & EVT_RICOCHET) jouerSon(sonMur_, VOIX_EFFET, 1.0f);
     else if (evt & EVT_IMPACT) jouerSon(sonMur_, VOIX_EFFET, 0.5f);
     else if (evt & EVT_TIR_ENNEMI) jouerSon(sonTirEnnemi_, VOIX_EFFET, 0.5f);
   }
@@ -308,6 +314,40 @@ void JeuLaveRush::sonsDuCombat(uint16_t evt, bool effetPris) {
     noyau::journal.printf("[laverush] %.1f s :%s%s%s, %d vie(s), %d points\n", survie_.duree(), evt & EVT_COUP ? " coup recu" : "",
                   evt & EVT_DETRUIT ? " ennemi detruit" : "", evt & EVT_COEUR ? " coeur" : "", survie_.vies(),
                   survie_.score());
+}
+
+// Nouveau genre d'ennemi : son nom, la première fois à l'écran
+void JeuLaveRush::annoncerGenres() {
+  const Voiture& v = survie_.tank();
+  for (int k = 0; k < laverush::MAX_ENNEMIS; k++) {
+    const laverush::Ennemi& e = survie_.combat().ennemi(k);
+    const int genre = e.champ > 0 ? laverush::NB_GENRES : (int)e.genre;  // le champ de force s'annonce à part
+    if (!e.actif || genresVus_ >> genre & 1 || fabsf(e.tank.x - v.x) > 56 || fabsf(e.tank.y - v.y) > 50) continue;
+    genresVus_ |= 1 << genre;
+    const char* nom = e.champ > 0 ? "CHAMP DE FORCE" : laverush::nomGenre(e.genre);
+    char t[20];
+    snprintf(t, sizeof(t), "%s !", nom);
+    annonces_.ajouter(e.tank.x, e.tank.y - 12, t, ORANGE);
+    noyau::journal.printf("[laverush] %.1f s : premier %s\n", survie_.duree(), nom);
+  }
+}
+
+// Comme AVENTURE : le sol s'assombrit, les phares s'allument ; la lave, dessinée après, brille
+void JeuLaveRush::nuit(int32_t ox, int32_t oy) {
+  const float n = partDeNuit(survie_.duree());
+  obscurite_.regler(n);
+  if (obscurite_.jour()) return;
+  obscurite_.appliquer(image_, L * H);
+  for (auto& e : eau_) e = obscurite_.vu(e);  // reconnue par dessinerLave()
+  const float force = n * n;  // les lumières s'allument peu à peu
+  auto phares = [&](const Voiture& v, float portee) {
+    const float x = v.x - ox, y = v.y - oy;
+    if (x < -portee || y < -portee || x > L + portee || y > H + portee) return;
+    pixelroad::eclairerPhares(image_, L, H, x + sinf(v.angle) * 5.5f, y - cosf(v.angle) * 5.5f, v.angle, portee, force);
+  };
+  for (int k = 0; k < laverush::MAX_ENNEMIS; k++)
+    if (survie_.combat().ennemi(k).actif) phares(survie_.combat().ennemi(k).tank, pixelroad::PORTEE_PHARES_TRAFIC);
+  phares(survie_.tank(), pixelroad::PORTEE_PHARES);
 }
 
 Commande JeuLaveRush::lireCommande() const {
@@ -354,6 +394,12 @@ void JeuLaveRush::actualiser(uint32_t dtMs) {
       traces_.avancer(v, survie_.sol(), dt,
                       [this](float x, float y, pixelroad::GenreTrace g) { tuiles_.marquer(x, y, g); });
       survie_.combatModifiable().traces([this](float x, float y, int r) { tuiles_.noircir(x, y, r); });
+      survie_.chutes([this](const pixelroad::Objet& o) {
+        tuiles_.ruiner(o);
+        noyau::journal.printf("[laverush] %.1f s : maison en ruines\n", survie_.duree());
+      });
+      survie_.viderChutes();
+      annoncerGenres();
       survie_.ecrases([this](float x, float y, pixelroad::TypeObjet type) { tuiles_.ecraser(x, y, type); });
       const uint8_t evt = survie_.evenements();
       if (evt & laverush::EVT_BRULE) {
@@ -440,6 +486,7 @@ void JeuLaveRush::dessiner() {
   const int32_t ox = (int32_t)floorf(camera_.x()) - L / 2, oy = (int32_t)floorf(camera_.y()) - H / 2;
   assembler(ox, oy);
   const uint32_t t0 = micros();
+  nuit(ox, oy);
   laverush::dessinerLave(image_, L, H, ox, oy, survie_.lave(), eau_, millis());
   survie_.combat().dessinerSol(image_, L, H, ox, oy);
   const uint32_t us = micros() - t0;

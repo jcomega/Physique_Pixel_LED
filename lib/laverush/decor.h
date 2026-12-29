@@ -47,6 +47,21 @@ class Decor {
         }
       }
   }
+  // Maisons, fermes et immeubles : TIRS_MAISON tirs en font des ruines, qu'on traverse (tanks et obus), comme AVENTURE
+  static constexpr int TIRS_MAISON = 2, MAX_RUINES = 96, MAX_ABIMEES = 32, MAX_CHUTES = 8;
+  static bool batiment(pixelroad::TypeObjet t) {
+    return t == pixelroad::TypeObjet::MAISON || t == pixelroad::TypeObjet::FERME || t == pixelroad::TypeObjet::IMMEUBLE;
+  }
+  int toucherMaison(float x, float y, int tirs);  // obus en (x, y) : 0 rien, 1 abîmée, 2 elle s'écroule
+  int demolir(float x, float y, float rayon);     // explosion : celles à moins de rayon px s'écroulent
+  bool estRuine(float x, float y) const;          // la maison de centre (x, y)
+  void reconstruire();                             // nouveau tour
+  // Maisons écroulées depuis viderChutes() : chute(objet) pour chacune
+  template <class Chute>
+  void chutes(Chute chute) const {
+    for (int k = 0; k < nbChutes_; k++) chute(chutes_[k]);
+  }
+  void viderChutes() { nbChutes_ = 0; }
   bool estEcrase(float x, float y) const;  // l'objet de centre (x, y) est écrasé
   static constexpr int MAX_ECRASES = 192;  // les plus anciens se relèvent (bien loin, en principe)
 
@@ -61,12 +76,18 @@ class Decor {
   static int32_t caseMonde(float v);
   const CaseDecor* trouver(int32_t i, int32_t j) const;
   const CaseDecor& exiger(int32_t i, int32_t j);
+  void ecrouler(const pixelroad::Objet& o);
 
   const pixelroad::Monde* monde_ = nullptr;
   int32_t ci_ = 0, cj_ = 0;
   CaseDecor cases_[NB];
   float ecrasesX_[MAX_ECRASES] = {}, ecrasesY_[MAX_ECRASES] = {};
   int nbEcrases_ = 0, prochainEcrase_ = 0;
+  float ruinesX_[MAX_RUINES] = {}, ruinesY_[MAX_RUINES] = {}, abimeesX_[MAX_ABIMEES] = {}, abimeesY_[MAX_ABIMEES] = {};
+  uint8_t tirs_[MAX_ABIMEES] = {};
+  int nbRuines_ = 0, prochaineRuine_ = 0, nbAbimees_ = 0, prochaineAbimee_ = 0;
+  pixelroad::Objet chutes_[MAX_CHUTES];
+  int nbChutes_ = 0;
 };
 
 }  // namespace laverush

@@ -36,6 +36,7 @@ void Survie::commencer(const Monde& monde, uint32_t graineLave) {
   contactConnu_ = false;
   dansLaLave_ = false;
   evenements_ = 0;
+  decor_.reconstruire();
   placer(d.x, d.y, d.angle);
   lave_.commencer(graineLave, d.x, d.y);
   combat_.commencer(graineLave);

@@ -9,12 +9,14 @@
 //      Levier vers le haut = obus, levier vers le bas = mine (téléphone : Valider et dé).
 //      Caisses surprises : obus, mines, cœur, recharge, méga-obus ou mitraillette, découverts en roulant dessus.
 //      Coincé : bouton de la télécommande, tape sur le plateau ou BOOT = tank remis sur une route proche.
+//      Après 45 s la nuit tombe et de nouveaux genres d'ennemis arrivent ; les tirs font tomber les maisons.
 //      Tanks ennemis (violets) ; score = secondes de survie + 10 par ennemi détruit.
 //   3. Fin du tour : score et durée 3 s (Valider pour passer) ; « NOUVEAU RECORD » et applaudissements si
 //      le meilleur score (gardé dans la NVS, affiché sur l'écran d'accueil) est battu.
 //   4. Classement au score ; Valider = nouvelle manche, nouveau monde.
 // Sans téléphone ni télécommande : un seul tour, à l'inclinaison (le tank va vers le côté le plus bas).
 // Image entière préparée en mémoire puis envoyée (pleinEcran()). Mesures sur le port série toutes les 2 s.
+#include "aventure_jour.h"
 #include "camera.h"
 #include "chenilles.h"
 #include "effets.h"
@@ -52,6 +54,8 @@ class JeuLaveRush : public noyau::Jeu {
   pixelroad::Commande lireCommande() const;
   void lireLevier();
   void depanner();
+  void annoncerGenres();
+  void nuit(int32_t ox, int32_t oy);  // assombrit le sol, puis les phares
   void utiliser(bool canon);  // tire ou pose une mine
   void jouerSon(const noyau::Son& son, uint8_t voix, float volume);
   void creerSonVide();
@@ -79,6 +83,8 @@ class JeuLaveRush : public noyau::Jeu {
   uint16_t eau_[4] = {};   // nuances d'eau de l'image en cours
   float temps_ = 0;        // secondes depuis le début (animations)
   float chenilles_ = 0;    // px parcourus (dessin des chenilles)
+  aventure::Obscurite obscurite_;  // jour / nuit, selon la durée du tour
+  uint8_t genresVus_ = 1;          // un bit par laverush::Genre déjà annoncé (pas le tank ordinaire)
   uint32_t graine_ = 0;
 
   Phase phase_ = Phase::Attente;

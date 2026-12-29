@@ -69,7 +69,14 @@ class Survie {
   void ecrases(Ecrase ecrase) const {
     for (int k = 0; k < nbEcrases_; k++) ecrase(ecrasesX_[k], ecrasesY_[k], ecrasesType_[k]);
   }
+  // Maisons écroulées depuis viderChutes() (à repeindre en ruines)
+  template <class Chute>
+  void chutes(Chute chute) const {
+    decor_.chutes(chute);
+  }
+  void viderChutes() { decor_.viderChutes(); }
   // Tests
+  Decor& decorModifiable() { return decor_; }
   void placer(float x, float y, float angle);
   Lave& laveModifiable() { return lave_; }
   Combat& combatModifiable() { return combat_; }
